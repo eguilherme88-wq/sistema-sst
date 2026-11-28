@@ -18608,8 +18608,35 @@ function renderPcmsoDash(root){
     const t=(state.tercFuncionarios||[]).find(x=>normalizeText(x.nome)===n);if(t)return{funcao:t.funcao||t.cargo||'',matricula:t.cpf||''};
     return null;
   }
-  function pteAprRowHtml(r={}){
+  // ---- Vínculo APR da PTE ↔ módulo ISO 14001/45001 ----
+  // Cada etapa da APR pode apontar para um perigo/risco (ISO 45001) ou aspecto/impacto (ISO 14001);
+  // ao escolher, preenche perigo, medidas de controle e grau de risco (ainda editáveis).
+  function pteIsoRefInfo(ref){
+    const [k,id]=String(ref||'').split(':');
+    if(k==='ih'){const h=(state.isoHazards||[]).find(x=>x.id===id);if(!h)return null;
+      const ctrls=ISO_CTRL.filter(([c])=>String(h.controles?.[c]||'').trim()).map(([c,l])=>`${l}: ${h.controles[c]}`);
+      if(String(h.acoes||'').trim())ctrls.push(`Ações adicionais: ${h.acoes}`);
+      const r=isoRiskLevel(h.probRes||h.prob,h.sevRes||h.sev),grau=r.label==='Moderado'?'Médio':(r.label==='—'?'':r.label);
+      return{norma:'ISO 45001',setor:h.setor,titulo:`${h.perigo} → ${h.risco}`,perigo:`${h.perigo} → ${h.risco}${h.tipo?` (${h.tipo})`:''}`,medidas:ctrls.join('\n'),grau};}
+    if(k==='ia'){const a=(state.isoAspects||[]).find(x=>x.id===id);if(!a)return null;
+      const e=isoAspectEval(a),m=[a.controles,a.monitoramento?`Monitoramento: ${a.monitoramento}`:'',String(a.acoes||'').trim()?`Ações: ${a.acoes}`:''].filter(Boolean);
+      const grau=e.sig?(e.pts>=8?'Alto':'Médio'):(e.pts>=5?'Médio':'Baixo');
+      return{norma:'ISO 14001',setor:a.setor,titulo:`${a.aspecto} → ${a.impacto}`,perigo:`Aspecto: ${a.aspecto} → Impacto: ${a.impacto}`,medidas:m.join('\n'),grau};}
+    return null;
+  }
+  function pteIsoSelectHtml(cur,setor){
+    const H=(state.isoHazards||[]),A=(state.isoAspects||[]);
+    if(!H.length&&!A.length)return'';
+    const ns=normalizeText(setor||''),ord=(x,y)=>((normalizeText(y.setor)===ns)-(normalizeText(x.setor)===ns))||String(x.setor||'').localeCompare(String(y.setor||''),'pt-BR');
+    const opt=(ref,setorX,txt)=>`<option value="${empEsc(ref)}" ${cur===ref?'selected':''}>${empEsc(`${setorX||'—'} · ${txt}`)}</option>`;
+    return`<div class="field"><label>Vincular ao levantamento ISO 14001 / 45001</label><select data-f="isoRef"><option value="">— sem vínculo (preencher manualmente) —</option>
+      ${H.length?`<optgroup label="⚠️ Perigos e riscos · ISO 45001">${H.slice().sort(ord).map(h=>opt('ih:'+h.id,h.setor,`${h.atividade?h.atividade+': ':''}${h.perigo} → ${h.risco}`)).join('')}</optgroup>`:''}
+      ${A.length?`<optgroup label="🌱 Aspectos e impactos · ISO 14001">${A.slice().sort(ord).map(a=>opt('ia:'+a.id,a.setor,`${a.atividade?a.atividade+': ':''}${a.aspecto} → ${a.impacto}`)).join('')}</optgroup>`:''}
+    </select></div>`;
+  }
+  function pteAprRowHtml(r={},setor=''){
     return`<div class="pte-row pte-apr-row"><div class="pte-row-head"><span class="pte-apr-num"></span><button type="button" class="action-link danger-link" data-rm-row>🗑️ Remover</button></div>
+      ${pteIsoSelectHtml(r.isoRef||'',setor)}
       <div class="field"><label>Etapa da atividade *</label><input data-f="etapa" value="${empEsc(r.etapa||'')}" placeholder="Ex.: Montagem do andaime"></div>
       <div class="field"><label>Identificação do perigo / risco e/ou aspecto / impacto *</label><textarea data-f="perigo" rows="2" placeholder="Riscos ocupacionais e ambientais (impactos)">${empEsc(r.perigo||'')}</textarea></div>
       <div class="field"><label>Medidas de controle *</label><textarea data-f="medidas" rows="2">${empEsc(r.medidas||'')}</textarea></div>
@@ -18708,7 +18735,15 @@ function renderPcmsoDash(root){
     const form=host.querySelector('#pte-form'),sigs=pteSigController(form),termoRemoved=new Set();
     const aprBox=form.querySelector('#pte-apr-rows'),termoBox=form.querySelector('#pte-termo-rows');
     const renum=()=>{aprBox.querySelectorAll('.pte-apr-row').forEach((r,i,all)=>{r.querySelector('.pte-apr-num').textContent=`Etapa ${i+1}`;r.querySelector('[data-rm-row]').style.visibility=all.length>1?'visible':'hidden'});termoBox.querySelectorAll('.pte-termo-row').forEach((r,i)=>r.querySelector('.pte-termo-num').textContent=`👷 Trabalhador ${i+1}`)};
-    const addApr=r=>{aprBox.insertAdjacentHTML('beforeend',pteAprRowHtml(r));renum()};
+    const addApr=r=>{aprBox.insertAdjacentHTML('beforeend',pteAprRowHtml(r,form.querySelector('[name="setor"]')?.value||p.setor||''));renum()};
+    // Vínculo ISO: ao escolher, preenche perigo, medidas e grau (o usuário ainda pode ajustar).
+    aprBox.addEventListener('change',e=>{const sel=e.target.closest('[data-f="isoRef"]');if(!sel)return;const row=sel.closest('.pte-apr-row'),info=pteIsoRefInfo(sel.value);if(!info)return;
+      const set=(f,v)=>{const el=row.querySelector(`[data-f="${f}"]`);if(el&&v)el.value=v};
+      const per=row.querySelector('[data-f="perigo"]'),med=row.querySelector('[data-f="medidas"]');
+      if((per.value.trim()||med.value.trim())&&!confirm('Substituir o perigo/risco e as medidas de controle desta etapa pelos dados do levantamento ISO?'))return;
+      per.value=info.perigo;med.value=info.medidas||med.value;set('grau',info.grau);
+      const et=row.querySelector('[data-f="etapa"]');if(et&&!et.value.trim()){const [k,id]=sel.value.split(':');const src=k==='ih'?(state.isoHazards||[]).find(x=>x.id===id):(state.isoAspects||[]).find(x=>x.id===id);if(src?.atividade)et.value=src.atividade;}
+    });
     const addTermo=t=>{termoBox.insertAdjacentHTML('beforeend',pteTermoRowHtml(t||{id:uid('ptt')}));renum()};
     const fotos=(Array.isArray(p.fotos)?p.fotos:[]).map(f=>({...f})),fotosRemoved=new Set();
     pteMountFotos(form.querySelector('#pte-fotos-card'),fotos,{onRemove:f=>fotosRemoved.add(f.id)});
@@ -18742,7 +18777,7 @@ function renderPcmsoDash(root){
         epis:fd.getAll('epis').map(String),episOutros:g('episOutros'),qualificacoes:fd.getAll('qualificacoes').map(String),qualifOutros:g('qualifOutros'),
         energias:fd.getAll('energias').map(String),isolamento:g('isolamento')||'Não',isolamentoQuais:g('isolamento')==='Sim'?g('isolamentoQuais'):'',
         condicoes:PTE_CONDICOES.map((item,i)=>({item,resposta:g('cond_'+i)})),observacoes:g('observacoes'),
-        apr:[...aprBox.querySelectorAll('.pte-apr-row')].map(r=>({etapa:r.querySelector('[data-f="etapa"]').value.trim(),perigo:r.querySelector('[data-f="perigo"]').value.trim(),medidas:r.querySelector('[data-f="medidas"]').value.trim(),grau:r.querySelector('[data-f="grau"]').value})).filter(r=>r.etapa||r.perigo||r.medidas||r.grau)};
+        apr:[...aprBox.querySelectorAll('.pte-apr-row')].map(r=>({etapa:r.querySelector('[data-f="etapa"]').value.trim(),perigo:r.querySelector('[data-f="perigo"]').value.trim(),medidas:r.querySelector('[data-f="medidas"]').value.trim(),grau:r.querySelector('[data-f="grau"]').value,isoRef:r.querySelector('[data-f="isoRef"]')?.value||''})).filter(r=>r.etapa||r.perigo||r.medidas||r.grau)};
       const oldTermo=new Map((p.termo||[]).map(x=>[x.id,x]));
       const termo=[...termoBox.querySelectorAll('.pte-termo-row')].map(r=>{const id=r.dataset.id,nome=r.querySelector('[data-f="nome"]').value.trim(),o=oldTermo.get(id),ns=sigs.get('termo_'+id),keep=!ns&&pteSigned(o)&&normalizeText(o.nome)===normalizeText(nome);return{id,nome,matricula:r.querySelector('[data-f="matricula"]').value.trim(),obs:r.querySelector('[data-f="obs"]').value.trim(),signature:ns||(keep?o.signature:''),signedAt:ns?stamp:(keep?o.signedAt:'')}}).filter(t=>t.nome||t.signature);
       const aprovacao={};
@@ -18989,7 +19024,7 @@ function renderPcmsoDash(root){
     <table><tr class="sh"><td colspan="3">Qualificação, capacitação ou habilitação necessária</td></tr>${grid(PTE_QUALIF,p.qualificacoes,3)}<tr><td colspan="3"><b>OUTROS:</b> ${txt(p.qualifOutros)}</td></tr></table>
     <table><tr class="sh"><td colspan="6">Equipamentos e/ou instalações (fontes de energia elétrica/mecânica/térmica/pneumática/hidráulica)</td></tr>${grid(PTE_ENERGIAS,p.energias,6)}<tr><td colspan="6"><b>NECESSÁRIO ISOLAMENTO DE OUTRAS ÁREAS/ATIVIDADES?</b> &nbsp; ${cb(p.isolamento!=='Sim')}NÃO &nbsp; ${cb(p.isolamento==='Sim')}SIM &nbsp; QUAIS? ${txt(p.isolamentoQuais)}</td></tr></table>
     <table><tr class="sh"><td class="c" style="width:34px">Sim</td><td class="c" style="width:34px">Não</td><td class="c" style="width:34px">NA</td><td>Condições obrigatórias</td></tr>${PTE_CONDICOES.map((item,i)=>{const r=cond[i]?.resposta;return`<tr><td class="c">${r==='Sim'?'X':''}</td><td class="c">${r==='Não'?'X':''}</td><td class="c">${r==='N.A.'?'X':''}</td><td>${E(item.toUpperCase())}</td></tr>`}).join('')}<tr><td colspan="4" style="font-size:8.3px"><b>${E(PTE_TXT_NAO.toUpperCase())}</b></td></tr><tr><td colspan="4"><b>OBSERVAÇÕES:</b> ${txt(p.observacoes)}</td></tr></table>
-    <table><tr class="sh"><td colspan="4">Detalhamento da tarefa e análise de risco · considerar riscos ocupacionais e ambientais (impactos)</td></tr><tr><td class="l" style="width:24%">Etapa da atividade</td><td class="l" style="width:28%">Identificação do perigo / risco e/ou aspecto / impacto</td><td class="l">Medidas de controle</td><td class="l" style="width:13%">Grau de risco<br><span style="font-weight:400;text-transform:none">(considerando medidas de controle)</span></td></tr>${((p.apr||[]).length?p.apr:[{},{},{}]).map(r=>`<tr><td>${txt(r.etapa)}</td><td>${txt(r.perigo)}</td><td>${txt(r.medidas)}</td><td class="gr-${E(r.grau||'')}">${txt(r.grau)}</td></tr>`).join('')}</table>
+    <table><tr class="sh"><td colspan="4">Detalhamento da tarefa e análise de risco · considerar riscos ocupacionais e ambientais (impactos)</td></tr><tr><td class="l" style="width:24%">Etapa da atividade</td><td class="l" style="width:28%">Identificação do perigo / risco e/ou aspecto / impacto</td><td class="l">Medidas de controle</td><td class="l" style="width:13%">Grau de risco<br><span style="font-weight:400;text-transform:none">(considerando medidas de controle)</span></td></tr>${((p.apr||[]).length?p.apr:[{},{},{}]).map(r=>{const ref=r.isoRef?String(r.isoRef).startsWith('ih:')?'ISO 45001':'ISO 14001':'';return`<tr><td>${txt(r.etapa)}</td><td>${txt(r.perigo)}${ref?`<br><span class="mut" style="font-size:7.5px">Ref.: levantamento ${ref}</span>`:''}</td><td>${txt(r.medidas)}</td><td class="gr-${E(r.grau||'')}">${txt(r.grau)}</td></tr>`}).join('')}</table>
     <table><tr><td class="rec"><b><u>RECOMENDAÇÕES GERAIS:</u></b>${PTE_RECOMENDACOES.map((x,i)=>`<div>${i+1} – ${E(x)}</div>`).join('')}</td></tr></table>
     <table><tr class="sh"><td colspan="4">Termo de responsabilidade para execução das atividades</td></tr><tr><td colspan="4" style="font-size:8.6px">${E(PTE_TXT_TERMO)}</td></tr><tr><td class="l">Nome</td><td class="l" style="width:14%">Matrícula</td><td class="l" style="width:24%">Assinatura</td><td class="l" style="width:24%">Observação/atividade</td></tr>${termo.map(x=>`<tr><td>${txt(x.nome)}</td><td>${txt(x.matricula)}</td><td class="sig">${sigImg(x)}${x.signedAt?`<span class="mut" style="font-size:7.5px">${E(dt(x.signedAt))}</span>`:''}</td><td>${txt(x.obs)}</td></tr>`).join('')}</table>
     <table><tr class="sh"><td colspan="5">Controle de aprovação da PTE-APR</td></tr><tr><td colspan="5" style="font-size:8.6px">${E(PTE_TXT_APROV)}</td></tr><tr><td class="l" style="width:22%"></td><td class="l">Nome</td><td class="l" style="width:17%">Função</td><td class="l" style="width:21%">Assinatura</td><td class="l" style="width:14%">Data</td></tr>${PTE_ROLES.map(r=>{const a=p.aprovacao?.[r.k]||{};return`<tr><td class="l">${E(r.label.toUpperCase())}${r.onlyContratada?' (SE APLICÁVEL)':''}</td><td>${txt(a.nome)}</td><td>${txt(a.funcao)}</td><td class="sig">${sigImg(a)}</td><td>${E(dt(a.signedAt))}</td></tr>`}).join('')}</table>
