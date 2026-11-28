@@ -359,6 +359,8 @@
   .ghe-people-modal th,.ghe-people-modal td { white-space:normal; overflow-wrap:anywhere; padding:11px 14px; }
   .ghe-job-link { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:4px; margin:2px; padding:4px 7px; border-radius:999px; color:var(--blue); background:var(--panel-2); border:1px solid var(--line); font-size:11px; font-weight:700; text-decoration:underline; }
   .role-procedures-modal table { min-width: 980px; }
+  .field-row.pte-inst-row{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px}
+  @media (max-width:760px){.field-row.pte-inst-row{grid-template-columns:1fr}}
   .rm-tree{padding:10px 16px 16px}
   .rm-tree details{margin:0}
   .rm-tree summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;user-select:none}
@@ -2755,6 +2757,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     pte: [
       { id: "pte-dash", name: "📊 Dashboard PTE-APR" },
       { id: "pte-list", name: "📝 Gestão de PTE-APR" },
+      { id: "pte-instrumentos", name: "📏 Instrumentos de Medição" },
       { id: "pte-emitentes", name: "👷 Emitentes Autorizados" },
       { id: "pte-portal", name: "📱 Portal do Celular" }
     ],
@@ -15753,6 +15756,7 @@ function renderPcmsoDash(root){
     } else if(currentModule === "pte"){
       if(currentTab === "pte-dash") renderPteDash(main);
       else if(currentTab === "pte-list") renderPteList(main);
+      else if(currentTab === "pte-instrumentos") renderPteInstrumentos(main);
       else if(currentTab === "pte-emitentes") renderPteEmitentes(main);
       else if(currentTab === "pte-portal") renderPtePortalSettings(main);
     } else if(currentModule === "pgr"){
@@ -18211,7 +18215,8 @@ function renderPcmsoDash(root){
         ${PTE_TIPOS.filter(t=>t.extra).map(t=>`<div class="field" data-extra-for="${t.k}" style="margin-top:10px;display:${tipos[t.k]?'':'none'}"><label>${t.label} · ${t.extraLabel}${t.k==='outro'?' *':''}</label><input name="${t.extra}" value="${empEsc(tipos[t.extra]||'')}"></div>`).join('')}
         <div class="pte-note" data-extra-for="confinado" style="display:${tipos.confinado?'':'none'}">🚧 Espaço confinado: além desta PTE-APR, emita a PET (NR-33) no módulo Espaço Confinado.</div>
         <div class="pte-h4">Instrumentos / equipamentos de medição</div>
-        ${[0,1,2].map(i=>`<div class="field-row"><div class="field"><label>ID equip. ${i+1}</label><input name="inst_id_${i}" value="${empEsc(inst[i]?.id||'')}"></div><div class="field"><label>Certificado de calibração RBC nº</label><input name="inst_cal_${i}" value="${empEsc(inst[i]?.cal||'')}"></div></div>`).join('')}
+        ${pteInstList().some(x=>x.ativo!==false)?'':`<div class="pte-note">Cadastre os instrumentos em <b>PTE-APR › Instrumentos de Medição</b> para escolhê-los aqui e preencher o ID e o certificado automaticamente.</div>`}
+        ${[0,1,2].map(i=>`<div class="field-row ${pteInstList().some(x=>x.ativo!==false)?'pte-inst-row':''}">${pteInstSelectHtml(i, inst[i]?.id||'')}<div class="field"><label>ID equip. ${i+1}</label><input name="inst_id_${i}" value="${empEsc(inst[i]?.id||'')}"></div><div class="field"><label>Certificado de calibração RBC nº</label><input name="inst_cal_${i}" value="${empEsc(inst[i]?.cal||'')}"></div></div>`).join('')}
       </div>
       <div class="mobile-card">${step(3,'Descrição e planejamento da atividade')}
         <div class="field"><label>Descrição da atividade *</label><textarea name="descricao" rows="3" placeholder="O que será feito, onde, ferramentas e método de trabalho">${v('descricao')}</textarea></div>
@@ -18631,6 +18636,103 @@ function renderPcmsoDash(root){
   }
   // Emitentes autorizados a usar o portal do celular.
   const pteEmitterEmp=x=>(state.employees||[]).find(e=>e.id===x?.employeeId)||null;
+  // ===== PTE-APR · Cadastro de Instrumentos de Medição =====
+  // state.pteInstruments: [{id, codigo, descricao, fabricante, modelo, serie, certificado,
+  //   laboratorio, dataCalibracao, validade, ativo, obs}]. Usados no formulário da PTE-APR
+  //   para preencher "ID equip." e "Certificado de calibração RBC nº".
+  function pteInstList(){ if(!Array.isArray(state.pteInstruments)) state.pteInstruments = []; return state.pteInstruments; }
+  function pteInstStatus(x){
+    if(x.ativo === false) return { cls:'bad', label:'Inativo', ok:false };
+    if(!x.validade) return { cls:'warn', label:'Sem validade', ok:true };
+    const hoje = new Date(); hoje.setHours(0,0,0,0);
+    const v = new Date(x.validade + 'T00:00:00'), dias = Math.round((v - hoje) / 86400000);
+    if(dias < 0) return { cls:'bad', label:`Calibração vencida (${fmtDate(x.validade)})`, ok:false, dias };
+    if(dias <= 30) return { cls:'warn', label:`Vence em ${dias} dia${dias===1?'':'s'}`, ok:true, dias };
+    return { cls:'ok', label:`Válida até ${fmtDate(x.validade)}`, ok:true, dias };
+  }
+  function pteInstLabel(x){ return [x.codigo, x.descricao].filter(Boolean).join(' · '); }
+  // Lista suspensa usada em cada linha de instrumento do formulário da PTE-APR.
+  function pteInstSelectHtml(i, currentId){
+    const list = pteInstList().filter(x => x.ativo !== false).slice().sort((a,b) => String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
+    if(!list.length) return '';
+    return `<div class="field"><label>Instrumento cadastrado</label><select data-pte-inst="${i}" onchange="(function(s){var o=s.selectedOptions[0],f=s.form;if(!o||!o.value)return;f.querySelector('[name=inst_id_${i}]').value=o.dataset.id||'';f.querySelector('[name=inst_cal_${i}]').value=o.dataset.cal||'';})(this)">
+      <option value="">— selecionar —</option>
+      ${list.map(x => { const st = pteInstStatus(x); return `<option value="${empEsc(x.id)}" data-id="${empEsc(x.codigo||'')}" data-cal="${empEsc(x.certificado||'')}" ${st.ok?'':'disabled'} ${currentId && currentId===x.codigo ? 'selected' : ''}>${empEsc(pteInstLabel(x))}${st.ok ? (st.cls==='warn' ? ' — ' + empEsc(st.label) : '') : ' — ' + empEsc(st.label)}</option>`; }).join('')}
+    </select></div>`;
+  }
+  function renderPteInstrumentos(root){
+    const all = pteInstList(), E = empEsc, admin = checkPermission('Master'), canDel = checkPermission('Administrador');
+    const q = normalizeText(root.dataset.instQ || ''), fs = root.dataset.instSit || '';
+    const rows = all.filter(x => {
+      const st = pteInstStatus(x);
+      if(q && !normalizeText([x.codigo,x.descricao,x.fabricante,x.modelo,x.serie,x.certificado,x.laboratorio].join(' ')).includes(q)) return false;
+      if(fs === 'ok' && !(st.cls === 'ok')) return false;
+      if(fs === 'warn' && st.cls !== 'warn') return false;
+      if(fs === 'bad' && !(st.cls === 'bad' && x.ativo !== false)) return false;
+      if(fs === 'inativo' && x.ativo !== false) return false;
+      return true;
+    }).sort((a,b) => String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
+    const ativos = all.filter(x => x.ativo !== false);
+    const vencidos = ativos.filter(x => pteInstStatus(x).cls === 'bad').length;
+    const aVencer = ativos.filter(x => pteInstStatus(x).cls === 'warn').length;
+    root.innerHTML = `<div class="page-head"><div><h2>📏 Instrumentos de Medição</h2><div class="sub">Cadastro dos instrumentos usados na PTE-APR, com certificado de calibração RBC e validade. Na emissão da PTE, basta escolher o instrumento.</div></div>${admin?'<button class="btn" id="pte-inst-new">+ Cadastrar instrumento</button>':''}</div>
+      <div class="annual-kpis">
+        <div class="annual-kpi"><div class="annual-kpi-icon blue">📏</div><div><div class="num">${ativos.length}</div><div class="label">Instrumentos ativos</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon ${aVencer?'amber':'green'}">⏳</div><div><div class="num">${aVencer}</div><div class="label">Calibração vence em até 30 dias</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon ${vencidos?'red':'green'}">⛔</div><div><div class="num">${vencidos}</div><div class="label">Calibração vencida (bloqueados na PTE)</div></div></div>
+      </div>
+      <div class="panel annual-filter-panel" style="margin-bottom:14px;"><div class="panel-head"><h3>🔎 Filtros de pesquisa</h3><span>${rows.length} de ${all.length}</span></div>
+        <div class="annual-filter-row" style="grid-template-columns:minmax(220px,1.6fr) minmax(180px,.8fr) auto;align-items:end;">
+          <div><label>Pesquisar</label><input id="pte-inst-q" type="search" value="${E(root.dataset.instQ||'')}" placeholder="ID, descrição, nº de série, certificado..."></div>
+          <div><label>Situação</label><select id="pte-inst-sit"><option value="">Todas</option><option value="ok" ${fs==='ok'?'selected':''}>Calibração válida</option><option value="warn" ${fs==='warn'?'selected':''}>Vence em até 30 dias / sem validade</option><option value="bad" ${fs==='bad'?'selected':''}>Calibração vencida</option><option value="inativo" ${fs==='inativo'?'selected':''}>Inativos</option></select></div>
+          <div><button class="btn secondary" id="pte-inst-clear">🧹 Limpar</button></div>
+        </div></div>
+      <div class="panel">${rows.length ? `<div style="overflow:auto"><table><thead><tr><th>ID equip.</th><th>Instrumento</th><th>Fabricante / Modelo · Série</th><th>Certificado RBC</th><th>Calibração</th><th>Situação</th>${admin||canDel?'<th>Ações</th>':''}</tr></thead><tbody>${rows.map(x => { const st = pteInstStatus(x); return `<tr>
+          <td><strong>${E(x.codigo||'—')}</strong></td>
+          <td>${E(x.descricao||'—')}${x.obs?`<br><small style="color:var(--ink-dim)">${E(x.obs)}</small>`:''}</td>
+          <td>${E([x.fabricante,x.modelo].filter(Boolean).join(' / ')||'—')}${x.serie?`<br><small style="color:var(--ink-dim)">Série ${E(x.serie)}</small>`:''}</td>
+          <td>${E(x.certificado||'—')}${x.laboratorio?`<br><small style="color:var(--ink-dim)">${E(x.laboratorio)}</small>`:''}</td>
+          <td>${x.dataCalibracao?fmtDate(x.dataCalibracao):'—'}${x.validade?`<br><small style="color:var(--ink-dim)">Validade ${fmtDate(x.validade)}</small>`:''}</td>
+          <td><span class="status-pill ${st.cls}"><span class="dot"></span>${E(st.label)}</span></td>
+          ${admin||canDel?`<td style="white-space:nowrap">${admin?`<button class="action-link" data-inst-edit="${E(x.id)}">✏️ Editar</button>`:''}${canDel?` <button class="action-link danger-link" data-inst-del="${E(x.id)}">🗑️ Remover</button>`:''}</td>`:''}
+        </tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${all.length ? 'Nenhum instrumento encontrado para esta pesquisa.' : 'Nenhum instrumento cadastrado. Clique em "+ Cadastrar instrumento".'}</div>`}</div>`;
+    const refresh = id => { renderPteInstrumentos(root); if(id){ const i = root.querySelector('#'+id); i?.focus(); i?.setSelectionRange?.(i.value.length, i.value.length); } };
+    root.querySelector('#pte-inst-q')?.addEventListener('input', e => { root.dataset.instQ = e.target.value; refresh('pte-inst-q'); });
+    root.querySelector('#pte-inst-sit')?.addEventListener('change', e => { root.dataset.instSit = e.target.value; refresh(); });
+    root.querySelector('#pte-inst-clear')?.addEventListener('click', () => { root.dataset.instQ = ''; root.dataset.instSit = ''; refresh(); });
+    root.querySelector('#pte-inst-new')?.addEventListener('click', () => openPteInstModal(null, root));
+    root.querySelectorAll('[data-inst-edit]').forEach(b => b.addEventListener('click', () => openPteInstModal(b.dataset.instEdit, root)));
+    root.querySelectorAll('[data-inst-del]').forEach(b => b.addEventListener('click', async () => {
+      const x = all.find(y => y.id === b.dataset.instDel); if(!x) return;
+      if(!confirm(`Remover o instrumento "${pteInstLabel(x)}"?\n\nAs PTE-APR já emitidas mantêm o ID e o certificado registrados nelas.`)) return;
+      state.pteInstruments = all.filter(y => y.id !== x.id); await saveState(); renderPteInstrumentos(root);
+    }));
+  }
+  function openPteInstModal(id, root){
+    const cur = pteInstList().find(x => x.id === id) || null, v = k => empEsc(cur?.[k] ?? '');
+    openModal(`<h3>${cur ? '✏️ Editar instrumento' : '📏 Cadastrar instrumento de medição'}</h3>
+      <form id="pte-inst-form">
+        <div class="field-row"><div class="field"><label>ID equip. *</label><input name="codigo" required value="${v('codigo')}" placeholder="Ex: DMG-01"></div>
+          <div class="field"><label>Instrumento / tipo *</label><input name="descricao" required list="pte-inst-tipos" value="${v('descricao')}" placeholder="Ex: Detector multigás"><datalist id="pte-inst-tipos">${['Detector multigás','Detector de gás inflamável (explosímetro)','Oxímetro','Detector de H2S','Detector de CO','Detector de tensão','Multímetro','Alicate amperímetro','Termômetro / termo-higrômetro','Decibelímetro','Luxímetro','Anemômetro'].map(t=>`<option value="${t}">`).join('')}</datalist></div></div>
+        <div class="field-row"><div class="field"><label>Fabricante</label><input name="fabricante" value="${v('fabricante')}"></div><div class="field"><label>Modelo</label><input name="modelo" value="${v('modelo')}"></div><div class="field"><label>Nº de série</label><input name="serie" value="${v('serie')}"></div></div>
+        <div class="field-row"><div class="field"><label>Certificado de calibração RBC nº *</label><input name="certificado" required value="${v('certificado')}"></div><div class="field"><label>Laboratório (RBC)</label><input name="laboratorio" value="${v('laboratorio')}"></div></div>
+        <div class="field-row"><div class="field"><label>Data da calibração</label><input type="date" name="dataCalibracao" value="${v('dataCalibracao')}"></div>
+          <div class="field"><label>Validade da calibração *</label><input type="date" name="validade" required value="${v('validade')}"></div>
+          <div class="field"><label>Situação</label><select name="ativo"><option value="true" ${cur?.ativo!==false?'selected':''}>Ativo</option><option value="false" ${cur?.ativo===false?'selected':''}>Inativo</option></select></div></div>
+        <div class="field"><label>Observações</label><textarea name="obs" rows="2">${v('obs')}</textarea></div>
+        <div class="sub" style="margin:4px 0 10px">Instrumentos com calibração vencida ou inativos não podem ser escolhidos na emissão da PTE-APR.</div>
+        <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Cancelar</button><button type="submit" class="btn">💾 Salvar</button></div>
+      </form>`, ov => ov.querySelector('#pte-inst-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const d = Object.fromEntries([...new FormData(e.target)].map(([k,val]) => [k, String(val).trim()]));
+        if(!d.codigo || !d.descricao || !d.certificado || !d.validade){ alert('Preencha ID, instrumento, certificado e validade.'); return; }
+        if(d.dataCalibracao && d.validade < d.dataCalibracao){ alert('A validade não pode ser anterior à data da calibração.'); return; }
+        if(pteInstList().some(x => x.id !== cur?.id && normalizeText(x.codigo) === normalizeText(d.codigo))){ alert(`Já existe um instrumento com o ID ${d.codigo}.`); return; }
+        const rec = { ...d, ativo: d.ativo === 'true', updatedAt: new Date().toISOString() };
+        if(cur) Object.assign(cur, rec); else pteInstList().push({ id: uid('inst'), ...rec, createdAt: new Date().toISOString() });
+        await saveState(); window.closeModal(); renderPteInstrumentos(root);
+      }));
+  }
   function renderPteEmitentes(root){
     const list=Array.isArray(state.pteEmitters)?state.pteEmitters:[],E=empEsc,admin=checkPermission('Master');
     root.innerHTML=`<div class="page-head"><div><h2>👷 Emitentes autorizados (portal do celular)</h2><div class="sub">Quem está nesta lista entra no portal de PTE-APR com o próprio nome e a matrícula do Cadastro Geral como senha.</div></div>${admin?'<button class="btn" id="pte-em-new">+ Autorizar emitente</button>':''}</div>
