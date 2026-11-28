@@ -18137,17 +18137,28 @@ function renderPcmsoDash(root){
   function pteSigBox(key,sig,allowRedo=true){return`<div class="pte-sig" data-sig="${empEsc(key)}">${pteSigInner(sig,allowRedo)}</div>`}
   // Controla todos os campos de assinatura de um container.
   function pteSigController(root){
-    const pads=new Map();let seq=0;
+    // Após assinar, "✔ OK" confirma: o quadro fecha e a assinatura fica protegida
+    // (só muda clicando em "Refazer").
+    const pads=new Map(),confirmed=new Map();let seq=0;
     root.addEventListener('click',e=>{
+      const ok=e.target.closest('[data-sig-ok]');
+      if(ok&&root.contains(ok)){
+        const box=ok.closest('[data-sig]'),key=box?.dataset.sig,x=pads.get(key);if(!x)return;
+        if(!x.pad.isSigned()){alert('Faça a assinatura antes de confirmar.');return}
+        const data=ecCompactSignature(x.canvas);confirmed.set(key,data);pads.delete(key);
+        box.innerHTML=`<div class="pte-sig-done"><img src="${empEsc(data)}" alt="Assinatura"><small>✔ Assinatura confirmada</small><button type="button" class="action-link" data-sig-open>Refazer</button></div>`;
+        return;
+      }
       const btn=e.target.closest('[data-sig-open]');if(!btn||!root.contains(btn))return;
       const box=btn.closest('[data-sig]');if(!box)return;
+      confirmed.delete(box.dataset.sig);
       const id=`pte-sig-c${Date.now().toString(36)}${++seq}`;
-      box.innerHTML=`<div class="ecp-sig"><canvas id="${id}"></canvas></div><div class="ecp-sig-foot"><small>Assine com o dedo ou caneta.</small><button type="button" class="btn secondary" id="${id}-clear">🧹 Limpar</button></div>`;
+      box.innerHTML=`<div class="ecp-sig"><canvas id="${id}"></canvas></div><div class="ecp-sig-foot"><small>Assine com o dedo ou caneta e toque em OK.</small><div style="display:flex;gap:8px"><button type="button" class="btn secondary" id="${id}-clear">🧹 Limpar</button><button type="button" class="btn" data-sig-ok>✔ OK</button></div></div>`;
       const canvas=box.querySelector('canvas');
       pads.set(box.dataset.sig,{pad:setupSignatureCanvas(canvas,box.querySelector(`#${id}-clear`)),canvas});
     });
     return{
-      get(key){const x=pads.get(key);return x&&x.pad.isSigned()?ecCompactSignature(x.canvas):''},
+      get(key){if(confirmed.has(key))return confirmed.get(key);const x=pads.get(key);return x&&x.pad.isSigned()?ecCompactSignature(x.canvas):''},
       open(key){const x=pads.get(key);return !!x},
       drop(key){pads.delete(key)}
     };
