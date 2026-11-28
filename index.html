@@ -2741,6 +2741,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     { id: "incendio", name: "🧯 Incêndio (NR-23)" },
     { id: "cipa", name: "🦺 CIPA (NR-5)" },
     { id: "terceiros", name: "👷 Terceiros" },
+    { id: "acidentes", name: "🩹 Análise de Acidentes" },
     { id: "iso", name: "🌐 ISO 14001 / 45001" },
     { id: "geral", name: "⚙️ Geral / Pessoas" }
   ];
@@ -2760,6 +2761,10 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       { id: "ec-pets", name: "📜 Gestão de PETs" },
       { id: "ec-supervisors", name: "👷 Supervisores Autorizados" },
       { id: "ec-portal", name: "📱 Portal e QR Codes" }
+    ],
+    acidentes: [
+      { id: "acc-dash", name: "📊 Painel de Acidentes" },
+      { id: "acc-list", name: "🔎 Registro e Análise" }
     ],
     iso: [
       { id: "iso-dash", name: "📊 Painel ISO" },
@@ -3523,6 +3528,11 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     }
     if(Array.isArray(state.modulePermissions.master) && !state.modulePermissions.master.includes("fds")) {
       state.modulePermissions.master.push("fds");
+    }
+    // Módulo Análise de Acidentes: liberado uma única vez ao Master.
+    if(!state.accModuleGranted){
+      if(Array.isArray(state.modulePermissions.master) && !state.modulePermissions.master.includes("acidentes")) state.modulePermissions.master.push("acidentes");
+      state.accModuleGranted = true;
     }
     // Módulo ISO 14001/45001: liberado uma única vez ao Master (depois vale a Matriz de Acessos).
     if(!state.isoModuleGranted){
@@ -5085,6 +5095,246 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     isoPrintDoc("Levantamento de Aspectos e Impactos Ambientais (LAIA) · ISO 14001", body, "iso-aspectos");
   }
 
+
+  // =====================================================================
+  // Módulo Análise de Acidentes do Trabalho
+  //  state.accidents: ocorrências com investigação (5 Porquês + Ishikawa 6M),
+  //  causa raiz e plano de ação. state.accidentHht: { "2026": horas-homem trabalhadas }.
+  //  Indicadores conforme ABNT NBR 14280 (taxa de frequência e de gravidade).
+  // =====================================================================
+  const ACC_TIPOS = ["Acidente típico","Acidente de trajeto","Doença ocupacional","Incidente / quase acidente","Acidente com danos materiais","Acidente ambiental"];
+  const ACC_GRAV = ["Sem lesão","Sem afastamento (primeiros socorros)","Sem afastamento (atendimento médico)","Com afastamento","Fatal"];
+  const ACC_STATUS = ["Registrado","Em investigação","Ações em andamento","Concluído"];
+  const ACC_PARTES = ["Cabeça","Olhos","Face","Pescoço","Ombro","Braço","Cotovelo","Antebraço","Punho","Mão","Dedos da mão","Tórax","Abdômen","Costas / coluna","Quadril","Coxa","Joelho","Perna","Tornozelo","Pé","Dedos do pé","Múltiplas partes","Sistema / órgãos internos","Não se aplica"];
+  const ACC_NATUREZA = ["Corte / laceração","Contusão / escoriação","Fratura","Entorse / distorção","Luxação","Queimadura","Amputação","Esmagamento","Lesão por esforço","Choque elétrico","Intoxicação","Corpo estranho","Perda auditiva","Lesão múltipla","Outra","Não se aplica"];
+  const ACC_6M = [["metodo","Método"],["maquina","Máquina / equipamento"],["maoDeObra","Mão de obra"],["material","Material"],["meioAmbiente","Meio ambiente"],["medida","Medição / controle"]];
+  const ACC_ACAO_ST = ["Não iniciada","Em andamento","Concluída"];
+  const accAfast = a => a.gravidade === "Com afastamento" || a.gravidade === "Fatal";
+  const accIsAcidente = a => !["Incidente / quase acidente"].includes(a.tipo);
+  const accStatusCls = s => s === "Concluído" ? "ok" : s === "Registrado" ? "bad" : "warn";
+  const accGravCls = g => g === "Fatal" || g === "Com afastamento" ? "bad" : (g||"").startsWith("Sem afastamento") ? "warn" : "ok";
+  function accEnsure(){ if(!Array.isArray(state.accidents)) state.accidents = []; if(!state.accidentHht || typeof state.accidentHht !== "object") state.accidentHht = {}; }
+  function accNumero(){ accEnsure(); const y = new Date().getFullYear(); const n = state.accidents.filter(a => String(a.numero||"").endsWith("/"+y)).length + 1; return `${String(n).padStart(3,"0")}/${y}`; }
+  function accVictim(a){
+    if(a.vitimaTipo === "terceiro"){ const f = (state.tercFuncionarios||[]).find(x => x.id === a.vitimaId); const e = f && (state.tercEmpresas||[]).find(x => x.id === f.empresaId); return f ? { nome: f.nome, doc: f.cpf ? `CPF ${f.cpf}` : "", cargo: f.funcao||"", setor: `Terceiro · ${e?.razaoSocial||""}` } : { nome: a.vitimaNome||"—" }; }
+    if(a.vitimaTipo === "proprio"){ const e = (state.employees||[]).find(x => x.id === a.vitimaId); return e ? { nome: e.nome, doc: e.matricula ? `Matrícula ${e.matricula}` : "", cargo: e.cargo||"", setor: e.setor||"", admissao: e.admissao||"" } : { nome: a.vitimaNome||"—" }; }
+    return { nome: a.vitimaNome || "Sem vítima / não se aplica" };
+  }
+  function accSetores(){ return [...new Set([...(state.generalSectors||[]).map(s=>s.nome),...(state.employees||[]).map(e=>e.setor),...(state.accidents||[]).map(a=>a.setor)].map(x=>String(x||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR")); }
+  const accSel = (name, opts, cur) => `<select name="${name}">${opts.map(o=>`<option ${String(cur??"")===o?"selected":""}>${empEsc(o)}</option>`).join("")}</select>`;
+  const accPill = (cls, t) => `<span class="status-pill ${cls}"><span class="dot"></span>${empEsc(t)}</span>`;
+
+  // ---------- Painel ----------
+  function renderAccDash(root){
+    accEnsure();
+    const anos = [...new Set([new Date().getFullYear(), ...state.accidents.map(a => Number(String(a.data||"").slice(0,4))).filter(Boolean)])].sort((a,b)=>b-a);
+    const ano = Number(root.dataset.accAno) || anos[0];
+    const L = state.accidents.filter(a => String(a.data||"").startsWith(String(ano)));
+    const acid = L.filter(accIsAcidente), afast = L.filter(accAfast), inc = L.filter(a => !accIsAcidente(a));
+    const dias = L.reduce((s,a) => s + (Number(a.diasPerdidos)||0) + (Number(a.diasDebitados)||0), 0);
+    const hht = Number(state.accidentHht[ano]) || 0;
+    const tf = hht ? (afast.length * 1e6 / hht) : null, tg = hht ? (dias * 1e6 / hht) : null;
+    const hoje = new Date(); hoje.setHours(0,0,0,0);
+    const ult = state.accidents.filter(accAfast).map(a => a.data).filter(Boolean).sort().pop();
+    const semAfast = ult ? Math.max(0, Math.round((hoje - new Date(ult+"T00:00:00"))/86400000)) : null;
+    const abertas = state.accidents.filter(a => a.status !== "Concluído").length;
+    const acoesAtras = state.accidents.flatMap(a => a.acoes||[]).filter(x => x.status !== "Concluída" && x.prazo && x.prazo < new Date().toISOString().slice(0,10)).length;
+    const porMes = Array.from({length:12}, (_,i) => L.filter(a => Number(String(a.data).slice(5,7)) === i+1));
+    const maxM = Math.max(1, ...porMes.map(x => x.length));
+    const cont = (arr, key) => { const m = new Map(); arr.forEach(a => { const k = String(a[key]||"").trim() || "Não informado"; m.set(k, (m.get(k)||0)+1); }); return [...m.entries()].sort((a,b)=>b[1]-a[1]); };
+    const bars = (rows) => { const mx = Math.max(1, ...rows.map(r=>r[1])); return rows.length ? `<div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px">${rows.slice(0,8).map(([k,n])=>`<div style="display:grid;grid-template-columns:minmax(120px,1.2fr) 2fr 30px;gap:10px;align-items:center;font-size:13px"><span>${empEsc(k)}</span><div style="background:var(--panel-2);border-radius:6px;height:12px;overflow:hidden"><div style="height:100%;width:${Math.round(n*100/mx)}%;background:var(--yellow);border-radius:6px"></div></div><strong>${n}</strong></div>`).join("")}</div>` : '<div class="empty">Sem registros no período.</div>'; };
+    const meses = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+    root.innerHTML = `
+      <div class="page-head"><div><h2>🩹 Análise de Acidentes · Painel</h2><div class="sub">Indicadores de acidentes e incidentes do trabalho (ABNT NBR 14280) e acompanhamento das investigações.</div></div>
+        <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap"><div class="field" style="margin:0"><label>Ano</label><select id="acc-ano">${anos.map(y=>`<option ${y===ano?"selected":""}>${y}</option>`).join("")}</select></div>
+        <div class="field" style="margin:0"><label>Horas-homem trabalhadas (HHT) em ${ano}</label><input id="acc-hht" type="number" min="0" step="1" value="${hht||""}" placeholder="Ex: 105600" ${checkPermission("Master")?"":"disabled"}></div></div></div>
+      <div class="annual-kpis">
+        <div class="annual-kpi"><div class="annual-kpi-icon ${semAfast===null||semAfast>=180?"green":semAfast>=30?"amber":"red"}">📅</div><div><div class="num">${semAfast===null?"—":semAfast}</div><div class="label">Dias sem acidente com afastamento</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon blue">🩹</div><div><div class="num">${acid.length}</div><div class="label">Acidentes em ${ano} · ${inc.length} incidente${inc.length===1?"":"s"}</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon ${afast.length?"red":"green"}">🏥</div><div><div class="num">${afast.length}</div><div class="label">Com afastamento · ${dias} dia${dias===1?"":"s"} perdido${dias===1?"":"s"}</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon amber">📈</div><div><div class="num">${tf===null?"—":tf.toFixed(2)}</div><div class="label">Taxa de frequência (TF)${hht?"":" · informe a HHT"}</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon amber">⚖️</div><div><div class="num">${tg===null?"—":tg.toFixed(0)}</div><div class="label">Taxa de gravidade (TG)${hht?"":" · informe a HHT"}</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon ${acoesAtras?"red":abertas?"amber":"green"}">🔎</div><div><div class="num">${abertas}</div><div class="label">Investigações em aberto${acoesAtras?` · ${acoesAtras} ação(ões) atrasada(s)`:""}</div></div></div>
+      </div>
+      <div class="panel" style="margin-bottom:16px"><div class="panel-head"><h3>📊 Ocorrências por mês · ${ano}</h3><span>${L.length} no ano</span></div>
+        <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:8px;align-items:end;height:170px;padding:16px 16px 6px">${porMes.map((m,i)=>{const af=m.filter(accAfast).length;return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px"><strong style="font-size:12px">${m.length||""}</strong><div style="width:70%;max-width:38px;height:${Math.round(m.length*120/maxM)}px;background:var(--yellow);border-radius:6px 6px 0 0;position:relative;overflow:hidden" title="${m.length} ocorrência(s), ${af} com afastamento">${af?`<div style="position:absolute;bottom:0;left:0;right:0;height:${Math.round(af*100/Math.max(1,m.length))}%;background:#c62828"></div>`:""}</div></div>`;}).join("")}</div>
+        <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:8px;padding:0 16px 12px;font-size:11px;color:var(--ink-dim);text-align:center">${meses.map(m=>`<span>${m}</span>`).join("")}</div>
+        <div class="sub" style="padding:0 16px 12px">🟨 ocorrências · 🟥 com afastamento</div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start">
+        <div class="panel"><div class="panel-head"><h3>🏷️ Por tipo</h3></div>${bars(cont(L,"tipo"))}</div>
+        <div class="panel"><div class="panel-head"><h3>🏢 Por setor</h3></div>${bars(cont(L,"setor"))}</div>
+        <div class="panel"><div class="panel-head"><h3>🦴 Parte do corpo atingida</h3></div>${bars(cont(L.filter(a=>a.parteCorpo&&a.parteCorpo!=="Não se aplica"),"parteCorpo"))}</div>
+        <div class="panel"><div class="panel-head"><h3>⚙️ Agente causador</h3></div>${bars(cont(L.filter(a=>a.agente),"agente"))}</div>
+      </div>
+      <div class="sub" style="margin-top:12px">TF = nº de acidentes com afastamento × 1.000.000 ÷ HHT · TG = (dias perdidos + dias debitados) × 1.000.000 ÷ HHT (ABNT NBR 14280).</div>`;
+    root.querySelector("#acc-ano").addEventListener("change", e => { root.dataset.accAno = e.target.value; renderAccDash(root); });
+    root.querySelector("#acc-hht").addEventListener("change", async e => { state.accidentHht[ano] = Number(e.target.value)||0; await saveState(); renderAccDash(root); });
+  }
+
+  // ---------- Registro e análise ----------
+  function renderAccList(root){
+    accEnsure();
+    const d = root.dataset, q = normalizeText(d.acQ||""), ft = d.acTipo||"", fg = d.acGrav||"", fs = d.acSt||"", fy = d.acAno||"";
+    const all = state.accidents;
+    const anos = [...new Set(all.map(a => String(a.data||"").slice(0,4)).filter(Boolean))].sort().reverse();
+    const rows = all.filter(a => {
+      const v = accVictim(a);
+      if(q && !normalizeText([a.numero,a.setor,a.local,a.descricao,v.nome,a.agente,a.causaRaiz,a.tipo].join(" ")).includes(q)) return false;
+      if(ft && a.tipo !== ft) return false; if(fg && a.gravidade !== fg) return false; if(fs && a.status !== fs) return false; if(fy && !String(a.data||"").startsWith(fy)) return false;
+      return true;
+    }).sort((a,b) => String(b.data||"").localeCompare(String(a.data||"")) || String(b.numero).localeCompare(String(a.numero)));
+    const E = empEsc, ed = checkPermission("Master"), del = checkPermission("Administrador");
+    root.innerHTML = `
+      <div class="page-head"><div><h2>🔎 Registro e Análise de Acidentes</h2><div class="sub">Registro da ocorrência, investigação (5 Porquês e Ishikawa), causa raiz e plano de ação — NR-1 (1.5.5.5) e ISO 45001 (10.2).</div></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn secondary" id="ac-pdf-list">📄 PDF da lista</button>${ed?'<button class="btn" id="ac-new">+ Registrar ocorrência</button>':""}</div></div>
+      <div class="panel annual-filter-panel" style="margin-bottom:14px"><div class="panel-head"><h3>🔎 Filtros de pesquisa</h3><span>${rows.length} de ${all.length}</span></div>
+        <div class="annual-filter-row" style="grid-template-columns:minmax(200px,1.4fr) repeat(4,minmax(130px,1fr)) auto;align-items:end">
+          <div><label>Pesquisar</label><input id="ac-q" type="search" value="${E(d.acQ||"")}" placeholder="Nº, acidentado, setor, descrição..."></div>
+          <div><label>Ano</label><select id="ac-ano"><option value="">Todos</option>${anos.map(y=>`<option ${fy===y?"selected":""}>${y}</option>`).join("")}</select></div>
+          <div><label>Tipo</label><select id="ac-tipo"><option value="">Todos</option>${ACC_TIPOS.map(t=>`<option ${ft===t?"selected":""}>${E(t)}</option>`).join("")}</select></div>
+          <div><label>Gravidade</label><select id="ac-grav"><option value="">Todas</option>${ACC_GRAV.map(t=>`<option ${fg===t?"selected":""}>${E(t)}</option>`).join("")}</select></div>
+          <div><label>Situação</label><select id="ac-st"><option value="">Todas</option>${ACC_STATUS.map(t=>`<option ${fs===t?"selected":""}>${E(t)}</option>`).join("")}</select></div>
+          <div><button class="btn secondary" id="ac-clear">🧹 Limpar</button></div>
+        </div></div>
+      <div class="panel">${rows.length ? `<div style="overflow:auto"><table><thead><tr><th>Nº / Data</th><th>Tipo / Gravidade</th><th>Acidentado</th><th>Setor / Local</th><th>Descrição</th><th>Causa raiz</th><th>Ações</th><th>Situação</th><th></th></tr></thead><tbody>${rows.map(a => {
+        const v = accVictim(a), ac = a.acoes||[], conc = ac.filter(x=>x.status==="Concluída").length;
+        return `<tr>
+          <td><strong>${E(a.numero||"—")}</strong><br><small style="color:var(--ink-dim)">${a.data?fmtDate(a.data):"—"}${a.hora?` ${E(a.hora)}`:""}</small></td>
+          <td>${E(a.tipo||"—")}<br>${accPill(accGravCls(a.gravidade), a.gravidade||"—")}${a.diasPerdidos?`<br><small style="color:var(--ink-dim)">${E(a.diasPerdidos)} dia(s) perdido(s)</small>`:""}</td>
+          <td>${E(v.nome)}<br><small style="color:var(--ink-dim)">${E([v.cargo,v.setor&&a.vitimaTipo==="terceiro"?v.setor:""].filter(Boolean).join(" · "))}</small></td>
+          <td>${E(a.setor||"—")}<br><small style="color:var(--ink-dim)">${E(a.local||"")}</small></td>
+          <td style="max-width:260px"><small>${E(String(a.descricao||"").slice(0,160))}${String(a.descricao||"").length>160?"…":""}</small></td>
+          <td style="max-width:200px"><small>${E(a.causaRaiz||"—")}</small></td>
+          <td>${ac.length?`${conc}/${ac.length} concluída${ac.length===1?"":"s"}`:"—"}</td>
+          <td>${accPill(accStatusCls(a.status), a.status||"Registrado")}${a.cat?`<br><small style="color:var(--ink-dim)">CAT ${E(a.catNumero||"emitida")}</small>`:""}</td>
+          <td style="white-space:nowrap"><button class="action-link" data-ac-pdf="${E(a.id)}">📄 PDF</button>${ed?` <button class="action-link" data-ac-edit="${E(a.id)}">✏️ Abrir</button>`:""}${del?` <button class="action-link danger-link" data-ac-del="${E(a.id)}">🗑️</button>`:""}</td>
+        </tr>`; }).join("")}</tbody></table></div>` : `<div class="empty">${all.length?"Nenhuma ocorrência para esta pesquisa.":"Nenhuma ocorrência registrada."}</div>`}</div>`;
+    const re = id => { renderAccList(root); if(id){ const i=root.querySelector("#"+id); i?.focus(); i?.setSelectionRange?.(i.value.length,i.value.length); } };
+    root.querySelector("#ac-q").addEventListener("input", e => { d.acQ = e.target.value; re("ac-q"); });
+    [["ac-ano","acAno"],["ac-tipo","acTipo"],["ac-grav","acGrav"],["ac-st","acSt"]].forEach(([el,k]) => root.querySelector("#"+el).addEventListener("change", e => { d[k] = e.target.value; re(); }));
+    root.querySelector("#ac-clear").addEventListener("click", () => { d.acQ = d.acAno = d.acTipo = d.acGrav = d.acSt = ""; re(); });
+    root.querySelector("#ac-new")?.addEventListener("click", () => openAccModal(null, root));
+    root.querySelector("#ac-pdf-list").addEventListener("click", () => printAccList(rows));
+    root.querySelectorAll("[data-ac-edit]").forEach(b => b.addEventListener("click", () => openAccModal(b.dataset.acEdit, root)));
+    root.querySelectorAll("[data-ac-pdf]").forEach(b => b.addEventListener("click", () => printAccReport(all.find(x => x.id === b.dataset.acPdf))));
+    root.querySelectorAll("[data-ac-del]").forEach(b => b.addEventListener("click", async () => {
+      const a = all.find(x => x.id === b.dataset.acDel); if(!a || !confirm(`Excluir a ocorrência ${a.numero}? Esta ação não pode ser desfeita.`)) return;
+      state.accidents = all.filter(x => x.id !== a.id); await saveState(); renderAccList(root);
+    }));
+  }
+
+  function accAcaoRow(x={}){
+    return `<div class="acc-acao" style="display:grid;grid-template-columns:2fr 1.2fr 140px 150px auto;gap:8px;align-items:end;margin-bottom:8px">
+      <div class="field" style="margin:0"><label>O que fazer</label><input data-a="oque" value="${empEsc(x.oque||"")}"></div>
+      <div class="field" style="margin:0"><label>Responsável</label><input data-a="resp" list="acc-dl-pessoas" value="${empEsc(x.resp||"")}"></div>
+      <div class="field" style="margin:0"><label>Prazo</label><input type="date" data-a="prazo" value="${empEsc(x.prazo||"")}"></div>
+      <div class="field" style="margin:0"><label>Status</label><select data-a="status">${ACC_ACAO_ST.map(s=>`<option ${(x.status||"Não iniciada")===s?"selected":""}>${s}</option>`).join("")}</select></div>
+      <button type="button" class="action-link danger-link" data-acao-rm style="margin-bottom:10px">🗑️</button></div>`;
+  }
+  function openAccModal(id, root){
+    accEnsure();
+    const a = state.accidents.find(x => x.id === id) || {}, v = k => empEsc(a[k] ?? "");
+    const emps = (state.employees||[]).slice().sort((x,y)=>String(x.nome).localeCompare(String(y.nome),"pt-BR"));
+    const tercs = (state.tercFuncionarios||[]).slice().sort((x,y)=>String(x.nome).localeCompare(String(y.nome),"pt-BR"));
+    const vt = a.vitimaTipo || "proprio";
+    const sec = (t) => `<div style="font-weight:800;margin:18px 0 8px;padding-top:12px;border-top:1px solid var(--line)">${t}</div>`;
+    openModal(`<datalist id="acc-dl-setores">${accSetores().map(s=>`<option value="${empEsc(s)}">`).join("")}</datalist><datalist id="acc-dl-pessoas">${emps.map(e=>`<option value="${empEsc(e.nome)}">${empEsc(e.cargo||"")}</option>`).join("")}</datalist>
+      <h3>${id?`🔎 Ocorrência ${empEsc(a.numero||"")}`:"🩹 Registrar ocorrência"}</h3>
+      <form id="acc-form" style="max-width:980px">
+        ${sec("1 · Ocorrência")}
+        <div class="field-row" style="grid-template-columns:1.3fr 1fr 1fr 1fr"><div class="field"><label>Tipo *</label>${accSel("tipo", ACC_TIPOS, a.tipo||"Acidente típico")}</div><div class="field"><label>Data *</label><input type="date" name="data" required value="${v("data")||new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Hora</label><input type="time" name="hora" value="${v("hora")}"></div><div class="field"><label>Situação</label>${accSel("status", ACC_STATUS, a.status||"Registrado")}</div></div>
+        <div class="field-row"><div class="field"><label>Setor *</label><input name="setor" list="acc-dl-setores" required value="${v("setor")}"></div><div class="field"><label>Local exato</label><input name="local" value="${v("local")}" placeholder="Ex: Galpão 2, próximo à prensa"></div></div>
+        <div class="field"><label>Descrição da ocorrência *</label><textarea name="descricao" rows="3" required placeholder="O que aconteceu, como, sequência dos fatos">${v("descricao")}</textarea></div>
+        <div class="field-row"><div class="field"><label>Atividade no momento</label><input name="atividade" value="${v("atividade")}"></div><div class="field"><label>Agente causador</label><input name="agente" value="${v("agente")}" placeholder="Ex: Ferramenta manual, piso escorregadio, máquina"></div></div>
+        ${sec("2 · Acidentado e lesão")}
+        <div class="field-row" style="grid-template-columns:1fr 2fr"><div class="field"><label>Acidentado</label><select name="vitimaTipo"><option value="proprio" ${vt==="proprio"?"selected":""}>👤 Funcionário próprio</option><option value="terceiro" ${vt==="terceiro"?"selected":""}>👷 Terceirizado</option><option value="outro" ${vt==="outro"?"selected":""}>Outro / sem vítima</option></select></div>
+          <div class="field" data-vt="proprio"><label>Funcionário</label><select name="vitimaProprio"><option value="">Selecione</option>${emps.map(e=>`<option value="${e.id}" ${a.vitimaTipo==="proprio"&&a.vitimaId===e.id?"selected":""}>${empEsc(e.nome)}${e.matricula?` · ${empEsc(e.matricula)}`:""}${e.cargo?` · ${empEsc(e.cargo)}`:""}</option>`).join("")}</select></div>
+          <div class="field" data-vt="terceiro"><label>Terceirizado</label><select name="vitimaTerceiro"><option value="">Selecione</option>${tercs.map(f=>`<option value="${f.id}" ${a.vitimaTipo==="terceiro"&&a.vitimaId===f.id?"selected":""}>${empEsc(f.nome)}${f.funcao?` · ${empEsc(f.funcao)}`:""}</option>`).join("")}</select></div>
+          <div class="field" data-vt="outro"><label>Nome (visitante, sem vítima etc.)</label><input name="vitimaNome" value="${a.vitimaTipo==="outro"?v("vitimaNome"):""}" placeholder="Deixe em branco se não houve vítima"></div></div>
+        <div class="field-row" style="grid-template-columns:1.4fr 1fr 1fr"><div class="field"><label>Gravidade *</label>${accSel("gravidade", ACC_GRAV, a.gravidade||"Sem afastamento (primeiros socorros)")}</div><div class="field"><label>Parte do corpo</label>${accSel("parteCorpo", ACC_PARTES, a.parteCorpo||"Não se aplica")}</div><div class="field"><label>Natureza da lesão</label>${accSel("natureza", ACC_NATUREZA, a.natureza||"Não se aplica")}</div></div>
+        <div class="field-row" style="grid-template-columns:repeat(4,1fr)"><div class="field"><label>Dias perdidos</label><input type="number" min="0" name="diasPerdidos" value="${v("diasPerdidos")}"></div><div class="field"><label>Dias debitados (NBR 14280)</label><input type="number" min="0" name="diasDebitados" value="${v("diasDebitados")}"></div>
+          <div class="field" style="display:flex;align-items:flex-end"><label style="display:flex;gap:8px;align-items:center;margin:0 0 10px;font-weight:400"><input type="checkbox" name="cat" style="width:auto" ${a.cat?"checked":""}> CAT emitida</label></div><div class="field"><label>Nº da CAT / recibo eSocial</label><input name="catNumero" value="${v("catNumero")}"></div></div>
+        <div class="field-row"><div class="field"><label>Atendimento / primeiros socorros</label><input name="atendimento" value="${v("atendimento")}"></div><div class="field"><label>Testemunhas</label><input name="testemunhas" value="${v("testemunhas")}"></div></div>
+        ${sec("3 · Investigação")}
+        <div class="field-row"><div class="field"><label>Equipe de investigação</label><input name="equipe" value="${v("equipe")}" placeholder="Ex: SESMT, CIPA, supervisor da área"></div><div class="field"><label>Data da investigação</label><input type="date" name="dataInvestigacao" value="${v("dataInvestigacao")}"></div></div>
+        <div style="font-weight:700;margin:8px 0 6px">5 Porquês</div>
+        ${[0,1,2,3,4].map(i=>`<div class="field"><label>${i+1}º Por quê?</label><input name="porque_${i}" value="${empEsc((a.porques||[])[i]||"")}"></div>`).join("")}
+        <div style="font-weight:700;margin:8px 0 6px">Diagrama de Ishikawa (6M) · fatores contribuintes</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 12px">${ACC_6M.map(([k,l])=>`<div class="field"><label>${l}</label><textarea name="m_${k}" rows="2">${empEsc(a.ishikawa?.[k]||"")}</textarea></div>`).join("")}</div>
+        <div class="field-row"><div class="field"><label>Causas imediatas</label><textarea name="causasImediatas" rows="2">${v("causasImediatas")}</textarea></div><div class="field"><label>Causa raiz *</label><textarea name="causaRaiz" rows="2" placeholder="Obrigatória para concluir a análise">${v("causaRaiz")}</textarea></div></div>
+        <div style="display:flex;gap:22px;flex-wrap:wrap;margin:4px 0 8px">
+          <label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:400"><input type="checkbox" name="revisarRiscos" style="width:auto" ${a.revisarRiscos?"checked":""}> Requer revisão do inventário de riscos (PGR / ISO 45001)</label>
+          <label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:400"><input type="checkbox" name="licoes" style="width:auto" ${a.licoes?"checked":""}> Divulgar lições aprendidas (DDS / CIPA)</label></div>
+        ${sec("4 · Plano de ação")}
+        <div id="acc-acoes">${(a.acoes&&a.acoes.length?a.acoes:[{}]).map(accAcaoRow).join("")}</div>
+        <button type="button" class="btn secondary" id="acc-add-acao">+ Adicionar ação</button>
+        <div class="field" style="margin-top:12px"><label>Verificação da eficácia</label><textarea name="eficacia" rows="2" placeholder="Como e quando a eficácia das ações foi verificada">${v("eficacia")}</textarea></div>
+        <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Cancelar</button><button type="submit" class="btn">💾 Salvar</button></div>
+      </form>`, ov => {
+      const f = ov.querySelector("#acc-form");
+      const box = ov.querySelector(".modal") || ov.firstElementChild; if(box) box.style.maxWidth = "1040px";
+      // Formulário longo: clique fora da janela não fecha (evita perder o que foi digitado).
+      const guard = ev => { if(!ov.isConnected){ window.removeEventListener("mousedown", guard, true); return; } if(ev.target === ov) ev.stopPropagation(); };
+      window.addEventListener("mousedown", guard, true);
+      const syncVt = () => ov.querySelectorAll("[data-vt]").forEach(el => el.style.display = el.dataset.vt === f.vitimaTipo.value ? "" : "none");
+      f.vitimaTipo.addEventListener("change", syncVt); syncVt();
+      ov.querySelector("#acc-add-acao").addEventListener("click", () => ov.querySelector("#acc-acoes").insertAdjacentHTML("beforeend", accAcaoRow()));
+      ov.querySelector("#acc-acoes").addEventListener("click", e => { const b = e.target.closest("[data-acao-rm]"); if(b) b.closest(".acc-acao").remove(); });
+      f.addEventListener("submit", async e => {
+        e.preventDefault();
+        const fd = new FormData(f), g = k => String(fd.get(k)||"").trim();
+        const vtp = g("vitimaTipo"), vid = vtp === "proprio" ? g("vitimaProprio") : vtp === "terceiro" ? g("vitimaTerceiro") : "";
+        const acoes = [...ov.querySelectorAll(".acc-acao")].map(r => Object.fromEntries([...r.querySelectorAll("[data-a]")].map(i => [i.dataset.a, i.value.trim()]))).filter(x => x.oque);
+        const rec = { tipo: g("tipo"), data: g("data"), hora: g("hora"), status: g("status"), setor: g("setor"), local: g("local"), descricao: g("descricao"), atividade: g("atividade"), agente: g("agente"),
+          vitimaTipo: vtp, vitimaId: vid, vitimaNome: vtp === "outro" ? g("vitimaNome") : "", gravidade: g("gravidade"), parteCorpo: g("parteCorpo"), natureza: g("natureza"),
+          diasPerdidos: Number(g("diasPerdidos"))||0, diasDebitados: Number(g("diasDebitados"))||0, cat: !!fd.get("cat"), catNumero: g("catNumero"), atendimento: g("atendimento"), testemunhas: g("testemunhas"),
+          equipe: g("equipe"), dataInvestigacao: g("dataInvestigacao"), porques: [0,1,2,3,4].map(i => g("porque_"+i)), ishikawa: Object.fromEntries(ACC_6M.map(([k]) => [k, g("m_"+k)])),
+          causasImediatas: g("causasImediatas"), causaRaiz: g("causaRaiz"), revisarRiscos: !!fd.get("revisarRiscos"), licoes: !!fd.get("licoes"), acoes, eficacia: g("eficacia"),
+          updatedAt: new Date().toISOString(), updatedBy: currentUser?.name||"" };
+        if(!rec.data || !rec.setor || !rec.descricao){ alert("Preencha data, setor e descrição da ocorrência."); return; }
+        if(vtp !== "outro" && !vid){ alert("Selecione o acidentado, ou escolha \"Outro / sem vítima\"."); return; }
+        if(rec.status === "Concluído" && !rec.causaRaiz){ alert("Para concluir a análise, informe a causa raiz."); return; }
+        if(rec.status === "Concluído" && acoes.some(x => x.status !== "Concluída") && !confirm("Há ações do plano que ainda não foram concluídas. Marcar a análise como Concluída mesmo assim?")) return;
+        if(id) Object.assign(state.accidents.find(x => x.id === id), rec); else state.accidents.push({ id: uid("acc"), numero: accNumero(), ...rec, createdAt: new Date().toISOString(), createdBy: currentUser?.name||"" });
+        await saveState(); window.closeModal(); renderAccList(root);
+      });
+    });
+  }
+
+  // ---------- PDFs ----------
+  function accPrint(titulo, corpo, page){
+    const w = window.open("", "_blank"); if(!w){ alert("O navegador bloqueou a janela do PDF. Permita pop-ups e tente novamente."); return; }
+    const agora = new Date();
+    w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>${empEsc(titulo)}</title><style>
+      @page{size:${page||"A4 portrait"};margin:12mm}body{font-family:Arial,sans-serif;color:#202124;margin:20px;font-size:11px}
+      h1{font-size:17px;margin:6px 0 2px}h2{font-size:12px;margin:14px 0 6px;padding:5px 8px;background:#222;color:#fff}.meta{color:#555;font-size:10px;margin-bottom:8px}
+      table{width:100%;border-collapse:collapse;margin-bottom:6px}th,td{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eee;width:24%}
+      .grid th{width:auto}tr{break-inside:avoid;page-break-inside:avoid}thead{display:table-header-group}.sig{height:46px}
+      @media print{body{margin:0}}</style></head><body>${reportLogoImgTag(64,"acidentes")}
+      <h1>${empEsc(titulo)}</h1><div class="meta">Emitido em ${agora.toLocaleDateString("pt-BR")} às ${agora.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}${currentUser?.name?` por ${empEsc(currentUser.name)}`:""}</div>
+      ${corpo}<script>window.onload=()=>setTimeout(()=>window.print(),250);<\/script></body></html>`);
+    w.document.close();
+  }
+  function printAccReport(a){
+    if(!a) return; const E = empEsc, v = accVictim(a), t = x => x ? E(x).replace(/\n/g,"<br>") : "—";
+    const tr = (l, x) => `<tr><th>${l}</th><td>${x}</td></tr>`;
+    const corpo = `
+      <h2>1. Identificação da ocorrência</h2><table>${tr("Nº", E(a.numero||"—"))}${tr("Tipo", E(a.tipo||"—"))}${tr("Data / hora", `${a.data?fmtDate(a.data):"—"} ${E(a.hora||"")}`)}${tr("Setor / local", E([a.setor,a.local].filter(Boolean).join(" · ")||"—"))}${tr("Atividade no momento", t(a.atividade))}${tr("Agente causador", t(a.agente))}${tr("Descrição", t(a.descricao))}${tr("Situação da análise", E(a.status||"Registrado"))}</table>
+      <h2>2. Acidentado e lesão</h2><table>${tr("Acidentado", E(v.nome))}${tr("Identificação", E(v.doc||"—"))}${tr("Cargo / função", E(v.cargo||"—"))}${tr("Setor / empresa", E(v.setor||"—"))}${tr("Gravidade", E(a.gravidade||"—"))}${tr("Parte do corpo / natureza", E([a.parteCorpo,a.natureza].filter(x=>x&&x!=="Não se aplica").join(" · ")||"Não se aplica"))}${tr("Dias perdidos / debitados", `${a.diasPerdidos||0} / ${a.diasDebitados||0}`)}${tr("CAT", a.cat?`Emitida${a.catNumero?` · nº ${E(a.catNumero)}`:""}`:"Não emitida")}${tr("Atendimento", t(a.atendimento))}${tr("Testemunhas", t(a.testemunhas))}</table>
+      <h2>3. Investigação</h2><table>${tr("Equipe", t(a.equipe))}${tr("Data da investigação", a.dataInvestigacao?fmtDate(a.dataInvestigacao):"—")}</table>
+      <table class="grid"><tr><th colspan="2">5 Porquês</th></tr>${(a.porques||[]).map((p,i)=>p?`<tr><td style="width:14%">${i+1}º por quê</td><td>${E(p)}</td></tr>`:"").join("")||'<tr><td colspan="2">Não preenchido</td></tr>'}</table>
+      <table class="grid"><tr><th colspan="2">Diagrama de Ishikawa (6M)</th></tr>${ACC_6M.filter(([k])=>a.ishikawa?.[k]).map(([k,l])=>`<tr><td style="width:24%"><b>${l}</b></td><td>${t(a.ishikawa[k])}</td></tr>`).join("")||'<tr><td colspan="2">Não preenchido</td></tr>'}</table>
+      <table>${tr("Causas imediatas", t(a.causasImediatas))}${tr("<b>Causa raiz</b>", `<b>${t(a.causaRaiz)}</b>`)}${tr("Revisão do inventário de riscos", a.revisarRiscos?"Sim — revisar PGR / levantamento ISO 45001":"Não")}${tr("Lições aprendidas", a.licoes?"Divulgar em DDS / CIPA":"—")}</table>
+      <h2>4. Plano de ação</h2><table class="grid"><tr><th>#</th><th>O que fazer</th><th>Responsável</th><th>Prazo</th><th>Status</th></tr>${(a.acoes||[]).map((x,i)=>`<tr><td>${i+1}</td><td>${E(x.oque)}</td><td>${E(x.resp||"—")}</td><td>${x.prazo?fmtDate(x.prazo):"—"}</td><td>${E(x.status||"Não iniciada")}</td></tr>`).join("")||'<tr><td colspan="5">Nenhuma ação cadastrada.</td></tr>'}</table>
+      <table>${tr("Verificação da eficácia", t(a.eficacia))}</table>
+      <h2>5. Assinaturas</h2><table class="grid" style="table-layout:fixed"><tr><th style="width:25%">Responsável pela investigação</th><th style="width:25%">Supervisor da área</th><th style="width:25%">SESMT</th><th style="width:25%">CIPA</th></tr><tr><td class="sig"></td><td class="sig"></td><td class="sig"></td><td class="sig"></td></tr></table>`;
+    accPrint(`Relatório de Investigação e Análise de Acidente · ${a.numero||""}`, corpo);
+  }
+  function printAccList(rows){
+    const E = empEsc;
+    accPrint("Registro de Acidentes e Incidentes do Trabalho", `<table class="grid"><thead><tr><th>Nº</th><th>Data</th><th>Tipo</th><th>Gravidade</th><th>Acidentado</th><th>Setor</th><th>Descrição</th><th>Causa raiz</th><th>Dias</th><th>CAT</th><th>Situação</th></tr></thead><tbody>${rows.map(a=>`<tr><td>${E(a.numero||"")}</td><td>${a.data?fmtDate(a.data):""}</td><td>${E(a.tipo||"")}</td><td>${E(a.gravidade||"")}</td><td>${E(accVictim(a).nome)}</td><td>${E(a.setor||"")}</td><td>${E(a.descricao||"")}</td><td>${E(a.causaRaiz||"—")}</td><td>${(a.diasPerdidos||0)+(a.diasDebitados||0)}</td><td>${a.cat?E(a.catNumero||"Sim"):"Não"}</td><td>${E(a.status||"")}</td></tr>`).join("")||'<tr><td colspan="11">Nenhum registro.</td></tr>'}</tbody></table>`, "A4 landscape");
+  }
+
   // ===== Logomarcas dos relatórios =====
   // state.companyLogo = logo principal (padrão). state.reportLogos = logos adicionais,
   // cada uma com a lista de relatórios em que aparece (um relatório só pode estar em uma).
@@ -5104,6 +5354,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     { key:"nr15",                  mod:"NR-15",               nome:"Laudo / Relatório NR-15" },
     { key:"fds",                   mod:"FDS",                 nome:"Fichas, lista, cartaz QR e portal de FDS" },
     { key:"pte",                   mod:"PTE",                 nome:"PTE-APR e portal da PTE" },
+    { key:"acidentes",             mod:"Análise de Acidentes", nome:"Relatório de investigação e registro de acidentes" },
     { key:"iso-riscos",            mod:"ISO 14001 / 45001",   nome:"Perigos e Riscos (ISO 45001) e Critérios" },
     { key:"iso-aspectos",          mod:"ISO 14001 / 45001",   nome:"Aspectos e Impactos Ambientais – LAIA (ISO 14001)" }
   ];
@@ -16184,6 +16435,9 @@ function renderPcmsoDash(root){
       else if(currentTab === "ec-pets") renderEcPets(main);
       else if(currentTab === "ec-supervisors") renderEcSupervisors(main);
       else if(currentTab === "ec-portal") renderEcPortalSettings(main);
+    } else if(currentModule === "acidentes"){
+      if(currentTab === "acc-list") renderAccList(main);
+      else renderAccDash(main);
     } else if(currentModule === "iso"){
       if(currentTab === "iso-riscos") renderIsoHazards(main);
       else if(currentTab === "iso-aspectos") renderIsoAspects(main);
