@@ -361,6 +361,12 @@
   .role-procedures-modal table { min-width: 980px; }
   .field-row.pte-inst-row{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px}
   @media (max-width:760px){.field-row.pte-inst-row{grid-template-columns:1fr}}
+  .iso-tbl{min-width:0!important;table-layout:auto!important}
+  .iso-matrix{display:grid;grid-template-columns:minmax(110px,auto) repeat(5,minmax(52px,1fr));gap:4px;max-width:560px;margin:auto}
+  .iso-mx-h{font-size:11px;color:var(--ink-dim);text-align:center;line-height:1.2}
+  .iso-mx-l{font-size:11px;color:var(--ink-dim);text-align:right;align-self:center;padding-right:6px;white-space:nowrap}
+  .iso-mx-c{height:48px;border-radius:8px;color:#fff;font-weight:800;font-size:16px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .iso-mx-c small{font-size:9px;font-weight:600;opacity:.9}
   .rm-tree{padding:10px 16px 16px}
   .rm-tree details{margin:0}
   .rm-tree summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;user-select:none}
@@ -2735,6 +2741,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     { id: "incendio", name: "🧯 Incêndio (NR-23)" },
     { id: "cipa", name: "🦺 CIPA (NR-5)" },
     { id: "terceiros", name: "👷 Terceiros" },
+    { id: "iso", name: "🌐 ISO 14001 / 45001" },
     { id: "geral", name: "⚙️ Geral / Pessoas" }
   ];
 
@@ -2753,6 +2760,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       { id: "ec-pets", name: "📜 Gestão de PETs" },
       { id: "ec-supervisors", name: "👷 Supervisores Autorizados" },
       { id: "ec-portal", name: "📱 Portal e QR Codes" }
+    ],
+    iso: [
+      { id: "iso-dash", name: "📊 Painel ISO" },
+      { id: "iso-riscos", name: "⚠️ Perigos e Riscos (ISO 45001)" },
+      { id: "iso-aspectos", name: "🌱 Aspectos e Impactos (ISO 14001)" },
+      { id: "iso-criterios", name: "📐 Critérios de Avaliação" }
     ],
     pte: [
       { id: "pte-dash", name: "📊 Dashboard PTE-APR" },
@@ -3510,6 +3523,11 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     }
     if(Array.isArray(state.modulePermissions.master) && !state.modulePermissions.master.includes("fds")) {
       state.modulePermissions.master.push("fds");
+    }
+    // Módulo ISO 14001/45001: liberado uma única vez ao Master (depois vale a Matriz de Acessos).
+    if(!state.isoModuleGranted){
+      if(Array.isArray(state.modulePermissions.master) && !state.modulePermissions.master.includes("iso")) state.modulePermissions.master.push("iso");
+      state.isoModuleGranted = true;
     }
     // Atualiza a nomenclatura dos registros automáticos já existentes.
     (state.annualTrainingPlan || []).forEach(plan => {
@@ -4687,6 +4705,386 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     });
   }
 
+
+  // =====================================================================
+  // Módulo ISO 14001 / 45001
+  //  • Perigos e Riscos de SSO (ISO 45001:2018, 6.1.2) → state.isoHazards
+  //  • Aspectos e Impactos Ambientais – LAIA (ISO 14001:2015, 6.1.2) → state.isoAspects
+  //  Metodologia documentada na aba "Critérios de Avaliação".
+  // =====================================================================
+  const ISO_PROB = [
+    [1,"Rara","Pode ocorrer só em circunstâncias excepcionais"],
+    [2,"Improvável","Não esperado, mas já ocorreu no setor/empresa"],
+    [3,"Possível","Pode ocorrer algumas vezes durante a vida útil da atividade"],
+    [4,"Provável","Ocorre com frequência / controles com falhas"],
+    [5,"Quase certa","Esperado que ocorra na maioria das vezes"]
+  ];
+  const ISO_SEV = [
+    [1,"Insignificante","Sem lesão ou desconforto leve"],
+    [2,"Leve","Primeiros socorros, sem afastamento"],
+    [3,"Moderada","Lesão com afastamento de até 15 dias / doença reversível"],
+    [4,"Grave","Afastamento acima de 15 dias / incapacidade temporária"],
+    [5,"Gravíssima","Incapacidade permanente, doença irreversível ou óbito"]
+  ];
+  const ISO_HAZ_TIPOS = ["Físico","Químico","Biológico","Ergonômico","Acidente / Mecânico","Psicossocial"];
+  const ISO_ROTINA = ["Rotineira","Não rotineira","Emergência"];
+  const ISO_EXPOSTOS = ["Empregados próprios","Terceiros","Visitantes","Comunidade"];
+  const ISO_CTRL = [["eliminacao","Eliminação"],["substituicao","Substituição"],["engenharia","Controles de engenharia"],["administrativo","Controles administrativos / sinalização"],["epi","EPI"]];
+  const ISO_ACAO_ST = ["Não iniciada","Em andamento","Concluída"];
+  function isoRiskLevel(p, s){
+    const n = (Number(p)||0) * (Number(s)||0);
+    if(!n) return { n:0, label:"—", cls:"", sig:false, acao:"" };
+    if(n >= 17) return { n, label:"Crítico", cls:"bad", sig:true, acao:"Não tolerável: interromper a atividade até reduzir o risco" };
+    if(n >= 10) return { n, label:"Alto", cls:"bad", sig:true, acao:"Ação imediata e plano de controle com prazo" };
+    if(n >= 5)  return { n, label:"Moderado", cls:"warn", sig:false, acao:"Tolerável: manter controles e planejar melhorias" };
+    return { n, label:"Baixo", cls:"ok", sig:false, acao:"Aceitável: manter controles existentes" };
+  }
+  // LAIA
+  const ISO_ASP_CAT = ["Emissões atmosféricas","Efluentes líquidos","Resíduos sólidos","Consumo de água","Consumo de energia","Consumo de recursos naturais / matérias-primas","Ruído e vibração","Contaminação do solo / águas subterrâneas","Fauna e flora","Comunidade / partes interessadas","Outro"];
+  const ISO_COND = ["Normal","Anormal","Emergência"];
+  const ISO_TEMPO = ["Passada","Atual","Futura"];
+  const ISO_INCID = ["Direta","Indireta"];
+  const ISO_CLASSE = ["Adverso","Benéfico"];
+  const ISO_CICLO = ["Aquisição / fornecedores","Operação / produção","Transporte / logística","Uso pelo cliente","Tratamento e disposição final"];
+  const ISO_ASP_SEV = [[1,"Baixa","Impacto reversível, sem dano significativo ao meio ambiente"],[2,"Média","Impacto reversível com ações de controle / mitigação"],[3,"Alta","Impacto irreversível ou de grande magnitude"]];
+  const ISO_ASP_FREQ = [[1,"Baixa","Esporádica (eventual / anual)"],[2,"Média","Periódica (mensal / semanal)"],[3,"Alta","Contínua ou diária"]];
+  const ISO_ASP_ABR = [[1,"Local","Restrita à área da atividade"],[2,"Regional","Além dos limites da unidade"],[3,"Global","Efeitos amplos (ex.: gases de efeito estufa)"]];
+  const ISO_ASP_LIMIAR = 7; // Importância = Severidade + Frequência + Abrangência (3 a 9)
+  function isoAspectEval(a){
+    const pts = (Number(a.severidade)||0) + (Number(a.frequencia)||0) + (Number(a.abrangencia)||0);
+    const motivos = [];
+    if(pts >= ISO_ASP_LIMIAR) motivos.push(`Importância ${pts} ≥ ${ISO_ASP_LIMIAR}`);
+    if(a.legal) motivos.push("Requisito legal aplicável");
+    if(a.partes) motivos.push("Demanda de partes interessadas");
+    if(a.condicao === "Emergência" && Number(a.severidade) >= 3) motivos.push("Emergência de severidade alta");
+    const sig = motivos.length > 0 && !!pts;
+    return { pts, sig, motivos, label: !pts ? "—" : sig ? "Significativo" : "Não significativo", cls: !pts ? "" : sig ? "bad" : "ok" };
+  }
+
+  function isoEnsure(){
+    if(!Array.isArray(state.isoHazards)) state.isoHazards = [];
+    if(!Array.isArray(state.isoAspects)) state.isoAspects = [];
+  }
+  function isoSetores(){
+    isoEnsure();
+    return [...new Set([...(state.generalSectors||[]).map(s=>s.nome), ...(state.employees||[]).map(e=>e.setor), ...state.isoHazards.map(x=>x.setor), ...state.isoAspects.map(x=>x.setor)].map(x=>String(x||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  }
+  function isoDatalists(){
+    return `<datalist id="iso-dl-setores">${isoSetores().map(s=>`<option value="${empEsc(s)}">`).join("")}</datalist>
+      <datalist id="iso-dl-pessoas">${(state.employees||[]).map(e=>`<option value="${empEsc(e.nome)}">${empEsc(e.cargo||"")}</option>`).join("")}</datalist>`;
+  }
+  const isoSel = (name, opts, cur, extra="") => `<select name="${name}" ${extra}>${opts.map(o => { const [v,l] = Array.isArray(o) ? [o[0], `${o[0]} · ${o[1]}`] : [o,o]; return `<option value="${empEsc(v)}" ${String(cur??"")===String(v)?"selected":""}>${empEsc(l)}</option>`; }).join("")}</select>`;
+  const isoPill = (cls, txt) => cls ? `<span class="status-pill ${cls}"><span class="dot"></span>${empEsc(txt)}</span>` : `<span style="color:var(--ink-dim)">${empEsc(txt)}</span>`;
+  const isoCanEdit = () => checkPermission("Master");
+  const isoCanDel = () => checkPermission("Administrador");
+
+  // ---------- Painel ----------
+  function renderIsoDash(root){
+    isoEnsure();
+    const H = state.isoHazards, A = state.isoAspects;
+    const hv = H.map(h => ({ h, r: isoRiskLevel(h.prob, h.sev), rr: isoRiskLevel(h.probRes, h.sevRes) }));
+    const av = A.map(a => ({ a, e: isoAspectEval(a) }));
+    const sigH = hv.filter(x => x.r.sig).length, sigA = av.filter(x => x.e.sig).length;
+    const acoesAbertas = [...H, ...A].filter(x => String(x.acoes||"").trim() && x.acaoStatus !== "Concluída").length;
+    const atrasadas = [...H, ...A].filter(x => String(x.acoes||"").trim() && x.acaoStatus !== "Concluída" && x.prazo && x.prazo < new Date().toISOString().slice(0,10)).length;
+    // matriz 5x5 (contagem do risco inicial)
+    const cell = (p, s) => hv.filter(x => Number(x.h.prob) === p && Number(x.h.sev) === s).length;
+    const cor = (p, s) => { const l = isoRiskLevel(p, s).label; return l==="Crítico"?"#b71c1c":l==="Alto"?"#e65100":l==="Moderado"?"#f9a825":"#2e7d32"; };
+    const porSetor = isoSetores().map(s => ({ s, h: H.filter(x=>x.setor===s).length, a: A.filter(x=>x.setor===s).length })).filter(x => x.h || x.a).sort((a,b)=>(b.h+b.a)-(a.h+a.a));
+    const top = hv.filter(x => x.r.n).sort((a,b)=>b.r.n-a.r.n).slice(0,6);
+    const topA = av.filter(x => x.e.sig).sort((a,b)=>b.e.pts-a.e.pts).slice(0,6);
+    root.innerHTML = `
+      <div class="page-head"><div><h2>🌐 ISO 14001 / 45001 · Painel</h2><div class="sub">Levantamento de perigos e riscos de SSO (ISO 45001, 6.1.2) e de aspectos e impactos ambientais (ISO 14001, 6.1.2).</div></div></div>
+      <div class="annual-kpis">
+        <div class="annual-kpi"><div class="annual-kpi-icon blue">⚠️</div><div><div class="num">${H.length}</div><div class="label">Perigos e riscos</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon ${sigH?"red":"green"}">🔺</div><div><div class="num">${sigH}</div><div class="label">Riscos altos / críticos</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon green">🌱</div><div><div class="num">${A.length}</div><div class="label">Aspectos ambientais</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon ${sigA?"amber":"green"}">❗</div><div><div class="num">${sigA}</div><div class="label">Aspectos significativos</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon ${atrasadas?"red":acoesAbertas?"amber":"green"}">📋</div><div><div class="num">${acoesAbertas}</div><div class="label">Ações em aberto${atrasadas?` · ${atrasadas} atrasada${atrasadas===1?"":"s"}`:""}</div></div></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;align-items:start;">
+        <div class="panel"><div class="panel-head"><h3>🟥 Matriz de riscos (risco inicial)</h3><span>Probabilidade × Severidade</span></div>
+          <div style="padding:14px 16px;overflow:auto"><div class="iso-matrix">
+            <div></div>${[1,2,3,4,5].map(s=>`<div class="iso-mx-h">S${s}<br>${ISO_SEV[s-1][1]}</div>`).join("")}
+            ${[5,4,3,2,1].map(p=>`<div class="iso-mx-l">P${p} · ${ISO_PROB[p-1][1]}</div>${[1,2,3,4,5].map(s=>{const n=cell(p,s);return `<div class="iso-mx-c" style="background:${cor(p,s)};opacity:${n?1:.35}" title="${ISO_PROB[p-1][1]} × ${ISO_SEV[s-1][1]} = ${p*s}">${n||""}<small>${p*s}</small></div>`;}).join("")}`).join("")}
+          </div></div></div>
+        <div class="panel"><div class="panel-head"><h3>🏢 Por setor</h3><span>${porSetor.length} setor${porSetor.length===1?"":"es"}</span></div>
+          ${porSetor.length?`<div style="overflow:auto"><table class="iso-tbl"><thead><tr><th>Setor</th><th>Perigos e riscos</th><th>Aspectos ambientais</th></tr></thead><tbody>${porSetor.map(x=>`<tr><td>${empEsc(x.s)}</td><td>${x.h}</td><td>${x.a}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Nenhum levantamento cadastrado ainda.</div>'}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;align-items:start;margin-top:16px">
+        <div class="panel"><div class="panel-head"><h3>🔺 Maiores riscos de SSO</h3></div>
+          ${top.length?`<div style="overflow:auto"><table class="iso-tbl"><thead><tr><th>Setor / Atividade</th><th>Perigo</th><th>Nível</th></tr></thead><tbody>${top.map(x=>`<tr><td>${empEsc(x.h.setor||"—")}<br><small style="color:var(--ink-dim)">${empEsc(x.h.atividade||"")}</small></td><td>${empEsc(x.h.perigo||"")}</td><td>${isoPill(x.r.cls,`${x.r.label} (${x.r.n})`)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Sem riscos avaliados.</div>'}</div>
+        <div class="panel"><div class="panel-head"><h3>❗ Aspectos ambientais significativos</h3></div>
+          ${topA.length?`<div style="overflow:auto"><table class="iso-tbl"><thead><tr><th>Setor / Atividade</th><th>Aspecto → Impacto</th><th>Importância</th></tr></thead><tbody>${topA.map(x=>`<tr><td>${empEsc(x.a.setor||"—")}<br><small style="color:var(--ink-dim)">${empEsc(x.a.atividade||"")}</small></td><td>${empEsc(x.a.aspecto||"")} → ${empEsc(x.a.impacto||"")}</td><td>${isoPill("bad",String(x.e.pts))}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Nenhum aspecto significativo.</div>'}</div>
+      </div>`;
+  }
+
+  // ---------- Perigos e Riscos (ISO 45001) ----------
+  function renderIsoHazards(root){
+    isoEnsure();
+    const d = root.dataset, q = normalizeText(d.ihQ||""), fs = d.ihSetor||"", ft = d.ihTipo||"", fn = d.ihNivel||"";
+    const all = state.isoHazards;
+    const rows = all.filter(h => {
+      const r = isoRiskLevel(h.prob, h.sev);
+      if(q && !normalizeText([h.setor,h.processo,h.atividade,h.perigo,h.risco,h.tipo,h.acoes,h.responsavel].join(" ")).includes(q)) return false;
+      if(fs && h.setor !== fs) return false;
+      if(ft && h.tipo !== ft) return false;
+      if(fn && r.label !== fn) return false;
+      return true;
+    }).sort((a,b)=>String(a.setor||"").localeCompare(String(b.setor||""),"pt-BR")||isoRiskLevel(b.prob,b.sev).n-isoRiskLevel(a.prob,a.sev).n);
+    const E = empEsc, ed = isoCanEdit(), del = isoCanDel();
+    root.innerHTML = `
+      <div class="page-head"><div><h2>⚠️ Perigos e Riscos de SSO · ISO 45001</h2><div class="sub">Identificação de perigos e avaliação de riscos (item 6.1.2), com hierarquia de controles (item 8.1.2) e risco residual.</div></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn secondary" id="ih-pdf">📄 Gerar PDF</button>
+          ${ed && (state.pgrRisks||[]).length ? '<button class="btn secondary" id="ih-import">⬇️ Importar do PGR</button>' : ''}
+          ${ed ? '<button class="btn" id="ih-new">+ Novo perigo / risco</button>' : ''}
+        </div></div>
+      <div class="panel annual-filter-panel" style="margin-bottom:14px"><div class="panel-head"><h3>🔎 Filtros de pesquisa</h3><span>${rows.length} de ${all.length}</span></div>
+        <div class="annual-filter-row" style="grid-template-columns:minmax(220px,1.5fr) repeat(3,minmax(150px,1fr)) auto;align-items:end">
+          <div><label>Pesquisar</label><input id="ih-q" type="search" value="${E(d.ihQ||"")}" placeholder="Atividade, perigo, risco, ação..."></div>
+          <div><label>Setor</label><select id="ih-setor"><option value="">Todos</option>${isoSetores().map(s=>`<option ${fs===s?"selected":""}>${E(s)}</option>`).join("")}</select></div>
+          <div><label>Tipo de perigo</label><select id="ih-tipo"><option value="">Todos</option>${ISO_HAZ_TIPOS.map(t=>`<option ${ft===t?"selected":""}>${E(t)}</option>`).join("")}</select></div>
+          <div><label>Nível de risco</label><select id="ih-nivel"><option value="">Todos</option>${["Crítico","Alto","Moderado","Baixo"].map(t=>`<option ${fn===t?"selected":""}>${t}</option>`).join("")}</select></div>
+          <div><button class="btn secondary" id="ih-clear">🧹 Limpar</button></div>
+        </div></div>
+      <div class="panel">${rows.length ? `<div style="overflow:auto"><table><thead><tr><th>Setor / Atividade</th><th>Perigo → Risco (dano)</th><th>Tipo</th><th>Risco inicial</th><th>Controles</th><th>Risco residual</th><th>Ações</th>${ed||del?"<th></th>":""}</tr></thead><tbody>${rows.map(h => {
+        const r = isoRiskLevel(h.prob, h.sev), rr = isoRiskLevel(h.probRes, h.sevRes);
+        const ctrls = ISO_CTRL.filter(([k]) => String(h.controles?.[k]||"").trim()).map(([,l]) => l);
+        return `<tr>
+          <td><strong>${E(h.setor||"—")}</strong><br><small style="color:var(--ink-dim)">${E([h.processo,h.atividade].filter(Boolean).join(" · "))}${h.rotina?` · ${E(h.rotina)}`:""}</small></td>
+          <td>${E(h.perigo||"—")}<br><small style="color:var(--ink-dim)">→ ${E(h.risco||"—")}</small>${h.legal?'<br><span class="ca-tag">⚖️ Requisito legal</span>':''}</td>
+          <td>${E(h.tipo||"—")}</td>
+          <td>${isoPill(r.cls, r.n?`${r.label} (${r.n})`:"—")}<br><small style="color:var(--ink-dim)">P${E(h.prob||"-")} × S${E(h.sev||"-")}</small></td>
+          <td style="max-width:220px"><small>${ctrls.length?E(ctrls.join(", ")):"—"}</small></td>
+          <td>${rr.n?isoPill(rr.cls,`${rr.label} (${rr.n})`):'<span style="color:var(--ink-dim)">—</span>'}</td>
+          <td style="max-width:240px"><small>${String(h.acoes||"").trim()?`${E(h.acoes)}<br><span style="color:var(--ink-dim)">${E(h.responsavel||"")}${h.prazo?` · até ${fmtDate(h.prazo)}`:""} · ${E(h.acaoStatus||"Não iniciada")}</span>`:"—"}</small></td>
+          ${ed||del?`<td style="white-space:nowrap">${ed?`<button class="action-link" data-ih-edit="${E(h.id)}">✏️ Editar</button>`:""}${del?` <button class="action-link danger-link" data-ih-del="${E(h.id)}">🗑️</button>`:""}</td>`:""}
+        </tr>`; }).join("")}</tbody></table></div>` : `<div class="empty">${all.length?"Nenhum registro para esta pesquisa.":"Nenhum perigo cadastrado. Clique em \"+ Novo perigo / risco\"."}</div>`}</div>`;
+    const re = id => { renderIsoHazards(root); if(id){ const i=root.querySelector("#"+id); i?.focus(); i?.setSelectionRange?.(i.value.length,i.value.length); } };
+    root.querySelector("#ih-q").addEventListener("input", e => { d.ihQ = e.target.value; re("ih-q"); });
+    root.querySelector("#ih-setor").addEventListener("change", e => { d.ihSetor = e.target.value; re(); });
+    root.querySelector("#ih-tipo").addEventListener("change", e => { d.ihTipo = e.target.value; re(); });
+    root.querySelector("#ih-nivel").addEventListener("change", e => { d.ihNivel = e.target.value; re(); });
+    root.querySelector("#ih-clear").addEventListener("click", () => { d.ihQ = d.ihSetor = d.ihTipo = d.ihNivel = ""; re(); });
+    root.querySelector("#ih-new")?.addEventListener("click", () => openIsoHazardModal(null, root));
+    root.querySelector("#ih-pdf").addEventListener("click", () => printIsoHazards(rows));
+    root.querySelector("#ih-import")?.addEventListener("click", async () => {
+      const ja = new Set(all.map(h => h.pgrId).filter(Boolean));
+      const novos = (state.pgrRisks||[]).filter(r => !ja.has(r.id));
+      if(!novos.length){ alert("Todos os riscos do PGR já foram importados."); return; }
+      if(!confirm(`Importar ${novos.length} risco(s) do Inventário do PGR (NR-1)?\n\nSetor, atividade, perigo, tipo, probabilidade, severidade e medidas de controle são copiados. Complete depois o dano, os expostos e o risco residual.`)) return;
+      const tipoMap = t => ISO_HAZ_TIPOS.find(x => normalizeText(x).startsWith(normalizeText(t||"").slice(0,5))) || (normalizeText(t).includes("acident")||normalizeText(t).includes("mecan") ? "Acidente / Mecânico" : (t||""));
+      const clamp = v => Math.min(5, Math.max(1, Number(v)||1));
+      novos.forEach(r => state.isoHazards.push({ id: uid("ih"), pgrId: r.id, setor: r.setor||"", atividade: r.atividade||"", perigo: r.perigo||"", tipo: tipoMap(r.tipo), risco: "", rotina: "Rotineira", expostos: ["Empregados próprios"], prob: clamp(r.probabilidade), sev: clamp(r.severidade), controles: { administrativo: r.medidaControle||"" }, createdAt: new Date().toISOString() }));
+      await saveState(); renderIsoHazards(root);
+    });
+    root.querySelectorAll("[data-ih-edit]").forEach(b => b.addEventListener("click", () => openIsoHazardModal(b.dataset.ihEdit, root)));
+    root.querySelectorAll("[data-ih-del]").forEach(b => b.addEventListener("click", async () => {
+      const h = all.find(x => x.id === b.dataset.ihDel); if(!h || !confirm(`Excluir o registro "${h.perigo}" (${h.setor})?`)) return;
+      state.isoHazards = all.filter(x => x.id !== h.id); await saveState(); renderIsoHazards(root);
+    }));
+  }
+  function openIsoHazardModal(id, root){
+    isoEnsure();
+    const h = state.isoHazards.find(x => x.id === id) || {}, v = k => empEsc(h[k] ?? "");
+    const exp = Array.isArray(h.expostos) ? h.expostos : [];
+    openModal(`${isoDatalists()}<h3>${id?"✏️ Editar":"⚠️ Novo"} perigo / risco · ISO 45001</h3>
+      <form id="ih-form">
+        <div class="field-row"><div class="field"><label>Setor *</label><input name="setor" list="iso-dl-setores" required value="${v("setor")}"></div><div class="field"><label>Processo</label><input name="processo" value="${v("processo")}"></div></div>
+        <div class="field-row"><div class="field"><label>Atividade / tarefa *</label><input name="atividade" required value="${v("atividade")}"></div><div class="field"><label>Situação</label>${isoSel("rotina", ISO_ROTINA, h.rotina||"Rotineira")}</div></div>
+        <div class="field-row"><div class="field"><label>Perigo (fonte) *</label><input name="perigo" required value="${v("perigo")}" placeholder="Ex: Trabalho em telhado a 6 m"></div><div class="field"><label>Tipo de perigo *</label>${isoSel("tipo", ISO_HAZ_TIPOS, h.tipo||"Acidente / Mecânico")}</div></div>
+        <div class="field"><label>Risco / dano possível *</label><input name="risco" required value="${v("risco")}" placeholder="Ex: Queda de altura com fraturas ou óbito"></div>
+        <div class="field"><label>Pessoas expostas</label><div style="display:flex;flex-wrap:wrap;gap:14px">${ISO_EXPOSTOS.map(x=>`<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" name="expostos" value="${empEsc(x)}" style="width:auto" ${exp.includes(x)||(!id&&x==="Empregados próprios")?"checked":""}> ${empEsc(x)}</label>`).join("")}</div></div>
+        <div style="font-weight:700;margin:12px 0 6px">Controles existentes (hierarquia de controles)</div>
+        ${ISO_CTRL.map(([k,l])=>`<div class="field"><label>${l}</label><input name="ctrl_${k}" value="${empEsc(h.controles?.[k]||"")}"></div>`).join("")}
+        <div style="font-weight:700;margin:12px 0 6px">Avaliação do risco inicial</div>
+        <div class="field-row"><div class="field"><label>Probabilidade *</label>${isoSel("prob", ISO_PROB, h.prob||3)}</div><div class="field"><label>Severidade *</label>${isoSel("sev", ISO_SEV, h.sev||3)}</div></div>
+        <div id="ih-nivel-ini" class="sub" style="margin:-4px 0 10px"></div>
+        <div class="field-row"><div class="field"><label>Requisito legal / outros requisitos</label><input name="requisito" value="${v("requisito")}" placeholder="Ex: NR-35, NR-12, NBR..."></div>
+          <div class="field" style="display:flex;align-items:flex-end"><label style="display:flex;gap:8px;align-items:center;margin:0 0 10px;font-weight:400"><input type="checkbox" name="legal" style="width:auto" ${h.legal?"checked":""}> Possui requisito legal aplicável</label></div></div>
+        <div style="font-weight:700;margin:12px 0 6px">Ações adicionais e risco residual</div>
+        <div class="field"><label>Ações / controles adicionais</label><textarea name="acoes" rows="2">${v("acoes")}</textarea></div>
+        <div class="field-row"><div class="field"><label>Responsável</label><input name="responsavel" list="iso-dl-pessoas" value="${v("responsavel")}"></div><div class="field"><label>Prazo</label><input type="date" name="prazo" value="${v("prazo")}"></div><div class="field"><label>Status da ação</label>${isoSel("acaoStatus", ISO_ACAO_ST, h.acaoStatus||"Não iniciada")}</div></div>
+        <div class="field-row"><div class="field"><label>Probabilidade residual</label>${isoSel("probRes", [["","—"],...ISO_PROB], h.probRes||"")}</div><div class="field"><label>Severidade residual</label>${isoSel("sevRes", [["","—"],...ISO_SEV], h.sevRes||"")}</div></div>
+        <div id="ih-nivel-res" class="sub" style="margin:-4px 0 10px"></div>
+        <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Cancelar</button><button type="submit" class="btn">💾 Salvar</button></div>
+      </form>`, ov => {
+      const f = ov.querySelector("#ih-form");
+      ov.querySelectorAll('select[name="probRes"] option[value=""], select[name="sevRes"] option[value=""]').forEach(o => o.textContent = "—");
+      const upd = () => {
+        const r = isoRiskLevel(f.prob.value, f.sev.value), rr = isoRiskLevel(f.probRes.value, f.sevRes.value);
+        ov.querySelector("#ih-nivel-ini").innerHTML = `Nível: ${isoPill(r.cls, `${r.label} (${r.n})`)} — ${empEsc(r.acao)}`;
+        ov.querySelector("#ih-nivel-res").innerHTML = rr.n ? `Residual: ${isoPill(rr.cls, `${rr.label} (${rr.n})`)}` : "Informe após definir as ações adicionais.";
+      };
+      ["prob","sev","probRes","sevRes"].forEach(n => f[n].addEventListener("change", upd)); upd();
+      f.addEventListener("submit", async e => {
+        e.preventDefault();
+        const fd = new FormData(f), g = k => String(fd.get(k)||"").trim();
+        const rec = { setor: g("setor"), processo: g("processo"), atividade: g("atividade"), rotina: g("rotina"), perigo: g("perigo"), tipo: g("tipo"), risco: g("risco"),
+          expostos: fd.getAll("expostos").map(String), controles: Object.fromEntries(ISO_CTRL.map(([k]) => [k, g("ctrl_"+k)])),
+          prob: Number(g("prob")), sev: Number(g("sev")), requisito: g("requisito"), legal: !!fd.get("legal"), acoes: g("acoes"), responsavel: g("responsavel"), prazo: g("prazo"), acaoStatus: g("acaoStatus"),
+          probRes: g("probRes") ? Number(g("probRes")) : "", sevRes: g("sevRes") ? Number(g("sevRes")) : "", updatedAt: new Date().toISOString(), updatedBy: currentUser?.name||"" };
+        if(!rec.setor || !rec.atividade || !rec.perigo || !rec.risco){ alert("Preencha setor, atividade, perigo e risco."); return; }
+        if((rec.probRes && !rec.sevRes) || (!rec.probRes && rec.sevRes)){ alert("Para o risco residual informe probabilidade e severidade."); return; }
+        if(id) Object.assign(state.isoHazards.find(x => x.id === id), rec); else state.isoHazards.push({ id: uid("ih"), ...rec, createdAt: new Date().toISOString() });
+        await saveState(); window.closeModal(); renderIsoHazards(root);
+      });
+    });
+  }
+
+  // ---------- Aspectos e Impactos (ISO 14001) ----------
+  function renderIsoAspects(root){
+    isoEnsure();
+    const d = root.dataset, q = normalizeText(d.iaQ||""), fs = d.iaSetor||"", fc = d.iaCat||"", fg = d.iaSig||"", fd = d.iaCond||"";
+    const all = state.isoAspects;
+    const rows = all.filter(a => {
+      const e = isoAspectEval(a);
+      if(q && !normalizeText([a.setor,a.processo,a.atividade,a.aspecto,a.impacto,a.categoria,a.controles,a.acoes,a.requisito].join(" ")).includes(q)) return false;
+      if(fs && a.setor !== fs) return false;
+      if(fc && a.categoria !== fc) return false;
+      if(fd && a.condicao !== fd) return false;
+      if(fg === "sim" && !e.sig) return false;
+      if(fg === "nao" && e.sig) return false;
+      return true;
+    }).sort((a,b)=>String(a.setor||"").localeCompare(String(b.setor||""),"pt-BR")||isoAspectEval(b).pts-isoAspectEval(a).pts);
+    const E = empEsc, ed = isoCanEdit(), del = isoCanDel();
+    root.innerHTML = `
+      <div class="page-head"><div><h2>🌱 Aspectos e Impactos Ambientais · ISO 14001</h2><div class="sub">Levantamento de Aspectos e Impactos Ambientais – LAIA (item 6.1.2), considerando condições normais, anormais e de emergência e a perspectiva de ciclo de vida.</div></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn secondary" id="ia-pdf">📄 Gerar PDF</button>${ed?'<button class="btn" id="ia-new">+ Novo aspecto</button>':''}</div></div>
+      <div class="panel annual-filter-panel" style="margin-bottom:14px"><div class="panel-head"><h3>🔎 Filtros de pesquisa</h3><span>${rows.length} de ${all.length}</span></div>
+        <div class="annual-filter-row" style="grid-template-columns:minmax(200px,1.4fr) repeat(4,minmax(140px,1fr)) auto;align-items:end">
+          <div><label>Pesquisar</label><input id="ia-q" type="search" value="${E(d.iaQ||"")}" placeholder="Atividade, aspecto, impacto..."></div>
+          <div><label>Setor</label><select id="ia-setor"><option value="">Todos</option>${isoSetores().map(s=>`<option ${fs===s?"selected":""}>${E(s)}</option>`).join("")}</select></div>
+          <div><label>Categoria</label><select id="ia-cat"><option value="">Todas</option>${ISO_ASP_CAT.map(t=>`<option ${fc===t?"selected":""}>${E(t)}</option>`).join("")}</select></div>
+          <div><label>Condição</label><select id="ia-cond"><option value="">Todas</option>${ISO_COND.map(t=>`<option ${fd===t?"selected":""}>${t}</option>`).join("")}</select></div>
+          <div><label>Significância</label><select id="ia-sig"><option value="">Todos</option><option value="sim" ${fg==="sim"?"selected":""}>Significativos</option><option value="nao" ${fg==="nao"?"selected":""}>Não significativos</option></select></div>
+          <div><button class="btn secondary" id="ia-clear">🧹 Limpar</button></div>
+        </div></div>
+      <div class="panel">${rows.length ? `<div style="overflow:auto"><table><thead><tr><th>Setor / Atividade</th><th>Aspecto → Impacto</th><th>Classificação</th><th>S · F · A</th><th>Significância</th><th>Controles operacionais</th><th>Ações</th>${ed||del?"<th></th>":""}</tr></thead><tbody>${rows.map(a => {
+        const e = isoAspectEval(a);
+        return `<tr>
+          <td><strong>${E(a.setor||"—")}</strong><br><small style="color:var(--ink-dim)">${E([a.processo,a.atividade].filter(Boolean).join(" · "))}</small></td>
+          <td>${E(a.aspecto||"—")}<br><small style="color:var(--ink-dim)">→ ${E(a.impacto||"—")}</small><br><span class="ca-tag">${E(a.categoria||"")}</span></td>
+          <td><small>${E([a.condicao,a.temporalidade,a.incidencia,a.classe].filter(Boolean).join(" · "))}${a.cicloVida?`<br>Ciclo de vida: ${E(a.cicloVida)}`:""}</small></td>
+          <td style="white-space:nowrap">${E(a.severidade||"-")} · ${E(a.frequencia||"-")} · ${E(a.abrangencia||"-")}<br><small style="color:var(--ink-dim)">= ${e.pts||"—"}</small></td>
+          <td>${isoPill(e.cls, e.label)}${e.motivos.length?`<br><small style="color:var(--ink-dim)">${E(e.motivos.join("; "))}</small>`:""}</td>
+          <td style="max-width:220px"><small>${E(a.controles||"—")}${a.monitoramento?`<br><span style="color:var(--ink-dim)">Monitoramento: ${E(a.monitoramento)}</span>`:""}</small></td>
+          <td style="max-width:220px"><small>${String(a.acoes||"").trim()?`${E(a.acoes)}<br><span style="color:var(--ink-dim)">${E(a.responsavel||"")}${a.prazo?` · até ${fmtDate(a.prazo)}`:""} · ${E(a.acaoStatus||"Não iniciada")}</span>`:"—"}</small></td>
+          ${ed||del?`<td style="white-space:nowrap">${ed?`<button class="action-link" data-ia-edit="${E(a.id)}">✏️ Editar</button>`:""}${del?` <button class="action-link danger-link" data-ia-del="${E(a.id)}">🗑️</button>`:""}</td>`:""}
+        </tr>`; }).join("")}</tbody></table></div>` : `<div class="empty">${all.length?"Nenhum registro para esta pesquisa.":"Nenhum aspecto cadastrado. Clique em \"+ Novo aspecto\"."}</div>`}</div>`;
+    const re = id => { renderIsoAspects(root); if(id){ const i=root.querySelector("#"+id); i?.focus(); i?.setSelectionRange?.(i.value.length,i.value.length); } };
+    root.querySelector("#ia-q").addEventListener("input", e => { d.iaQ = e.target.value; re("ia-q"); });
+    [["ia-setor","iaSetor"],["ia-cat","iaCat"],["ia-cond","iaCond"],["ia-sig","iaSig"]].forEach(([el,k]) => root.querySelector("#"+el).addEventListener("change", e => { d[k] = e.target.value; re(); }));
+    root.querySelector("#ia-clear").addEventListener("click", () => { d.iaQ = d.iaSetor = d.iaCat = d.iaSig = d.iaCond = ""; re(); });
+    root.querySelector("#ia-new")?.addEventListener("click", () => openIsoAspectModal(null, root));
+    root.querySelector("#ia-pdf").addEventListener("click", () => printIsoAspects(rows));
+    root.querySelectorAll("[data-ia-edit]").forEach(b => b.addEventListener("click", () => openIsoAspectModal(b.dataset.iaEdit, root)));
+    root.querySelectorAll("[data-ia-del]").forEach(b => b.addEventListener("click", async () => {
+      const a = all.find(x => x.id === b.dataset.iaDel); if(!a || !confirm(`Excluir o aspecto "${a.aspecto}" (${a.setor})?`)) return;
+      state.isoAspects = all.filter(x => x.id !== a.id); await saveState(); renderIsoAspects(root);
+    }));
+  }
+  function openIsoAspectModal(id, root){
+    isoEnsure();
+    const a = state.isoAspects.find(x => x.id === id) || {}, v = k => empEsc(a[k] ?? "");
+    openModal(`${isoDatalists()}<h3>${id?"✏️ Editar":"🌱 Novo"} aspecto ambiental · ISO 14001</h3>
+      <form id="ia-form">
+        <div class="field-row"><div class="field"><label>Setor *</label><input name="setor" list="iso-dl-setores" required value="${v("setor")}"></div><div class="field"><label>Processo</label><input name="processo" value="${v("processo")}"></div></div>
+        <div class="field"><label>Atividade / produto / serviço *</label><input name="atividade" required value="${v("atividade")}"></div>
+        <div class="field-row"><div class="field"><label>Aspecto ambiental *</label><input name="aspecto" required value="${v("aspecto")}" placeholder="Ex: Geração de lixiviado"></div><div class="field"><label>Impacto ambiental *</label><input name="impacto" required value="${v("impacto")}" placeholder="Ex: Contaminação do solo e das águas"></div></div>
+        <div class="field-row"><div class="field"><label>Categoria</label>${isoSel("categoria", ISO_ASP_CAT, a.categoria||"Resíduos sólidos")}</div><div class="field"><label>Etapa do ciclo de vida</label>${isoSel("cicloVida", ISO_CICLO, a.cicloVida||"Operação / produção")}</div></div>
+        <div class="field-row" style="grid-template-columns:repeat(4,1fr)"><div class="field"><label>Condição</label>${isoSel("condicao", ISO_COND, a.condicao||"Normal")}</div><div class="field"><label>Temporalidade</label>${isoSel("temporalidade", ISO_TEMPO, a.temporalidade||"Atual")}</div><div class="field"><label>Incidência</label>${isoSel("incidencia", ISO_INCID, a.incidencia||"Direta")}</div><div class="field"><label>Classe</label>${isoSel("classe", ISO_CLASSE, a.classe||"Adverso")}</div></div>
+        <div style="font-weight:700;margin:12px 0 6px">Avaliação da significância</div>
+        <div class="field-row" style="grid-template-columns:repeat(3,1fr)"><div class="field"><label>Severidade</label>${isoSel("severidade", ISO_ASP_SEV, a.severidade||2)}</div><div class="field"><label>Frequência</label>${isoSel("frequencia", ISO_ASP_FREQ, a.frequencia||2)}</div><div class="field"><label>Abrangência</label>${isoSel("abrangencia", ISO_ASP_ABR, a.abrangencia||1)}</div></div>
+        <div style="display:flex;gap:22px;flex-wrap:wrap;margin:4px 0 8px">
+          <label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:400"><input type="checkbox" name="legal" style="width:auto" ${a.legal?"checked":""}> Possui requisito legal aplicável</label>
+          <label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:400"><input type="checkbox" name="partes" style="width:auto" ${a.partes?"checked":""}> Demanda / preocupação de partes interessadas</label>
+        </div>
+        <div id="ia-sig-info" class="sub" style="margin:0 0 10px"></div>
+        <div class="field"><label>Requisito legal / outros requisitos</label><input name="requisito" value="${v("requisito")}" placeholder="Ex: Lei 12.305/2010 (PNRS), CONAMA 430/2011, licença de operação..."></div>
+        <div class="field"><label>Controles operacionais existentes</label><textarea name="controles" rows="2">${v("controles")}</textarea></div>
+        <div class="field"><label>Monitoramento e medição</label><input name="monitoramento" value="${v("monitoramento")}" placeholder="Ex: Análise mensal do efluente, MTR, inventário de resíduos..."></div>
+        <div class="field"><label>Ações / objetivos ambientais</label><textarea name="acoes" rows="2">${v("acoes")}</textarea></div>
+        <div class="field-row"><div class="field"><label>Responsável</label><input name="responsavel" list="iso-dl-pessoas" value="${v("responsavel")}"></div><div class="field"><label>Prazo</label><input type="date" name="prazo" value="${v("prazo")}"></div><div class="field"><label>Status da ação</label>${isoSel("acaoStatus", ISO_ACAO_ST, a.acaoStatus||"Não iniciada")}</div></div>
+        <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Cancelar</button><button type="submit" class="btn">💾 Salvar</button></div>
+      </form>`, ov => {
+      const f = ov.querySelector("#ia-form");
+      const upd = () => { const e = isoAspectEval({ severidade: f.severidade.value, frequencia: f.frequencia.value, abrangencia: f.abrangencia.value, legal: f.legal.checked, partes: f.partes.checked, condicao: f.condicao.value });
+        ov.querySelector("#ia-sig-info").innerHTML = `Importância ${e.pts} (S + F + A) → ${isoPill(e.cls, e.label)}${e.motivos.length?` <small>(${empEsc(e.motivos.join("; "))})</small>`:""}`; };
+      ["severidade","frequencia","abrangencia","legal","partes","condicao"].forEach(n => f[n].addEventListener("change", upd)); upd();
+      f.addEventListener("submit", async e => {
+        e.preventDefault();
+        const fd = new FormData(f), g = k => String(fd.get(k)||"").trim();
+        const rec = { setor: g("setor"), processo: g("processo"), atividade: g("atividade"), aspecto: g("aspecto"), impacto: g("impacto"), categoria: g("categoria"), cicloVida: g("cicloVida"),
+          condicao: g("condicao"), temporalidade: g("temporalidade"), incidencia: g("incidencia"), classe: g("classe"),
+          severidade: Number(g("severidade")), frequencia: Number(g("frequencia")), abrangencia: Number(g("abrangencia")), legal: !!fd.get("legal"), partes: !!fd.get("partes"),
+          requisito: g("requisito"), controles: g("controles"), monitoramento: g("monitoramento"), acoes: g("acoes"), responsavel: g("responsavel"), prazo: g("prazo"), acaoStatus: g("acaoStatus"),
+          updatedAt: new Date().toISOString(), updatedBy: currentUser?.name||"" };
+        if(!rec.setor || !rec.atividade || !rec.aspecto || !rec.impacto){ alert("Preencha setor, atividade, aspecto e impacto."); return; }
+        if(id) Object.assign(state.isoAspects.find(x => x.id === id), rec); else state.isoAspects.push({ id: uid("ia"), ...rec, createdAt: new Date().toISOString() });
+        await saveState(); window.closeModal(); renderIsoAspects(root);
+      });
+    });
+  }
+
+  // ---------- Critérios ----------
+  function renderIsoCriteria(root){
+    const tb = (rows, head) => `<table class="iso-tbl"><thead><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${empEsc(String(c))}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    root.innerHTML = `
+      <div class="page-head"><div><h2>📐 Critérios de Avaliação</h2><div class="sub">Metodologia usada no levantamento — documento de referência para auditorias ISO 45001 e ISO 14001.</div></div><button class="btn secondary" id="ic-pdf">📄 Gerar PDF</button></div>
+      <div id="ic-body">
+      <div class="panel" style="margin-bottom:14px"><div class="panel-head"><h3>⚠️ ISO 45001 · Risco = Probabilidade × Severidade (1 a 25)</h3></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:0">
+          <div>${tb(ISO_PROB, ["Nível","Probabilidade","Critério"])}</div><div>${tb(ISO_SEV, ["Nível","Severidade","Critério"])}</div></div>
+        ${tb([["1 a 4","Baixo","Aceitável: manter controles existentes"],["5 a 9","Moderado","Tolerável: manter controles e planejar melhorias"],["10 a 16","Alto (significativo)","Ação imediata e plano de controle com prazo"],["20 a 25","Crítico (significativo)","Não tolerável: interromper a atividade até reduzir o risco"]], ["Pontuação","Nível de risco","Ação requerida"])}
+        <div class="sub" style="padding:10px 16px">Hierarquia de controles (ISO 45001, 8.1.2): eliminação → substituição → controles de engenharia → controles administrativos/sinalização → EPI. Após as ações adicionais, reavalia-se o risco residual.</div></div>
+      <div class="panel"><div class="panel-head"><h3>🌱 ISO 14001 · Importância = Severidade + Frequência + Abrangência (3 a 9)</h3></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0">
+          <div>${tb(ISO_ASP_SEV, ["Peso","Severidade","Critério"])}</div><div>${tb(ISO_ASP_FREQ, ["Peso","Frequência","Critério"])}</div><div>${tb(ISO_ASP_ABR, ["Peso","Abrangência","Critério"])}</div></div>
+        ${tb([["Importância ≥ "+ISO_ASP_LIMIAR,"Significativo"],["Requisito legal aplicável","Significativo (independe da pontuação)"],["Demanda / preocupação de partes interessadas","Significativo (independe da pontuação)"],["Condição de emergência com severidade alta","Significativo (independe da pontuação)"],["Demais casos","Não significativo — manter controles"]], ["Filtro","Resultado"])}
+        <div class="sub" style="padding:10px 16px">Considerar condições normais, anormais e de emergência; temporalidade (passada, atual, futura); incidência direta ou indireta (influência); e a perspectiva de ciclo de vida (ISO 14001, 6.1.2).</div></div>
+      </div>`;
+    root.querySelector("#ic-pdf").addEventListener("click", () => isoPrintDoc("Critérios de Avaliação · ISO 45001 / ISO 14001", root.querySelector("#ic-body").innerHTML, "iso-riscos", "A4 portrait"));
+  }
+
+  // ---------- PDFs ----------
+  function isoPrintDoc(titulo, corpo, logoKey, page){
+    const w = window.open("", "_blank");
+    if(!w){ alert("O navegador bloqueou a janela do PDF. Permita pop-ups e tente novamente."); return; }
+    const agora = new Date();
+    w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>${empEsc(titulo)}</title><style>
+      @page{size:${page||"A4 landscape"};margin:10mm}body{font-family:Arial,sans-serif;color:#202124;margin:20px}
+      h1{font-size:18px;margin:6px 0 2px}.meta{color:#555;font-size:10px;margin-bottom:10px}
+      table{width:100%;border-collapse:collapse;font-size:9px;margin-bottom:10px}th,td{border:1px solid #bbb;padding:4px 5px;text-align:left;vertical-align:top}
+      th{background:#eee}tr{break-inside:avoid;page-break-inside:avoid}thead{display:table-header-group}
+      .status-pill{font-weight:700}.status-pill.bad{color:#b71c1c}.status-pill.warn{color:#b26a00}.status-pill.ok{color:#1b5e20}.status-pill .dot{display:none}
+      .panel-head h3{font-size:12px;margin:10px 0 4px}.sub{font-size:9px;color:#555}.ca-tag{font-size:8px;color:#555}
+      @media print{body{margin:0}}</style></head><body>${reportLogoImgTag(60, logoKey)}
+      <h1>${empEsc(titulo)}</h1><div class="meta">Emitido em ${agora.toLocaleDateString("pt-BR")} às ${agora.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}${currentUser?.name?` por ${empEsc(currentUser.name)}`:""}</div>
+      ${corpo}<script>window.onload=()=>setTimeout(()=>window.print(),250);<\/script></body></html>`);
+    w.document.close();
+  }
+  function printIsoHazards(rows){
+    const E = empEsc;
+    const body = `<table><thead><tr><th>Nº</th><th>Setor / Processo / Atividade</th><th>Situação</th><th>Perigo</th><th>Risco (dano)</th><th>Tipo</th><th>Expostos</th><th>Controles existentes</th><th>P</th><th>S</th><th>Nível</th><th>Requisito legal</th><th>Ações adicionais / responsável / prazo</th><th>Residual</th></tr></thead><tbody>${rows.map((h,i) => {
+      const r = isoRiskLevel(h.prob, h.sev), rr = isoRiskLevel(h.probRes, h.sevRes);
+      const ctrls = ISO_CTRL.filter(([k]) => String(h.controles?.[k]||"").trim()).map(([k,l]) => `<b>${l}:</b> ${E(h.controles[k])}`).join("<br>");
+      return `<tr><td>${i+1}</td><td>${E([h.setor,h.processo,h.atividade].filter(Boolean).join(" / "))}</td><td>${E(h.rotina||"")}</td><td>${E(h.perigo||"")}</td><td>${E(h.risco||"")}</td><td>${E(h.tipo||"")}</td><td>${E((h.expostos||[]).join(", "))}</td><td>${ctrls||"—"}</td><td>${E(h.prob||"")}</td><td>${E(h.sev||"")}</td><td><span class="status-pill ${r.cls}">${r.label} (${r.n})</span></td><td>${h.legal?"Sim":"Não"}${h.requisito?` · ${E(h.requisito)}`:""}</td><td>${E(h.acoes||"—")}${h.responsavel?`<br>${E(h.responsavel)}`:""}${h.prazo?` · ${fmtDate(h.prazo)}`:""}${String(h.acoes||"").trim()?` · ${E(h.acaoStatus||"Não iniciada")}`:""}</td><td>${rr.n?`<span class="status-pill ${rr.cls}">${rr.label} (${rr.n})</span>`:"—"}</td></tr>`;
+    }).join("") || '<tr><td colspan="14">Nenhum registro.</td></tr>'}</tbody></table>
+    <div class="sub">Risco = Probabilidade (1–5) × Severidade (1–5). Baixo 1–4 · Moderado 5–9 · Alto 10–16 · Crítico 20–25. Riscos Alto e Crítico são significativos.</div>`;
+    isoPrintDoc("Identificação de Perigos e Avaliação de Riscos de SSO · ISO 45001", body, "iso-riscos");
+  }
+  function printIsoAspects(rows){
+    const E = empEsc;
+    const body = `<table><thead><tr><th>Nº</th><th>Setor / Processo / Atividade</th><th>Aspecto</th><th>Impacto</th><th>Categoria</th><th>Condição</th><th>Temp.</th><th>Incid.</th><th>Classe</th><th>Ciclo de vida</th><th>S</th><th>F</th><th>A</th><th>Import.</th><th>Legal</th><th>P.I.</th><th>Significância</th><th>Controles / monitoramento</th><th>Ações / responsável / prazo</th></tr></thead><tbody>${rows.map((a,i) => {
+      const e = isoAspectEval(a);
+      return `<tr><td>${i+1}</td><td>${E([a.setor,a.processo,a.atividade].filter(Boolean).join(" / "))}</td><td>${E(a.aspecto||"")}</td><td>${E(a.impacto||"")}</td><td>${E(a.categoria||"")}</td><td>${E(a.condicao||"")}</td><td>${E(a.temporalidade||"")}</td><td>${E(a.incidencia||"")}</td><td>${E(a.classe||"")}</td><td>${E(a.cicloVida||"")}</td><td>${E(a.severidade||"")}</td><td>${E(a.frequencia||"")}</td><td>${E(a.abrangencia||"")}</td><td>${e.pts||"—"}</td><td>${a.legal?"Sim":"Não"}</td><td>${a.partes?"Sim":"Não"}</td><td><span class="status-pill ${e.cls}">${e.label}</span></td><td>${E(a.controles||"—")}${a.monitoramento?`<br><i>${E(a.monitoramento)}</i>`:""}${a.requisito?`<br>Req.: ${E(a.requisito)}`:""}</td><td>${E(a.acoes||"—")}${a.responsavel?`<br>${E(a.responsavel)}`:""}${a.prazo?` · ${fmtDate(a.prazo)}`:""}${String(a.acoes||"").trim()?` · ${E(a.acaoStatus||"Não iniciada")}`:""}</td></tr>`;
+    }).join("") || '<tr><td colspan="19">Nenhum registro.</td></tr>'}</tbody></table>
+    <div class="sub">Importância = Severidade (1–3) + Frequência (1–3) + Abrangência (1–3). Significativo quando importância ≥ ${ISO_ASP_LIMIAR}, requisito legal aplicável, demanda de partes interessadas (P.I.) ou emergência de severidade alta.</div>`;
+    isoPrintDoc("Levantamento de Aspectos e Impactos Ambientais (LAIA) · ISO 14001", body, "iso-aspectos");
+  }
+
   // ===== Logomarcas dos relatórios =====
   // state.companyLogo = logo principal (padrão). state.reportLogos = logos adicionais,
   // cada uma com a lista de relatórios em que aparece (um relatório só pode estar em uma).
@@ -4705,7 +5103,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     { key:"ec-docs",               mod:"Espaço Confinado",    nome:"Inventário e Permissão de Entrada (PET)" },
     { key:"nr15",                  mod:"NR-15",               nome:"Laudo / Relatório NR-15" },
     { key:"fds",                   mod:"FDS",                 nome:"Fichas, lista, cartaz QR e portal de FDS" },
-    { key:"pte",                   mod:"PTE",                 nome:"PTE-APR e portal da PTE" }
+    { key:"pte",                   mod:"PTE",                 nome:"PTE-APR e portal da PTE" },
+    { key:"iso-riscos",            mod:"ISO 14001 / 45001",   nome:"Perigos e Riscos (ISO 45001) e Critérios" },
+    { key:"iso-aspectos",          mod:"ISO 14001 / 45001",   nome:"Aspectos e Impactos Ambientais – LAIA (ISO 14001)" }
   ];
   function reportLogoEntry(key){
     return (Array.isArray(state.reportLogos) ? state.reportLogos : []).find(l => l && l.img && Array.isArray(l.reports) && l.reports.includes(key)) || null;
@@ -15753,6 +16153,11 @@ function renderPcmsoDash(root){
       else if(currentTab === "ec-pets") renderEcPets(main);
       else if(currentTab === "ec-supervisors") renderEcSupervisors(main);
       else if(currentTab === "ec-portal") renderEcPortalSettings(main);
+    } else if(currentModule === "iso"){
+      if(currentTab === "iso-riscos") renderIsoHazards(main);
+      else if(currentTab === "iso-aspectos") renderIsoAspects(main);
+      else if(currentTab === "iso-criterios") renderIsoCriteria(main);
+      else renderIsoDash(main);
     } else if(currentModule === "pte"){
       if(currentTab === "pte-dash") renderPteDash(main);
       else if(currentTab === "pte-list") renderPteList(main);
