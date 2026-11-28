@@ -18180,11 +18180,22 @@ function renderPcmsoDash(root){
   function pteFotosViewHtml(list){return`<div class="pte-fotos view">${(list||[]).map(f=>`<a class="pte-foto" href="${empEsc(f.src)}" target="_blank" rel="noopener" data-foto-open><img src="${empEsc(f.src)}" alt="Foto"><small>${empEsc(f.legenda||pteStampIso(f.at))}</small></a>`).join('')}</div>`}
 
   // ---------------- Formulário (emissão / preenchimento) ----------------
+  // Emitente e co-emitente: somente os "Emitentes Autorizados" ativos.
+  function pteAuthorizedEmitters(){
+    return (state.pteEmitters||[]).filter(x=>x.ativo!==false).map(x=>pteEmitterEmp(x)).filter(Boolean).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
+  }
+  function pteIsAuthorizedEmitter(nome){
+    const n=normalizeText(nome);if(!n)return true;
+    return pteAuthorizedEmitters().some(e=>normalizeText(e.nome)===n);
+  }
+  const PTE_EMIT_ROLES=['emitente','coemitente'];
+  const pteNotAuthMsg=(label,nome)=>`${label}: "${nome}" não está na lista de Emitentes Autorizados (PTE-APR › Emitentes Autorizados). Escolha um nome da lista.`;
   function ptePeopleDatalists(){
     const emps=state.employees||[],terc=state.tercFuncionarios||[];
+    const emitDl=`<datalist id="pte-dl-emitentes">${pteAuthorizedEmitters().map(e=>`<option value="${empEsc(e.nome)}">${empEsc([e.cargo,e.setor].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>`;
     const setores=[...new Set([...(state.generalSectors||[]).map(s=>s.nome),...emps.map(e=>e.setor)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
     const empresas=[...new Set((state.tercEmpresas||[]).map(e=>e.razaoSocial).filter(Boolean))];
-    return`<datalist id="pte-dl-pessoas">${emps.map(e=>`<option value="${empEsc(e.nome)}">${empEsc([e.cargo,e.setor].filter(Boolean).join(' · '))}</option>`).join('')}${terc.map(f=>`<option value="${empEsc(f.nome)}">Terceiro</option>`).join('')}</datalist><datalist id="pte-dl-setores">${setores.map(s=>`<option value="${empEsc(s)}">`).join('')}</datalist><datalist id="pte-dl-empresas">${empresas.map(s=>`<option value="${empEsc(s)}">`).join('')}</datalist>`;
+    return emitDl+`<datalist id="pte-dl-pessoas">${emps.map(e=>`<option value="${empEsc(e.nome)}">${empEsc([e.cargo,e.setor].filter(Boolean).join(' · '))}</option>`).join('')}${terc.map(f=>`<option value="${empEsc(f.nome)}">Terceiro</option>`).join('')}</datalist><datalist id="pte-dl-setores">${setores.map(s=>`<option value="${empEsc(s)}">`).join('')}</datalist><datalist id="pte-dl-empresas">${empresas.map(s=>`<option value="${empEsc(s)}">`).join('')}</datalist>`;
   }
   function ptePersonLookup(nome){
     const n=normalizeText(nome);if(!n)return null;
@@ -18273,7 +18284,7 @@ function renderPcmsoDash(root){
       <div class="mobile-card">${step(11,'Controle de aprovação da PTE-APR')}
         <div class="pte-note ok">${PTE_TXT_APROV}</div>
         ${PTE_ROLES.map(r=>{const a=aprov[r.k]||{};return`<div class="pte-row pte-role-row" data-role="${r.k}" style="${r.onlyContratada&&!contr?'display:none':''}"><div class="pte-row-head"><span>${r.label}${r.opt?' <small style="font-weight:400;color:var(--ink-dim)">(opcional)</small>':''}</span></div>
-          <div class="field-row"><div class="field"><label>Nome</label><input data-f="nome" list="pte-dl-pessoas" autocomplete="off" value="${empEsc(a.nome||(r.k==='solicitante'?p.solicitante||'':''))}"></div><div class="field"><label>Função</label><input data-f="funcao" value="${empEsc(a.funcao||'')}"></div></div>
+          <div class="field-row"><div class="field"><label>Nome${PTE_EMIT_ROLES.includes(r.k)?' <small style="font-weight:400;color:var(--ink-dim)">(emitentes autorizados)</small>':''}</label><input data-f="nome" list="${PTE_EMIT_ROLES.includes(r.k)?'pte-dl-emitentes':'pte-dl-pessoas'}" autocomplete="off" value="${empEsc(a.nome||(r.k==='solicitante'?p.solicitante||'':''))}"></div><div class="field"><label>Função</label><input data-f="funcao" value="${empEsc(a.funcao||'')}"></div></div>
           <div class="field"><label>Assinatura</label>${pteSigBox('role_'+r.k,a)}</div></div>`}).join('')}
         <div class="sub" style="font-size:12px">A PTE-APR é liberada automaticamente quando Solicitante, Emitente e Aprovador assinarem.</div>
       </div>
@@ -18354,6 +18365,7 @@ function renderPcmsoDash(root){
       else if(f.apr.some(r=>!r.etapa||!r.perigo||!r.medidas||!r.grau))e.push('APR: todas as etapas precisam de etapa, perigo/risco, medidas de controle e grau de risco');
       if(d.termo.some(t=>!t.nome))e.push('Termo de responsabilidade: informe o nome de todos os trabalhadores');
       PTE_ROLES.forEach(r=>{const a=d.aprovacao[r.k];if(a&&a.signature&&!a.nome)e.push(`Aprovação: informe o nome do ${r.label.toLowerCase()} que assinou`)});
+      PTE_ROLES.filter(r=>PTE_EMIT_ROLES.includes(r.k)).forEach(r=>{const a=d.aprovacao[r.k];if(a&&a.nome&&!pteIsAuthorizedEmitter(a.nome))e.push(pteNotAuthMsg(r.label,a.nome))});
       return e;
     };
     const buttons=()=>form.querySelectorAll('.pte-foot .btn');
@@ -18379,14 +18391,14 @@ function renderPcmsoDash(root){
   }
 
   // ---------------- Modais de assinatura / ações ----------------
-  function pteSignerFields(prefix,nome='',funcao=''){return`<div class="field-row"><div class="field"><label>Nome *</label><input name="${prefix}nome" list="pte-dl-pessoas" autocomplete="off" value="${empEsc(nome)}"></div><div class="field"><label>Função</label><input name="${prefix}funcao" value="${empEsc(funcao)}"></div></div>`}
+  function pteSignerFields(prefix,nome='',funcao='',list='pte-dl-pessoas'){return`<div class="field-row"><div class="field"><label>Nome *</label><input name="${prefix}nome" list="${list}" autocomplete="off" value="${empEsc(nome)}"></div><div class="field"><label>Função</label><input name="${prefix}funcao" value="${empEsc(funcao)}"></div></div>`}
   function pteModalPersonAutofill(ov){ov.addEventListener('change',e=>{const el=e.target;if(!/nome$/.test(el.name||''))return;const pre=el.name.slice(0,-4),info=ptePersonLookup(el.value),f=ov.querySelector(`[name="${pre}funcao"]`),m=ov.querySelector(`[name="${pre}matricula"]`);if(info){if(f&&!f.value)f.value=info.funcao;if(m&&!m.value)m.value=info.matricula}})}
   function pteSignModal(p,role,done){
     const r=PTE_ROLES.find(x=>x.k===role),cur=p.aprovacao?.[role]||{};
     const nome=cur.nome||(role==='solicitante'?p.solicitante:role==='contratada'?p.empresaResponsavel:'')||'';
-    openModal(`${ptePeopleDatalists()}<h2>✍️ Assinatura · ${empEsc(r.label)}</h2><div class="note">${empEsc(p.numero)} · ${PTE_TXT_APROV}</div><form id="pte-sign-form">${pteSignerFields('',nome,cur.funcao||ptePersonLookup(nome)?.funcao||'')}<div class="field"><label>Assinatura *</label>${pteSigBox('s',null,false)}</div><div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn">✅ Confirmar assinatura</button></div></form>`,ov=>{
+    openModal(`${ptePeopleDatalists()}<h2>✍️ Assinatura · ${empEsc(r.label)}</h2><div class="note">${empEsc(p.numero)} · ${PTE_TXT_APROV}</div><form id="pte-sign-form">${pteSignerFields('',nome,cur.funcao||ptePersonLookup(nome)?.funcao||'',PTE_EMIT_ROLES.includes(role)?'pte-dl-emitentes':'pte-dl-pessoas')}<div class="field"><label>Assinatura *</label>${pteSigBox('s',null,false)}</div><div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn">✅ Confirmar assinatura</button></div></form>`,ov=>{
       const f=ov.querySelector('#pte-sign-form'),sig=pteSigController(f);pteModalPersonAutofill(ov);f.querySelector('[data-sig-open]').click();
-      f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),s=sig.get('s');if(!String(d.nome||'').trim()){alert('Informe o nome.');return}if(!s){alert('Faça a assinatura.');return}
+      f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),s=sig.get('s');if(!String(d.nome||'').trim()){alert('Informe o nome.');return}if(PTE_EMIT_ROLES.includes(role)&&!pteIsAuthorizedEmitter(d.nome)){alert(pteNotAuthMsg(r.label,String(d.nome).trim()));return}if(!s){alert('Faça a assinatura.');return}
         const b=f.querySelector('button.btn:not(.secondary)');b.disabled=true;b.textContent='Salvando...';
         try{const saved=await pteRun({type:'sign',id:p.id,role,nome:d.nome.trim(),funcao:String(d.funcao||'').trim(),signature:s});closeModal();done(saved)}catch(err){alert('Não foi possível registrar a assinatura: '+pteErr(err));b.disabled=false;b.textContent='✅ Confirmar assinatura'}});
     });
@@ -18401,10 +18413,12 @@ function renderPcmsoDash(root){
   }
   function pteRevalidarModal(p,done){
     const em=p.aprovacao?.emitente||{},co=p.aprovacao?.coemitente||{};
-    openModal(`${ptePeopleDatalists()}<h2>🔁 Revalidar ${empEsc(p.numero)}</h2><div class="note">${PTE_TXT_REVAL}</div><form id="pte-reval-form"><div class="field"><label>Novo término (opcional) · atual: ${empEsc(pteDT(p.terminoData,p.terminoHora))}</label><div class="pte-dt"><input type="date" name="data"><input type="time" name="hora"></div></div><h3 style="margin:14px 0 6px">Emitente *</h3>${pteSignerFields('em_',em.nome||'',em.funcao||'')}<div class="field"><label>Assinatura do emitente *</label>${pteSigBox('em',null,false)}</div><h3 style="margin:14px 0 6px">Co-emitente (opcional)</h3>${pteSignerFields('co_',co.nome||'',co.funcao||'')}<div class="field"><label>Assinatura do co-emitente</label>${pteSigBox('co',null,false)}</div><div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn">🔁 Revalidar</button></div></form>`,ov=>{
+    openModal(`${ptePeopleDatalists()}<h2>🔁 Revalidar ${empEsc(p.numero)}</h2><div class="note">${PTE_TXT_REVAL}</div><form id="pte-reval-form"><div class="field"><label>Novo término (opcional) · atual: ${empEsc(pteDT(p.terminoData,p.terminoHora))}</label><div class="pte-dt"><input type="date" name="data"><input type="time" name="hora"></div></div><h3 style="margin:14px 0 6px">Emitente *</h3>${pteSignerFields('em_',em.nome||'',em.funcao||'','pte-dl-emitentes')}<div class="field"><label>Assinatura do emitente *</label>${pteSigBox('em',null,false)}</div><h3 style="margin:14px 0 6px">Co-emitente (opcional)</h3>${pteSignerFields('co_',co.nome||'',co.funcao||'','pte-dl-emitentes')}<div class="field"><label>Assinatura do co-emitente</label>${pteSigBox('co',null,false)}</div><div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn">🔁 Revalidar</button></div></form>`,ov=>{
       const f=ov.querySelector('#pte-reval-form'),sig=pteSigController(f);pteModalPersonAutofill(ov);f.querySelector('[data-sig="em"] [data-sig-open]').click();
       f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),se=sig.get('em'),sc=sig.get('co');
         if(!String(d.em_nome||'').trim()||!se){alert('Nome e assinatura do emitente são obrigatórios.');return}
+        if(!pteIsAuthorizedEmitter(d.em_nome)){alert(pteNotAuthMsg('Emitente',String(d.em_nome).trim()));return}
+        if(String(d.co_nome||'').trim()&&!pteIsAuthorizedEmitter(d.co_nome)){alert(pteNotAuthMsg('Co-emitente',String(d.co_nome).trim()));return}
         if(sc&&!String(d.co_nome||'').trim()){alert('Informe o nome do co-emitente.');return}
         if(d.data&&`${d.data}T${d.hora||p.terminoHora||'23:59'}`<=`${p.inicioData}T${p.inicioHora||'00:00'}`){alert('O novo término deve ser posterior ao início.');return}
         const b=f.querySelector('button.btn:not(.secondary)');b.disabled=true;b.textContent='Salvando...';
