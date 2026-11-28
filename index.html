@@ -18215,6 +18215,7 @@ function renderPcmsoDash(root){
         ${PTE_TIPOS.filter(t=>t.extra).map(t=>`<div class="field" data-extra-for="${t.k}" style="margin-top:10px;display:${tipos[t.k]?'':'none'}"><label>${t.label} · ${t.extraLabel}${t.k==='outro'?' *':''}</label><input name="${t.extra}" value="${empEsc(tipos[t.extra]||'')}"></div>`).join('')}
         <div class="pte-note" data-extra-for="confinado" style="display:${tipos.confinado?'':'none'}">🚧 Espaço confinado: além desta PTE-APR, emita a PET (NR-33) no módulo Espaço Confinado.</div>
         <div class="pte-h4">Instrumentos / equipamentos de medição</div>
+        <div class="sub" style="margin:-2px 0 8px">Deixe em branco as linhas sem instrumento: no relatório elas saem como <b>Não aplicável</b>.</div>
         ${pteInstList().some(x=>x.ativo!==false)?'':`<div class="pte-note">Cadastre os instrumentos em <b>PTE-APR › Instrumentos de Medição</b> para escolhê-los aqui e preencher o ID e o certificado automaticamente.</div>`}
         ${[0,1,2].map(i=>`<div class="field-row ${pteInstList().some(x=>x.ativo!==false)?'pte-inst-row':''}">${pteInstSelectHtml(i, inst[i]?.id||'')}<div class="field"><label>ID equip. ${i+1}</label><input name="inst_id_${i}" value="${empEsc(inst[i]?.id||'')}"></div><div class="field"><label>Certificado de calibração RBC nº</label><input name="inst_cal_${i}" value="${empEsc(inst[i]?.cal||'')}"></div></div>`).join('')}
       </div>
@@ -18547,7 +18548,7 @@ function renderPcmsoDash(root){
       <tr><td class="l">Programação do trabalho</td><td colspan="3">Início: <b>${E(pteDT(p.inicioData,p.inicioHora))}</b> &nbsp;&nbsp; Término: <b>${E(pteDT(p.terminoData,p.terminoHora))}</b> &nbsp;&nbsp; Nº func. envolvidos: <b>${E(p.nFunc||'')}</b></td></tr>
     </table>
     <table><tr>${PTE_TIPOS.map(x=>`<td class="tp">${PTE_ICONS[x.k]?`<img src="${PTE_ICONS[x.k]}" alt="">`:''}${cb(t[x.k])}<b>${E(x.label.toUpperCase())}</b>${x.extra?`<br><span class="mut">${x.k==='outro'?'QUAL?':'TIPO:'}</span> ${txt(t[x.extra])}`:''}</td>`).join('')}</tr></table>
-    <table><tr class="sh"><td colspan="4">Instrumentos de medição</td></tr>${[0,1,2].map(i=>`<tr><td class="l">ID equip. ${i+1}</td><td>${txt(inst[i]?.id)}</td><td class="l">CAL RBC Nº</td><td>${txt(inst[i]?.cal)}</td></tr>`).join('')}</table>
+    <table><tr class="sh"><td colspan="4">Instrumentos de medição</td></tr>${[0,1,2].map(i=>{const it=inst[i]||{},aplica=!!(String(it.id||'').trim()||String(it.cal||'').trim());const NA='<span style="color:#666;font-style:italic">Não aplicável</span>';const cad=aplica?(state.pteInstruments||[]).find(x=>normalizeText(x.codigo)===normalizeText(it.id)):null;return`<tr><td class="l">ID equip. ${i+1}</td><td>${aplica?(txt(it.id)+(cad&&cad.descricao?` <span style="color:#555">· ${E(cad.descricao)}</span>`:'')):NA}</td><td class="l">CAL RBC Nº</td><td>${aplica?(it.cal?txt(it.cal):'<span style="color:#b00;font-style:italic">Não informado</span>'):NA}</td></tr>`}).join('')}</table>
     <table>
       <tr><td class="l" style="width:30%">Descrição da atividade</td><td>${txt(p.descricao)}</td></tr>
       <tr><td class="l">Atividades simultâneas que apresentem riscos</td><td>${txt(p.simultaneas)}</td></tr>
