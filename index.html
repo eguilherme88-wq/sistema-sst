@@ -2376,6 +2376,18 @@ nav button .nav-label{line-height:1.25}
 .sst-header .sst-theme-btn{display:inline-grid;place-items:center;border-radius:999px;padding:0;width:36px;height:36px;min-height:0;font-size:16px;line-height:1}
 .sst-header .sst-theme-btn:hover{border-color:var(--ink-dim)}
 @media(max-width:900px){.sst-header .sst-theme-btn{display:none}}
+/* ===== Portal da PET: assinatura confirmada / bloqueada ===== */
+.field > .ecp-sig-done{display:none;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:#1d2329}
+.ecp-sig-done img{height:52px;max-width:170px;object-fit:contain}
+.ecp-sig-done small{color:#2e7d32;font-weight:700;flex:1}
+.sig-ok > .ecp-sig,.sig-ok > .ecp-sig-foot{display:none}
+.field.sig-ok > .ecp-sig-done{display:flex}
+.pet-nr33 .pte-note,.field > .pte-sig-lock{background:rgba(224,142,50,.13);border-left:3px solid var(--amber);padding:8px 10px;border-radius:0 8px 8px 0;font-size:13px;line-height:1.4;margin:8px 0}
+.pet-nr33 .pte-note.bad,.field > .pte-sig-lock{background:rgba(214,85,61,.13);border-color:var(--red)}
+.pet-nr33 .pte-note.ok{background:rgba(78,139,98,.14);border-color:var(--green)}
+.pte-sig-lock{display:none}
+[data-sig-locked] > .ecp-sig,[data-sig-locked] > .ecp-sig-foot,[data-sig-locked] > .ecp-sig-done{display:none!important}
+[data-sig-locked] > .pte-sig-lock{display:block}
 /* ===== Aviso de PTE-APR com término vencido ===== */
 #pte-alert-box{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:9000;display:flex;flex-direction:column;gap:10px;width:min(400px,calc(100vw - 32px))}
 .pte-alert-card{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;padding:12px 14px;box-shadow:0 10px 28px rgba(0,0,0,.28);animation:pteAlertIn .25s ease-out}
@@ -16050,6 +16062,22 @@ function renderPcmsoDash(root){
       <div class="ecp-blk eq"><b>🛟 Equipamentos de medição e resgate</b>${ecTxt(ec.equipamentos)}</div>
     </details>`;
   }
+  // Portal da PET: "✔ OK" confirma e esconde o quadro (mostra a assinatura; "Refazer" reabre).
+  function ecSigConfirm(field,pad){
+    if(!field||field.dataset.sigConfirm)return;field.dataset.sigConfirm='1';
+    const foot=field.querySelector('.ecp-sig-foot'),clear=foot?.querySelector('button'),canvas=field.querySelector('canvas');
+    const ok=document.createElement('button');ok.type='button';ok.className='btn';ok.textContent='✔ OK';
+    const wrap=document.createElement('div');wrap.style.cssText='display:flex;gap:8px';clear.replaceWith(wrap);wrap.append(clear,ok);
+    const done=document.createElement('div');done.className='pte-sig-done ecp-sig-done';field.appendChild(done);
+    ok.addEventListener('click',()=>{if(!pad.isSigned()){alert('Faça a assinatura antes de confirmar.');return}done.innerHTML=`<img src="${canvas.toDataURL('image/png')}" alt="Assinatura"><small>✔ Assinatura confirmada</small><button type="button" class="action-link" data-sig-redo>Refazer</button>`;field.classList.add('sig-ok');done.querySelector('[data-sig-redo]').onclick=()=>{clear.click();field.classList.remove('sig-ok')}});
+  }
+  // Curso NR-33 vencido: o campo de assinatura não abre (e uma assinatura feita é descartada).
+  function ecSigLock(field,lock,msg){
+    if(!field)return;
+    if(!field.querySelector('.pte-sig-lock'))field.insertAdjacentHTML('beforeend',`<div class="pte-note bad pte-sig-lock">🔒 ${empEsc(msg||'Assinatura bloqueada: curso de espaço confinado (NR-33) vencido. Registre a reciclagem para liberar a assinatura.')}</div>`);
+    if(lock&&!field.hasAttribute('data-sig-locked')){field.querySelector('.ecp-sig-foot button')?.click();field.classList.remove('sig-ok');field.setAttribute('data-sig-locked','')}
+    else if(!lock)field.removeAttribute('data-sig-locked');
+  }
   function ecSignatureBox(id,label){return `<div class="field"><label>${label}</label><div class="ecp-sig"><canvas id="${id}"></canvas></div><div class="ecp-sig-foot"><small>Assine com o dedo ou caneta.</small><button type="button" class="btn secondary" id="${id}-clear">🧹 Limpar</button></div></div>`}
   function renderEcPetPortal(){
     const app=document.getElementById('app'),spaceId=ecPortalSpaceId(),space=ecById(spaceId),active=ecSupervisorsAll().filter(s=>ecSupEff(s).ativo);
@@ -16108,9 +16136,17 @@ function renderPcmsoDash(root){
     EC_GAS.forEach(g=>{const box=app.querySelector(`[data-gas="${g.k}"]`),inp=box.querySelector('input');inp.addEventListener('input',()=>{const v=ecNum(inp.value);box.classList.toggle('bad',v!=null&&!g.ok(v))})});
     const sigVigia=setupSignatureCanvas(app.querySelector('#ecp-sig-vigia'),app.querySelector('#ecp-sig-vigia-clear'));
     const sigSup=setupSignatureCanvas(app.querySelector('#ecp-sig-sup'),app.querySelector('#ecp-sig-sup-clear'));
+    const vigiaField=app.querySelector('#ecp-sig-vigia').closest('.field');ecSigConfirm(vigiaField,sigVigia);ecSigConfirm(app.querySelector('#ecp-sig-sup').closest('.field'),sigSup);
+    const vigiaNr=document.createElement('div');vigiaNr.className='pet-nr33';vigiaField.before(vigiaNr);
+    const lockVigia=()=>{const v=app.querySelector('[name="vigiaId"]').value,nm=v?employeeName(v):'',info=v?pteNr33Info(nm,null):null;vigiaNr.innerHTML=pteNr33Html(info);ecSigLock(vigiaField,!!info?.vencido)};
+    app.querySelector('[name="vigiaId"]').addEventListener('change',lockVigia);
     const workers=[];let wSeq=0;
     const renumber=()=>workers.forEach((w,i)=>{w.el.querySelector('.ecp-worker-num').textContent=`👷 Trabalhador ${i+1}`;w.el.querySelector('[data-rm]').style.visibility=workers.length>1?'visible':'hidden'});
-    const addWorker=()=>{const id=`ecp-sig-w${++wSeq}`,el=document.createElement('div');el.className='ecp-worker';el.innerHTML=`<div class="ecp-worker-head"><span class="ecp-worker-num"></span><button type="button" class="action-link danger-link" data-rm>🗑️ Remover</button></div><div class="field"><label>Nome completo *</label><input list="ecp-emp-list" data-nome placeholder="Digite ou selecione" autocomplete="off"></div><div class="field"><label>Função</label><input data-funcao placeholder="Ex.: Caldeireiro, Soldador"></div>${ecSignatureBox(id,'✍️ Assinatura do trabalhador *')}`;app.querySelector('#ecp-workers').appendChild(el);const w={el,sig:setupSignatureCanvas(el.querySelector('#'+id),el.querySelector('#'+id+'-clear')),canvas:el.querySelector('#'+id)};const nome=el.querySelector('[data-nome]'),fun=el.querySelector('[data-funcao]');nome.addEventListener('change',()=>{const e=emps.find(x=>normalizeText(x.nome)===normalizeText(nome.value));if(e&&!fun.value)fun.value=e.cargo||''});el.querySelector('[data-rm]').addEventListener('click',()=>{if(workers.length<=1)return;workers.splice(workers.indexOf(w),1);el.remove();renumber()});workers.push(w);renumber()};
+    const addWorker=()=>{const id=`ecp-sig-w${++wSeq}`,el=document.createElement('div');el.className='ecp-worker';el.innerHTML=`<div class="ecp-worker-head"><span class="ecp-worker-num"></span><button type="button" class="action-link danger-link" data-rm>🗑️ Remover</button></div><div class="field"><label>Nome completo *</label><input list="ecp-emp-list" data-nome placeholder="Digite ou selecione" autocomplete="off"></div><div class="field"><label>Função</label><input data-funcao placeholder="Ex.: Caldeireiro, Soldador"></div>${ecSignatureBox(id,'✍️ Assinatura do trabalhador *')}`;app.querySelector('#ecp-workers').appendChild(el);const w={el,sig:setupSignatureCanvas(el.querySelector('#'+id),el.querySelector('#'+id+'-clear')),canvas:el.querySelector('#'+id)};const nome=el.querySelector('[data-nome]'),fun=el.querySelector('[data-funcao]');nome.addEventListener('change',()=>{const e=emps.find(x=>normalizeText(x.nome)===normalizeText(nome.value));if(e&&!fun.value)fun.value=e.cargo||''});el.querySelector('[data-rm]').addEventListener('click',()=>{if(workers.length<=1)return;workers.splice(workers.indexOf(w),1);el.remove();renumber()});workers.push(w);
+      const sigField=el.querySelector('.ecp-sig').closest('.field');ecSigConfirm(sigField,w.sig);
+      const nr=document.createElement('div');nr.className='pet-nr33';sigField.before(nr);
+      w.lock=()=>{const info=nome.value.trim()?pteNr33Info(nome.value,null):null;nr.innerHTML=pteNr33Html(info);ecSigLock(sigField,!!info?.vencido)};
+      nome.addEventListener('input',w.lock);nome.addEventListener('change',w.lock);renumber()};
     app.querySelector('#ecp-add-worker').addEventListener('click',addWorker);addWorker();
     const ptePre=ecPortalPteId()?pteById(ecPortalPteId()):null,pre=ecPetPrefillFromPte(ptePre);
     if(ptePre&&pre){
@@ -16120,12 +16156,15 @@ function renderPcmsoDash(root){
       if(pre.ecId&&[...f.querySelector('#ecp-space-sel').options].some(o=>o.value===pre.ecId)){f.querySelector('#ecp-space-sel').value=pre.ecId;f.querySelector('#ecp-space-sel').dispatchEvent(new Event('change'))}
       setV('dataEmissao',pre.dataEmissao);setV('horaInicio',pre.horaInicio);setV('validadeHoras',pre.validadeHoras);setV('trabalhoExecutar',pre.trabalhoExecutar);setV('med_detector',pre.detector);setV('controles',pre.controles);
       pre.trabalhadores.forEach((t,i)=>{if(i>0)addWorker();const w=workers[workers.length-1];w.el.querySelector('[data-nome]').value=t.nome;w.el.querySelector('[data-funcao]').value=t.funcao;
-        const info=typeof pteNr33Info==='function'?pteNr33Info(t.nome,ptePre.terminoData):null;if(info?.vencido)w.el.querySelector('[data-funcao]').closest('.field').insertAdjacentHTML('afterend',pteNr33Html(info))});
+        w.lock&&w.lock()});
     }
     app.querySelector('#ec-portal-pet-form').addEventListener('submit',async e=>{
       e.preventDefault();const d=Object.fromEntries(new FormData(e.target));
       const team=workers.map(w=>({nome:w.el.querySelector('[data-nome]').value.trim(),funcao:w.el.querySelector('[data-funcao]').value.trim(),w}));
       if(team.some(t=>!t.nome)){alert('Informe o nome de todos os trabalhadores autorizados.');return}
+      const vencidos=team.filter(t=>t.w.el.querySelector('[data-sig-locked]')).map(t=>t.nome);
+      if(vencidos.length){alert(`Curso de espaço confinado (NR-33) VENCIDO:\n\n• ${vencidos.join('\n• ')}\n\nEsses trabalhadores não podem ser autorizados na PET. Remova-os ou registre a reciclagem.`);return}
+      if(vigiaField.hasAttribute('data-sig-locked')){alert('O vigia escolhido está com o curso de espaço confinado (NR-33) vencido. Escolha outro vigia ou registre a reciclagem.');return}
       if(team.some(t=>!t.w.sig.isSigned())){alert('Todos os trabalhadores autorizados precisam assinar a PET.');return}
       if(!sigVigia.isSigned()){alert('O vigia precisa assinar a PET.');return}
       if(!sigSup.isSigned()){alert('Faça a assinatura do supervisor antes de emitir a PET.');return}
