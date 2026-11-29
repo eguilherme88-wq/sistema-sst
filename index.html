@@ -1454,6 +1454,22 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
   // ---- PTE-APR: cada emissão/assinatura é aplicada em transação sobre o
   // estado mais recente do banco (regras em window.pteApplyAction). Assim
   // assinaturas feitas ao mesmo tempo em celulares diferentes não se perdem.
+  window.firestoreTercAction = async (action) => {
+    const act = await sstExternalizeObj(action);
+    const out = await runTransaction(db, async tx => {
+      const snap = await tx.get(window.firestoreStateRef);
+      if(!snap.exists() || typeof snap.data()?.json !== "string") throw new Error("Banco de dados principal indisponível.");
+      if(typeof window.tercApplyAction !== "function") throw new Error("Módulo de terceiros indisponível. Recarregue a página.");
+      const fresh = JSON.parse(snap.data().json);
+      const res = window.tercApplyAction(fresh, JSON.parse(JSON.stringify(act)));
+      if(res && res.skip) return { res, state: { tercEmpresas: fresh.tercEmpresas, tercDocumentos: fresh.tercDocumentos } };
+      const json = JSON.stringify(fresh);
+      if(new Blob([json]).size > 1040000) throw new Error("O banco principal passou do limite de 1 MB do Firestore.");
+      tx.set(window.firestoreStateRef, { json, updatedAt: serverTimestamp() });
+      return { res, state: { tercEmpresas: fresh.tercEmpresas, tercDocumentos: fresh.tercDocumentos } };
+    });
+    return sstRehydrateObj(out);
+  };
   window.firestoreAccAction = async (action) => {
     const act = await sstExternalizeObj(action);
     const res = await runTransaction(db, async tx => {
@@ -10680,7 +10696,7 @@ function renderPcmsoDash(root){
           <h2>Documentação & Vencimentos</h2>
           <div class="sub">Documentos obrigatórios vinculados individualmente aos trabalhadores terceiros.</div>
         </div>
-        ${checkPermission("Master") ? `<div style="display:flex;gap:10px;flex-wrap:wrap;"><button class="btn secondary" id="btn-manage-terc-doc-types">⚙️ Tipos de Documento</button><button class="btn" id="btn-new-terc-doc">+ Novo Documento</button></div>` : ""}
+        ${checkPermission("Master") ? `<div style="display:flex;gap:10px;flex-wrap:wrap;"><button class="btn secondary" id="btn-terc-avisos">📧 Avisos de vencidos${(()=>{const n=(state.tercEmpresas||[]).filter(e=>tercDocsVencidos(e.id).length).length,a=(state.tercDocumentos||[]).filter(tercDocEmAnalise).length;return (n?` · ${n} empresa(s)`:"")+(a?` · ${a} p/ analisar`:"")})()}</button><button class="btn secondary" id="btn-manage-terc-doc-types">⚙️ Tipos de Documento</button><button class="btn" id="btn-new-terc-doc">+ Novo Documento</button></div>` : ""}
       </div>
       <div class="panel">
         ${renderTercDocsTable(state.tercDocumentos, checkPermission("Administrador"))}
@@ -10744,6 +10760,207 @@ function renderPcmsoDash(root){
     </table>`;
   }
 
+
+  // =====================================================================
+  // Documentos de terceiros: avisos de vencimento + portal de reenvio
+  //  • Cada empresa tem um link pessoal (portalToken): ?docsTerc=1&t=TOKEN
+  //  • No portal, o responsável da empresa vê os documentos vencidos/vencendo dos
+  //    trabalhadores dela e envia o documento atualizado (arquivo + novas datas).
+  //  • O envio fica "Em análise" até o SST aprovar (atualiza as datas e guarda o
+  //    arquivo) ou recusar (com motivo, visível no portal para reenvio).
+  //  • Avisos: e-mail automático via EmailJS (se configurado) quando o documento
+  //    vence, com lembrete a cada N dias; senão, envio manual (e-mail/WhatsApp).
+  // =====================================================================
+  const tercEmpDocs = (empId, st=state) => (st.tercDocumentos||[]).filter(d => { const f = (st.tercFuncionarios||[]).find(x => x.id === d.trabalhadorId); return (f ? f.empresaId : d.empresaId) === empId; });
+  const tercDocUltEnvio = d => (d.atualizacoes||[]).slice(-1)[0] || null;
+  const tercDocEmAnalise = d => tercDocUltEnvio(d)?.status === "Em análise";
+  const tercDocsVencidos = (empId, st=state) => tercEmpDocs(empId, st).filter(d => tercDocStatus(d) === "bad" && !tercDocEmAnalise(d));
+  const tercCfg = () => state.tercEmailCfg || {};
+  const tercPortalLink = token => `${window.location.href.split("#")[0].split("?")[0]}?docsTerc=1&t=${encodeURIComponent(token)}`;
+  function isTercDocsPortalMode(){ return new URLSearchParams(window.location.search).get("docsTerc") === "1"; }
+  function tercAvisoTexto(emp, docs, link){
+    const linhas = docs.map(d => { const f = tercFuncionarioById(d.trabalhadorId); return `• ${f?.nome||"Trabalhador"} — ${d.tipo}${d.numero?` nº ${d.numero}`:""} (venceu em ${fmtDate(d.dataVencimento)})`; }).join("\n");
+    return `Olá, ${emp.contatoResponsavel || emp.razaoSocial}!\n\nOs documentos abaixo dos trabalhadores da ${emp.razaoSocial} estão VENCIDOS no controle de terceiros:\n\n${linhas}\n\nPara regularizar, acesse o portal pelo link abaixo, anexe o documento atualizado de cada trabalhador e envie para análise:\n${link}\n\nEnquanto o documento estiver vencido, o trabalhador pode ter o acesso às atividades bloqueado.\n\nAtenciosamente,\nSegurança do Trabalho`;
+  }
+  // Regras (rodam dentro da transação do banco e no modo local).
+  function tercApplyAction(st, act){
+    const emps = st.tercEmpresas || (st.tercEmpresas = []), now = new Date().toISOString();
+    if(act.type === "token"){ const e = emps.find(x => x.id === act.empId); if(!e) throw new Error("Empresa não encontrada."); if(!e.portalToken) e.portalToken = act.token; return { token: e.portalToken }; }
+    if(act.type === "aviso"){
+      const e = emps.find(x => x.id === act.empId); if(!e) throw new Error("Empresa não encontrada.");
+      if(!Array.isArray(e.avisosDocs)) e.avisosDocs = [];
+      if(act.auto){ // reserva do envio automático: evita que dois computadores enviem o mesmo aviso
+        const last = e.avisosDocs.filter(x => x.auto && !x.falhou).slice(-1)[0], ids = [...act.aviso.docs].sort().join(",");
+        if(last && [...(last.docs||[])].sort().join(",") === ids && (Date.now() - new Date(last.em)) < (act.intervaloDias||7)*86400000) return { skip:true };
+      }
+      e.avisosDocs.push({ id: act.aviso.id, ...act.aviso }); e.avisosDocs = e.avisosDocs.slice(-60); return { ok:true };
+    }
+    if(act.type === "avisoFalhou"){ const e = emps.find(x => x.id === act.empId), av = e?.avisosDocs?.find(x => x.id === act.avisoId); if(av){ av.falhou = true; av.erro = String(act.erro||"").slice(0,200); } return {}; }
+    if(act.type === "envio"){
+      const e = emps.find(x => x.portalToken && x.portalToken === act.token); if(!e) throw new Error("Link inválido. Peça um novo link à Segurança do Trabalho.");
+      const d = tercEmpDocs(e.id, st).find(x => x.id === act.docId); if(!d) throw new Error("Documento não encontrado para esta empresa.");
+      if(!Array.isArray(d.atualizacoes)) d.atualizacoes = [];
+      d.atualizacoes.push({ ...act.envio, at: now, status: "Em análise" }); return { ok:true };
+    }
+    if(act.type === "analise"){
+      const d = (st.tercDocumentos||[]).find(x => x.id === act.docId), u = d?.atualizacoes?.find(x => x.id === act.envioId); if(!u) throw new Error("Envio não encontrado.");
+      if(u.status !== "Em análise") throw new Error("Este envio já foi analisado.");
+      u.analisadoEm = now; u.analisadoPor = act.por || "";
+      if(act.decisao === "aprovar"){
+        u.status = "Aprovado"; if(!Array.isArray(d.historico)) d.historico = [];
+        d.historico.push({ em: now, por: act.por||"", acao: "Documento atualizado pelo portal", antes: { dataEmissao: d.dataEmissao, dataVencimento: d.dataVencimento, numero: d.numero||"" } });
+        d.dataEmissao = u.dataEmissao || d.dataEmissao; d.dataVencimento = u.dataVencimento || d.dataVencimento; if(u.numero) d.numero = u.numero;
+        d.arquivo = u.arquivo || d.arquivo; d.nomeArquivo = u.nomeArquivo || d.nomeArquivo;
+      } else { u.status = "Recusado"; u.motivo = act.motivo || ""; }
+      return { ok:true };
+    }
+    throw new Error("Ação desconhecida.");
+  }
+  window.tercApplyAction = tercApplyAction;
+  async function tercRun(act){
+    if(window.firestoreTercAction){ const r = await window.firestoreTercAction(act); if(r?.state){ ["tercEmpresas","tercDocumentos"].forEach(k => { if(Array.isArray(r.state[k])) state[k] = r.state[k]; }); } return r?.res || {}; }
+    const res = tercApplyAction(state, act); const ok = await saveState(); if(!ok) throw new Error(window.__lastSaveError?.message || "Falha ao salvar."); return res;
+  }
+  async function tercGarantirToken(emp){ if(emp.portalToken) return emp.portalToken; const r = await tercRun({ type:"token", empId: emp.id, token: Array.from(cipaRandomBytes(18), b => b.toString(16).padStart(2,"0")).join("") }); return r.token || tercEmpresaById(emp.id)?.portalToken; }
+  async function tercEmailJs(para, nome, assunto, mensagem, link, empresa){
+    const c = tercCfg(); if(!(c.serviceId && c.templateId && c.publicKey)) throw new Error("Envio automático não configurado.");
+    const r = await fetch("https://api.emailjs.com/api/v1.0/email/send", { method:"POST", headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({ service_id:c.serviceId, template_id:c.templateId, user_id:c.publicKey, template_params:{ to_email:para, to_name:nome, subject:assunto, message:mensagem, link, empresa } }) });
+    if(!r.ok) throw new Error(`EmailJS ${r.status}: ${(await r.text()).slice(0,160)}`);
+  }
+  async function tercEnviarAviso(empId, canal){
+    const emp = tercEmpresaById(empId); if(!emp) return;
+    const docs = tercDocsVencidos(empId); if(!docs.length){ alert("Esta empresa não tem documentos vencidos pendentes."); return; }
+    if((canal === "email" || canal === "auto") && !emp.email){ alert(`Cadastre o e-mail da empresa ${emp.razaoSocial} em Empresas Contratadas.`); return; }
+    if(canal === "whatsapp" && !emp.telefone){ alert(`Cadastre o telefone da empresa ${emp.razaoSocial} em Empresas Contratadas.`); return; }
+    const janela = canal === "whatsapp" ? window.open("", "_blank") : null;
+    let token; try{ token = await tercGarantirToken(emp); }catch(err){ try{ janela?.close(); }catch(e){} alert("Não foi possível gerar o link do portal: " + (err?.message||err)); return; }
+    const link = tercPortalLink(token), msg = tercAvisoTexto(emp, docs, link), assunto = `Documentos vencidos — ${emp.razaoSocial}`;
+    const aviso = { id: uid("tav"), em: new Date().toISOString(), canal, para: canal === "whatsapp" ? emp.telefone : emp.email, docs: docs.map(d => d.id), por: currentUser?.name || "" };
+    try{
+      if(canal === "auto"){ await tercEmailJs(emp.email, emp.contatoResponsavel||emp.razaoSocial, assunto, msg, link, emp.razaoSocial); alert(`✅ E-mail enviado para ${emp.email}.`); }
+      else if(canal === "whatsapp"){ const wa = cipaWhatsappUrl(emp.telefone, msg); if(janela && !janela.closed) janela.location.href = wa; else window.open(wa, "_blank"); }
+      else if(canal === "email") cipaAbrirMailto(emp.email, assunto, msg);
+      else { try{ await navigator.clipboard.writeText(link); alert("Link do portal copiado:\n\n" + link); }catch(e){ prompt("Copie o link do portal:", link); } }
+      if(canal !== "copiar") await tercRun({ type:"aviso", empId, aviso });
+    }catch(err){ alert("Não foi possível enviar: " + (err?.message||err)); }
+    if(document.getElementById("terc-avisos-modal")) openTercAvisos(); else render();
+  }
+  // Envio automático: roda quando um Master/Administrador está com o sistema aberto.
+  let tercAutoRodando = false, tercAutoUltimo = 0;
+  async function tercAvisosAutomaticos(){
+    const c = tercCfg();
+    if(tercAutoRodando || !c.ativo || !(c.serviceId && c.templateId && c.publicKey) || !currentUser || !checkPermission("Master") || !navigator.onLine) return;
+    if(Date.now() - tercAutoUltimo < 30*60000) return; tercAutoRodando = true; tercAutoUltimo = Date.now();
+    try{
+      for(const emp of (state.tercEmpresas||[]).filter(e => e.status !== "Encerrado" && e.email)){
+        const docs = tercDocsVencidos(emp.id); if(!docs.length) continue;
+        const aviso = { id: uid("tav"), em: new Date().toISOString(), canal: "auto", auto: true, para: emp.email, docs: docs.map(d => d.id), por: "Envio automático" };
+        let res; try{ res = await tercRun({ type:"aviso", auto:true, intervaloDias: Number(c.intervaloDias)||7, empId: emp.id, aviso }); }catch(e){ continue; }
+        if(res?.skip) continue;
+        try{ const token = await tercGarantirToken(tercEmpresaById(emp.id)||emp), link = tercPortalLink(token);
+          await tercEmailJs(emp.email, emp.contatoResponsavel||emp.razaoSocial, `Documentos vencidos — ${emp.razaoSocial}`, tercAvisoTexto(emp, docs, link), link, emp.razaoSocial); }
+        catch(err){ console.warn("Aviso automático falhou:", err); try{ await tercRun({ type:"avisoFalhou", empId: emp.id, avisoId: aviso.id, erro: err?.message||String(err) }); }catch(e){} }
+      }
+    } finally { tercAutoRodando = false; }
+  }
+  setInterval(() => { if(loaded) tercAvisosAutomaticos(); }, 10*60000);
+  setTimeout(() => { if(loaded) tercAvisosAutomaticos(); }, 15000);
+
+  function openTercAvisos(){
+    const E = empEsc, c = tercCfg(), auto = !!(c.ativo && c.serviceId && c.templateId && c.publicKey);
+    const lista = (state.tercEmpresas||[]).map(e => ({ e, venc: tercDocsVencidos(e.id), analise: tercEmpDocs(e.id).filter(tercDocEmAnalise).length })).filter(x => x.venc.length || x.analise || (x.e.avisosDocs||[]).length);
+    openModal(`<h3 id="terc-avisos-modal">📧 Avisos de documentos vencidos</h3>
+      <div class="note" style="margin-bottom:10px">${auto?`✅ <b>Envio automático ativo:</b> quando um documento vence, o responsável da empresa recebe o e-mail com o link do portal; lembrete a cada ${E(c.intervaloDias||7)} dia(s) enquanto continuar vencido.`:"⚠️ <b>Envio automático desligado.</b> Use os botões abaixo para avisar cada empresa, ou configure o envio automático."}</div>
+      ${lista.length?lista.map(({e,venc,analise}) => { const ult = (e.avisosDocs||[]).slice(-1)[0];
+        return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>🏢 ${E(e.razaoSocial)}</b><br><small style="color:var(--ink-dim)">${E(e.contatoResponsavel||"Sem responsável")} · ${E(e.email||"sem e-mail")}${e.telefone?` · ${E(e.telefone)}`:""}</small></div><div>${venc.length?accPill("bad",`${venc.length} vencido(s)`):accPill("ok","Sem vencidos")} ${analise?accPill("warn",`${analise} em análise`):""}</div></div>
+          ${venc.length?`<ul style="margin:6px 0 0 18px;font-size:12.5px">${venc.map(d=>`<li>${E(tercFuncionarioById(d.trabalhadorId)?.nome||"—")} — ${E(d.tipo)} · venceu em ${E(fmtDate(d.dataVencimento))}</li>`).join("")}</ul>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${auto?`<button class="btn" data-tav="${e.id}" data-canal="auto" style="padding:6px 10px">📧 Enviar e-mail agora</button><button class="btn secondary" data-tav="${e.id}" data-canal="email" style="padding:6px 10px">Abrir no meu e-mail</button>`:`<button class="btn" data-tav="${e.id}" data-canal="email" style="padding:6px 10px">📧 Enviar por e-mail</button>`}<button class="btn secondary" data-tav="${e.id}" data-canal="whatsapp" style="padding:6px 10px">WhatsApp</button><button class="btn secondary" data-tav="${e.id}" data-canal="copiar" style="padding:6px 10px">🔗 Copiar link do portal</button></div>`:""}
+          ${ult?`<small style="display:block;margin-top:6px;color:${ult.falhou?"var(--red)":"var(--ink-dim)"}">Último aviso: ${E(new Date(ult.em).toLocaleString("pt-BR"))} · ${E(ult.canal==="auto"?"e-mail automático":ult.canal)}${ult.falhou?` · FALHOU: ${E(ult.erro||"")}`:""}</small>`:""}</div>`; }).join(""):'<div class="empty">Nenhuma empresa com documentos vencidos.</div>'}
+      <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Fechar</button>${checkPermission("Administrador")?'<button type="button" class="btn secondary" id="tav-cfg">⚙️ Configurar envio automático</button>':""}</div>`,
+      ov => { ov.querySelectorAll("[data-tav]").forEach(b => b.addEventListener("click", () => tercEnviarAviso(b.dataset.tav, b.dataset.canal))); ov.querySelector("#tav-cfg")?.addEventListener("click", openTercEmailCfg); });
+  }
+  function openTercEmailCfg(){
+    const c = tercCfg(), E = empEsc;
+    openModal(`<h3>⚙️ Envio automático de e-mails (EmailJS)</h3>
+      <div class="sub" style="margin-bottom:10px">O sistema não tem servidor de e-mail próprio. O envio automático usa o serviço gratuito <b>EmailJS</b> (emailjs.com), ligado ao e-mail da empresa (Gmail, Outlook...).</div>
+      <ol style="font-size:12.5px;line-height:1.6;margin:0 0 10px 18px">
+        <li>Crie uma conta em <b>emailjs.com</b> e, em <b>Email Services</b>, conecte o e-mail que vai enviar os avisos. Copie o <b>Service ID</b>.</li>
+        <li>Em <b>Email Templates</b>, crie um modelo com: <b>To Email</b> = <code>{{to_email}}</code>, <b>Subject</b> = <code>{{subject}}</code> e <b>Content</b> = <code>{{message}}</code>. Copie o <b>Template ID</b>.</li>
+        <li>Em <b>Account › General</b>, copie a <b>Public Key</b>.</li>
+      </ol>
+      <form id="tav-cfg-form">
+        <div class="field-row"><div class="field"><label>Service ID</label><input name="serviceId" value="${E(c.serviceId||"")}" placeholder="service_xxxxx"></div><div class="field"><label>Template ID</label><input name="templateId" value="${E(c.templateId||"")}" placeholder="template_xxxxx"></div></div>
+        <div class="field-row"><div class="field"><label>Public Key</label><input name="publicKey" value="${E(c.publicKey||"")}"></div><div class="field"><label>Lembrete enquanto continuar vencido (dias)</label><input type="number" min="1" name="intervaloDias" value="${E(c.intervaloDias||7)}"></div></div>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="ativo" style="width:auto" ${c.ativo?"checked":""}> Ativar envio automático</label>
+        <div class="sub" style="font-size:12px;margin-top:8px">O envio automático acontece enquanto um usuário Master ou Administrador estiver com o sistema aberto (verificação a cada 10 minutos). Se ninguém abrir o sistema, o aviso sai na próxima vez em que alguém abrir.</div>
+        <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Cancelar</button><button type="button" class="btn secondary" id="tav-teste">✉️ Enviar e-mail de teste</button><button class="btn">💾 Salvar</button></div>
+      </form>`, ov => {
+        const f = ov.querySelector("#tav-cfg-form"), ler = () => { const d = Object.fromEntries(new FormData(f)); return { serviceId:String(d.serviceId||"").trim(), templateId:String(d.templateId||"").trim(), publicKey:String(d.publicKey||"").trim(), intervaloDias:Math.max(1,Number(d.intervaloDias)||7), ativo:!!d.ativo }; };
+        ov.querySelector("#tav-teste").addEventListener("click", async () => { const para = prompt("Enviar e-mail de teste para:", currentUser?.email||""); if(!para) return; const old = state.tercEmailCfg; state.tercEmailCfg = ler();
+          try{ await tercEmailJs(para, "Teste", "Teste — avisos de documentos de terceiros", "Este é um e-mail de teste do Sistema Modular de SST. Se você recebeu, o envio automático está funcionando.", "", "Teste"); alert("✅ E-mail de teste enviado para " + para); }catch(err){ alert("❌ Falhou: " + (err?.message||err)); } finally { state.tercEmailCfg = old; } });
+        f.addEventListener("submit", async e => { e.preventDefault(); state.tercEmailCfg = ler(); await saveState(); window.closeModal(); openTercAvisos(); tercAutoUltimo = 0; tercAvisosAutomaticos(); });
+      });
+  }
+  function tercAbrirArquivo(dataUrl, nome){
+    if(!dataUrl){ alert("Arquivo não disponível."); return; }
+    fetch(dataUrl).then(r => r.blob()).then(b => { const url = URL.createObjectURL(b), w = window.open(url, "_blank"); if(!w){ const a = document.createElement("a"); a.href = url; a.download = nome || "documento"; a.click(); } setTimeout(() => URL.revokeObjectURL(url), 120000); }).catch(() => alert("Não foi possível abrir o arquivo."));
+  }
+  function openTercAnalise(docId){
+    const d = (state.tercDocumentos||[]).find(x => x.id === docId), u = d && tercDocUltEnvio(d); if(!u) return; const E = empEsc, f = tercFuncionarioById(d.trabalhadorId);
+    const isImg = /^data:image\//.test(u.arquivo||""), isPdf = /^data:application\/pdf/.test(u.arquivo||"");
+    openModal(`<h3>📥 Documento enviado pela empresa · análise</h3>
+      <div class="note" style="margin-bottom:10px"><b>${E(f?.nome||"—")}</b> · ${E(tercEmpresaNome(f?.empresaId||d.empresaId))}<br>${E(d.tipo)}${d.numero?` nº ${E(d.numero)}`:""} · vencimento atual <b>${E(fmtDate(d.dataVencimento))}</b></div>
+      <div class="field-row"><div class="field"><label>Nova emissão</label><input value="${E(fmtDate(u.dataEmissao))}" readonly></div><div class="field"><label>Novo vencimento</label><input value="${E(fmtDate(u.dataVencimento))}" readonly></div></div>
+      ${u.numero?`<div class="field"><label>Número</label><input value="${E(u.numero)}" readonly></div>`:""}${u.obs?`<div class="field"><label>Observação da empresa</label><textarea readonly rows="2">${E(u.obs)}</textarea></div>`:""}
+      <div class="field"><label>Arquivo · ${E(u.nomeArquivo||"documento")} <small>(enviado em ${E(new Date(u.at).toLocaleString("pt-BR"))}${u.por?` por ${E(u.por)}`:""})</small></label>
+        ${isImg?`<img src="${E(u.arquivo)}" alt="Documento" style="max-width:100%;max-height:420px;border:1px solid var(--line);border-radius:8px">`:isPdf?`<iframe title="Documento" style="width:100%;height:420px;border:1px solid var(--line);border-radius:8px;background:#fff" id="tan-pdf"></iframe>`:""}
+        <button type="button" class="btn secondary" id="tan-abrir" style="margin-top:6px">🔎 Abrir em outra janela</button></div>
+      <div class="field"><label>Motivo da recusa (obrigatório para recusar)</label><input id="tan-motivo" placeholder="Ex.: documento ilegível; data de vencimento não confere"></div>
+      <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Fechar</button><button type="button" class="btn secondary" id="tan-recusar" style="color:var(--red)">✖ Recusar</button><button type="button" class="btn" id="tan-aprovar">✔ Aprovar e atualizar o documento</button></div>`,
+      ov => { accModalGuard?.(ov, "820px");
+        if(isPdf) fetch(u.arquivo).then(r => r.blob()).then(b => { ov.querySelector("#tan-pdf").src = URL.createObjectURL(b); });
+        ov.querySelector("#tan-abrir").onclick = () => tercAbrirArquivo(u.arquivo, u.nomeArquivo);
+        const decidir = async (decisao) => { const motivo = ov.querySelector("#tan-motivo").value.trim(); if(decisao === "recusar" && !motivo){ alert("Informe o motivo da recusa: a empresa verá no portal."); return; }
+          try{ await tercRun({ type:"analise", docId, envioId: u.id, decisao, motivo, por: currentUser?.name||"" }); window.closeModal(); render(); }catch(err){ alert("Não foi possível salvar: " + (err?.message||err)); } };
+        ov.querySelector("#tan-aprovar").onclick = () => decidir("aprovar"); ov.querySelector("#tan-recusar").onclick = () => decidir("recusar"); });
+  }
+  // ---------- Portal público da empresa ----------
+  async function renderTercDocsPortal(){
+    const app = document.getElementById("app"), token = new URLSearchParams(window.location.search).get("t")||"", E = empEsc;
+    const tela = html => { app.innerHTML = `<div style="min-height:100vh;background:var(--base);padding:16px"><div style="max-width:860px;margin:0 auto">${html}</div></div>`; };
+    try{ const get = window.firestoreGetFreshDoc || window.firestoreGetDoc; if(get){ const snap = await get(); if(snap?.exists?.()){ const fresh = JSON.parse(snap.data().json); ["tercEmpresas","tercFuncionarios","tercDocumentos","tercTiposDocumento"].forEach(k => { if(Array.isArray(fresh[k])) state[k] = fresh[k]; }); } } }catch(e){ console.warn(e); }
+    const emp = (state.tercEmpresas||[]).find(e => e.portalToken && e.portalToken === token);
+    if(!token || !emp){ tela(`<div class="panel" style="padding:28px;text-align:center;max-width:520px;margin:40px auto"><h2>🔒 Link inválido</h2><p>Este link não foi encontrado. Peça um novo link à Segurança do Trabalho.</p></div>`); return; }
+    const docs = tercEmpDocs(emp.id).filter(d => tercDocStatus(d) !== "ok" || ["Em análise","Recusado"].includes(tercDocUltEnvio(d)?.status));
+    const porTrab = {}; docs.forEach(d => { (porTrab[d.trabalhadorId] ||= []).push(d); });
+    const card = d => { const st = tercDocStatus(d), dl = daysUntil(d.dataVencimento), u = tercDocUltEnvio(d), anal = u?.status === "Em análise";
+      return `<div class="mobile-card" style="margin-bottom:10px" data-doc="${E(d.id)}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>📄 ${E(d.tipo)}</b>${d.numero?` <small>nº ${E(d.numero)}</small>`:""}<br><small>Vencimento: <b>${E(fmtDate(d.dataVencimento))}</b></small></div><div>${anal?accPill("warn","Enviado · em análise"):st==="bad"?accPill("bad",`Vencido há ${Math.abs(dl)} dia(s)`):st==="warn"?accPill("warn",`Vence em ${dl} dia(s)`):accPill("ok","Válido")}</div></div>
+        ${u?.status==="Recusado"?`<div class="note" style="margin-top:8px;border-left:3px solid var(--red)">❌ O último envio foi <b>recusado</b>: ${E(u.motivo||"")}. Corrija e envie novamente.</div>`:""}
+        ${anal?`<div class="sub" style="margin-top:8px">Recebemos o documento em ${E(new Date(u.at).toLocaleString("pt-BR"))} (novo vencimento ${E(fmtDate(u.dataVencimento))}). Aguarde a análise da Segurança do Trabalho.</div>`:`
+        <form class="tdp-form" style="margin-top:10px"><div class="field"><label>Documento atualizado (PDF ou foto) *</label><input type="file" name="arquivo" accept="application/pdf,image/*" required></div>
+          <div class="field-row"><div class="field"><label>Data de emissão *</label><input type="date" name="dataEmissao" required></div><div class="field"><label>Data de vencimento *</label><input type="date" name="dataVencimento" required></div></div>
+          <div class="field-row"><div class="field"><label>Número (se houver)</label><input name="numero" value="${E(d.numero||"")}"></div><div class="field"><label>Seu nome *</label><input name="por" required value="${E(emp.contatoResponsavel||"")}"></div></div>
+          <div class="field"><label>Observação</label><input name="obs"></div>
+          <button class="btn" style="width:100%">📤 Enviar documento atualizado</button></form>`}</div>`; };
+    tela(`<div class="mobile-card" style="margin-bottom:12px"><img src="${FIXED_SYSTEM_LOGO}" alt="Partner" style="height:42px"><h2 style="margin:8px 0 4px">📄 Portal de documentos · ${E(emp.razaoSocial)}</h2><div class="sub">Envie os documentos atualizados dos seus trabalhadores. Cada envio é analisado pela Segurança do Trabalho; se for recusado, o motivo aparece aqui para você reenviar.</div></div>
+      ${docs.length?Object.entries(porTrab).map(([tid,L]) => { const f = tercFuncionarioById(tid); return `<h3 style="margin:16px 0 8px">👷 ${E(f?.nome||"Trabalhador")} <small style="font-weight:400;color:var(--ink-dim)">${E(f?.funcao||"")}</small></h3>${L.map(card).join("")}`; }).join(""):'<div class="mobile-card"><div class="empty">✅ Nenhum documento vencido ou a vencer nos próximos 30 dias. Obrigado!</div></div>'}`);
+    app.querySelectorAll(".tdp-form").forEach(form => form.addEventListener("submit", async e => {
+      e.preventDefault(); const docId = form.closest("[data-doc]").dataset.doc, fd = new FormData(form), file = fd.get("arquivo"), b = form.querySelector("button");
+      if(!file || !file.size){ alert("Anexe o documento atualizado."); return; }
+      if(file.size > 8*1024*1024){ alert("Arquivo muito grande (máx. 8 MB). Envie um PDF menor ou uma foto."); return; }
+      if(fd.get("dataVencimento") <= new Date().toISOString().slice(0,10)){ alert("A nova data de vencimento precisa ser futura."); return; }
+      b.disabled = true; b.textContent = "Enviando...";
+      try{
+        let arquivo = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+        if(/^data:image\//.test(arquivo)) arquivo = await new Promise(ok => { const img = new Image(); img.onload = () => { const k = Math.min(1, 1800/Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", .82)); }; img.onerror = () => ok(arquivo); img.src = arquivo; });
+        if(arquivo.length > 4.5*1024*1024){ throw new Error("O arquivo ficou grande demais para o sistema (máx. ~3 MB em PDF). Reduza o PDF ou envie fotos."); }
+        await tercRun({ type:"envio", token, docId, envio:{ id: uid("tup"), arquivo, nomeArquivo: file.name, dataEmissao: fd.get("dataEmissao"), dataVencimento: fd.get("dataVencimento"), numero: String(fd.get("numero")||"").trim(), obs: String(fd.get("obs")||"").trim(), por: String(fd.get("por")||"").trim() } });
+        alert("✅ Documento enviado! A Segurança do Trabalho vai analisar."); renderTercDocsPortal();
+      }catch(err){ alert("Não foi possível enviar: " + (err?.message||err)); b.disabled = false; b.textContent = "📤 Enviar documento atualizado"; }
+    }));
+  }
+
   function renderTercDocsTable(list, allowActions=false){
     if(list.length === 0) return `<div class="empty">Nenhum documento cadastrado neste filtro.</div>`;
     return `
@@ -10761,7 +10978,7 @@ function renderPcmsoDash(root){
               <td>${d.tipo}${d.numero ? `<br><span style="font-size:11px;color:var(--ink-dim);">Nº ${d.numero}</span>` : ''}</td>
               <td>${fmtDate(d.dataEmissao)}</td>
               <td>${fmtDate(d.dataVencimento)}</td>
-              <td><span class="status-pill ${st}"><span class="dot"></span>${stLabel}</span></td>
+              <td><span class="status-pill ${st}"><span class="dot"></span>${stLabel}</span>${tercDocEmAnalise(d)?`<br><button type="button" class="btn" data-terc-analise="${d.id}" style="padding:4px 8px;margin-top:4px;font-size:12px">📥 Atualização recebida · analisar</button>`:tercDocUltEnvio(d)?.status==="Recusado"?`<br><small style="color:var(--red)">Envio recusado · aguardando reenvio</small>`:""}${d.arquivo?`<br><button type="button" class="action-link" data-terc-arq="${d.id}">📎 ${empEsc(d.nomeArquivo||"Arquivo")}</button>`:""}</td>
               ${allowActions ? `<td class="row-actions"><button class="action-link" data-edit-terc-doc="${d.id}">✏️ Editar</button><button class="action-link danger-link" data-del-terc-doc="${d.id}">🗑️ Remover</button></td>` : ''}
             </tr>`;
           }).join("")}
@@ -17426,6 +17643,9 @@ function renderPcmsoDash(root){
     root.querySelector("#btn-new-terc-integracao")?.addEventListener("click", () => openTercIntegracaoModal());
     root.querySelector("#btn-manage-terc-doc-types")?.addEventListener("click", openTercDocTypesModal);
     root.querySelector("#btn-new-terc-doc")?.addEventListener("click", openTercDocModal);
+    root.querySelector("#btn-terc-avisos")?.addEventListener("click", openTercAvisos);
+    root.querySelectorAll("[data-terc-analise]").forEach(b => b.addEventListener("click", e => openTercAnalise(e.currentTarget.dataset.tercAnalise)));
+    root.querySelectorAll("[data-terc-arq]").forEach(b => b.addEventListener("click", e => { const d = (state.tercDocumentos||[]).find(x => x.id === e.currentTarget.dataset.tercArq); tercAbrirArquivo(d?.arquivo, d?.nomeArquivo); }));
 
     root.querySelector("#terc-dash-pesquisa")?.addEventListener("input", e=>{
       root.dataset.tercDashPesquisa = e.currentTarget.value;
@@ -20476,6 +20696,10 @@ function renderPcmsoDash(root){
     }
     if(isBrigadistaPortalMode()){
       renderBrigadistaPortal();
+      return;
+    }
+    if(isTercDocsPortalMode()){
+      renderTercDocsPortal();
       return;
     }
     if(isAccSignMode()){
