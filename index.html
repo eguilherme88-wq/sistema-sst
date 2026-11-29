@@ -1454,6 +1454,19 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
   // ---- PTE-APR: cada emissão/assinatura é aplicada em transação sobre o
   // estado mais recente do banco (regras em window.pteApplyAction). Assim
   // assinaturas feitas ao mesmo tempo em celulares diferentes não se perdem.
+  window.firestoreAccAction = async (action) => {
+    const act = await sstExternalizeObj(action);
+    const res = await runTransaction(db, async tx => {
+      const snap = await tx.get(window.firestoreStateRef);
+      if(!snap.exists() || typeof snap.data()?.json !== "string") throw new Error("Banco de dados principal indisponível.");
+      if(typeof window.accApplyAction !== "function") throw new Error("Módulo de acidentes indisponível. Recarregue a página.");
+      const fresh = JSON.parse(snap.data().json);
+      window.accApplyAction(fresh, JSON.parse(JSON.stringify(act)));
+      tx.set(window.firestoreStateRef, { json: JSON.stringify(fresh), updatedAt: serverTimestamp() });
+      return fresh.accidents || [];
+    });
+    return sstRehydrateObj(res);
+  };
   window.firestorePteAction = async (action) => {
     const act = await sstExternalizeObj(action);
     const res = await runTransaction(db, async tx => {
@@ -5668,6 +5681,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         ${accSec("4 · Conclusão")}
         <div class="field"><label>Conclusão da investigação</label><textarea name="conclusao" rows="2">${v("conclusao")}</textarea></div>
         <div class="field"><label>Verificação da eficácia das ações</label><textarea name="eficacia" rows="2" placeholder="Como e quando a eficácia foi verificada">${v("eficacia")}</textarea></div>
+        ${accSec("5 · Assinaturas eletrônicas")}
+        <div class="sub" style="font-size:12px;margin:-4px 0 10px">Informe quem assina o relatório. Depois de salvar, use <b>✍️ Assinaturas</b> na lista para enviar o link por e-mail ou WhatsApp. Cada responsável lê o relatório no portal e aceita digitalmente.</div>
+        ${ACC_PAPEIS.map(([k,l]) => { const x = accAssinante(a,k)||{}, st = accAssStatus(a,x); return `<div class="acc-ass-row" data-papel="${k}" style="display:grid;grid-template-columns:1.1fr 1.4fr 1.4fr 1fr;gap:8px;align-items:end;margin-bottom:8px"><div style="font-weight:700;padding-bottom:12px">${l}${x.nome?`<br><small style="font-weight:400">${accPill(st.cls||"warn", st.label)}</small>`:""}</div><div class="field" style="margin:0"><label>Nome</label><input data-s="nome" list="acc-dl-pessoas" value="${empEsc(x.nome||"")}" autocomplete="off"></div><div class="field" style="margin:0"><label>E-mail</label><input data-s="email" type="email" value="${empEsc(x.email||"")}" placeholder="nome@empresa.com.br"></div><div class="field" style="margin:0"><label>Telefone (WhatsApp)</label><input data-s="telefone" value="${empEsc(x.telefone||"")}" inputmode="tel"></div></div>`; }).join("")}
         <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Cancelar</button><button type="submit" class="btn">💾 Salvar investigação</button></div>
       </form>`, ov => {
       const f = ov.querySelector("#acc-inv-form"); accModalGuard(ov, "1040px");
@@ -5685,6 +5701,10 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       f.addEventListener("input", syncStatus); f.addEventListener("change", e => { if(e.target !== stSel) syncStatus(); });
       ov.querySelector("#acc-add-acao")?.addEventListener("click", () => setTimeout(syncStatus));
       syncStatus();
+      // Assinantes: preenche e-mail/telefone a partir do cadastro de pessoas.
+      ov.querySelectorAll('.acc-ass-row [data-s="nome"]').forEach(inp => inp.addEventListener("change", () => { const n = normalizeText(inp.value), row = inp.closest(".acc-ass-row");
+        const p2 = (state.employees||[]).find(e => normalizeText(e.nome) === n) || (state.tercFuncionarios||[]).find(e => normalizeText(e.nome) === n); if(!p2) return;
+        const em = row.querySelector('[data-s="email"]'), tel = row.querySelector('[data-s="telefone"]'); if(!em.value && p2.email) em.value = p2.email; if(!tel.value && p2.telefone) tel.value = p2.telefone; }));
       const syncTools = () => { const sel = [...f.querySelectorAll('[name="ferramentas"]:checked')].map(i => i.value); ov.querySelectorAll("[data-tool]").forEach(el => el.style.display = sel.includes(el.dataset.tool) ? "" : "none"); };
       f.querySelectorAll('[name="ferramentas"]').forEach(i => i.addEventListener("change", syncTools)); syncTools();
       const tlRead = () => [...ov.querySelectorAll(".acc-tl-edit")].map(r => Object.fromEntries([...r.querySelectorAll("[data-t]")].map(i => [i.dataset.t, i.value.trim()]))).filter(x => x.descricao);
@@ -5706,6 +5726,13 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           causasImediatas: g("causasImediatas"), causaRaiz: g("causaRaiz"), revisarRiscos: !!fd.get("revisarRiscos"), licoes: !!fd.get("licoes"), acoes, conclusao: g("conclusao"), eficacia: g("eficacia"),
           updatedAt: new Date().toISOString(), updatedBy: currentUser?.name||"" };
         rec.status = accStatusAuto(rec.status, rec.causaRaiz, rec.acoes);
+        // Assinantes: mantém link e assinatura de quem não mudou; troca de pessoa zera o aceite.
+        const assOld = Array.isArray(a.assinantes) ? a.assinantes : [], trocas = [];
+        rec.assinantes = [...ov.querySelectorAll(".acc-ass-row")].map(r => { const papel = r.dataset.papel, g2 = k => r.querySelector(`[data-s="${k}"]`).value.trim(), nome = g2("nome"), o = assOld.find(x => x.papel === papel);
+          if(o && normalizeText(o.nome) === normalizeText(nome)) return { ...o, nome, email: g2("email"), telefone: g2("telefone") };
+          if(o?.aceite) trocas.push(`${accPapelLabel(papel)}: ${o.nome}`);
+          return { papel, nome, email: g2("email"), telefone: g2("telefone"), tokens: [], envios: [], aceite: null }; }).filter(x => x.nome);
+        if(trocas.length && !confirm(`Estes assinantes já tinham assinado e serão substituídos (a assinatura anterior será descartada):\n\n• ${trocas.join("\n• ")}\n\nContinuar?`)) return;
         if(!rec.ferramentas.length){ alert("Escolha ao menos uma ferramenta de análise (5 Porquês e/ou Ishikawa)."); return; }
         if(rec.status === "Concluído" && !rec.causaRaiz){ alert("Para concluir a investigação, informe a causa raiz."); return; }
         if(rec.status === "Concluído" && acoes.some(x => x.status !== "Concluída") && !confirm("Há ações do plano que ainda não foram concluídas. Marcar como Concluído mesmo assim?")) return;
@@ -5747,11 +5774,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         <td>${accPill(i.cls, i.label)}${a.equipe?`<br><small style="color:var(--ink-dim)">${E(a.equipe)}</small>`:""}</td>
         <td style="max-width:240px"><small>${E(a.causaRaiz||"—")}</small></td>
         <td>${ac.length?`${ac.filter(x=>x.status==="Concluída").length}/${ac.length} concluída(s)`:"—"}</td>
-        <td style="white-space:nowrap">${ed?`<button class="btn ${a.status==="Concluído"?"secondary":""}" data-ai-open="${E(a.id)}" style="padding:6px 12px">${a.status==="Concluído"?"✏️ Revisar":"🕵️ Investigar"}</button>`:""} <button class="action-link" data-ai-tl="${E(a.id)}">🕒 Linha do tempo</button> <button class="action-link" data-ai-pdf="${E(a.id)}">📄 PDF</button></td>
+        <td style="white-space:nowrap">${ed?`<button class="btn ${a.status==="Concluído"?"secondary":""}" data-ai-open="${E(a.id)}" style="padding:6px 12px">${a.status==="Concluído"?"✏️ Revisar":"🕵️ Investigar"}</button>`:""} <button class="action-link" data-ai-ass="${E(a.id)}">✍️ Assinaturas${(a.assinantes||[]).length?` ${(a.assinantes||[]).filter(x=>accAssStatus(a,x).k==="ok").length}/${(a.assinantes||[]).length}`:""}</button> <button class="action-link" data-ai-tl="${E(a.id)}">🕒 Linha do tempo</button> <button class="action-link" data-ai-pdf="${E(a.id)}">📄 PDF</button></td>
       </tr>`; }).join("")}</tbody></table></div>` : `<div class="empty">${all.length?"Nenhuma investigação neste filtro.":"Nenhuma ocorrência registrada. Registre em 📝 Registro de Ocorrências."}</div>`}</div>`;
     root.querySelector("#ai-q").addEventListener("input", e => { d.aiQ = e.target.value; renderAccInv(root); const i = root.querySelector("#ai-q"); i.focus(); i.setSelectionRange(i.value.length,i.value.length); });
     root.querySelector("#ai-st").addEventListener("change", e => { d.aiSt = e.target.value; renderAccInv(root); });
     root.querySelectorAll("[data-ai-open]").forEach(b => b.addEventListener("click", () => openAccInvModal(b.dataset.aiOpen)));
+    root.querySelectorAll("[data-ai-ass]").forEach(b => b.addEventListener("click", () => openAccAssinaturas(b.dataset.aiAss)));
     root.querySelectorAll("[data-ai-tl]").forEach(b => b.addEventListener("click", () => openAccTimeline(b.dataset.aiTl)));
     root.querySelectorAll("[data-ai-pdf]").forEach(b => b.addEventListener("click", () => printAccReport(state.accidents.find(x => x.id === b.dataset.aiPdf))));
   }
@@ -5759,17 +5787,139 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   // ---------- PDFs ----------
   function accPrint(titulo, corpo, page){
     const w = window.open("", "_blank"); if(!w){ alert("O navegador bloqueou a janela do PDF. Permita pop-ups e tente novamente."); return; }
+    w.document.write(accReportDoc(titulo, corpo, page, true));
+    w.document.close();
+  }
+  function accReportDoc(titulo, corpo, page, autoPrint){
     const agora = new Date();
-    w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>${empEsc(titulo)}</title><style>
+    return (`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>${empEsc(titulo)}</title><style>
       @page{size:${page||"A4 portrait"};margin:12mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,sans-serif;color:#202124;margin:20px;font-size:11px}
       h1{font-size:17px;margin:6px 0 2px}h2{font-size:12px;margin:14px 0 6px;padding:5px 8px;background:#222;color:#fff}.meta{color:#555;font-size:10px;margin-bottom:8px}
       table{width:100%;border-collapse:collapse;margin-bottom:6px}th,td{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eee;width:24%}
       .grid th{width:auto}tr{break-inside:avoid;page-break-inside:avoid}thead{display:table-header-group}.sig{height:46px}
       @media print{body{margin:0}}</style></head><body>${reportLogoImgTag(64,"acidentes")}
       <h1>${empEsc(titulo)}</h1><div class="meta">Emitido em ${agora.toLocaleDateString("pt-BR")} às ${agora.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}${currentUser?.name?` por ${empEsc(currentUser.name)}`:""}</div>
-      ${corpo}<script>window.onload=()=>setTimeout(()=>window.print(),250);<\/script></body></html>`);
-    w.document.close();
+      ${corpo}${autoPrint?'<script>window.onload=()=>setTimeout(()=>window.print(),250);<\/script>':""}</body></html>`);
   }
+
+  // =====================================================================
+  // Assinatura eletrônica do relatório de investigação
+  //  a.assinantes = [{papel, nome, email, telefone, tokens:[], envios:[], aceite:{at,nome,codigo,hash,ua}|null}]
+  //  O link é enviado por e-mail/WhatsApp (?assinarInv=1&t=TOKEN); o responsável lê o
+  //  relatório no portal e aceita. O aceite guarda o "hash" do conteúdo: se o relatório
+  //  mudar depois, a assinatura aparece como desatualizada e precisa ser refeita.
+  // =====================================================================
+  const ACC_PAPEIS = [["responsavel","Responsável pela investigação"],["supervisor","Supervisor da área"],["sesmt","SESMT"],["cipa","CIPA"]];
+  const accPapelLabel = k => (ACC_PAPEIS.find(x => x[0] === k)||[,k])[1];
+  function accConteudoHash(a){
+    const c = {...a}; ["assinantes","status","updatedAt","updatedBy","createdAt","createdBy"].forEach(k => delete c[k]);
+    const ord = o => Array.isArray(o) ? o.map(ord) : (o && typeof o === "object") ? Object.keys(o).sort().reduce((r,k) => (r[k] = ord(o[k]), r), {}) : o;
+    const str = JSON.stringify(ord(c));
+    let h1 = 0x811c9dc5, h2 = 5381; for(let i=0;i<str.length;i++){ const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 16777619) >>> 0; h2 = (((h2 << 5) + h2) + ch) >>> 0; }
+    return (h1.toString(16).padStart(8,"0") + h2.toString(16).padStart(8,"0")).toUpperCase();
+  }
+  const accAssinante = (a, papel) => (a.assinantes||[]).find(x => x.papel === papel) || null;
+  function accAssStatus(a, x){
+    if(!x || !x.nome) return { k:"vazio", label:"Não definido", cls:"" };
+    if(x.aceite) return x.aceite.hash === accConteudoHash(a) ? { k:"ok", label:"Assinado", cls:"ok" } : { k:"old", label:"Relatório alterado após a assinatura", cls:"bad" };
+    if((x.envios||[]).length) return { k:"env", label:"Enviado · aguardando aceite", cls:"warn" };
+    return { k:"pend", label:"Não enviado", cls:"warn" };
+  }
+  function accAssinaturasHtml(a){
+    const E = empEsc;
+    return `<table class="grid keep" style="table-layout:fixed"><tr>${ACC_PAPEIS.map(([,l])=>`<th style="width:25%">${E(l)}</th>`).join("")}</tr><tr>${ACC_PAPEIS.map(([k])=>{
+      const x = accAssinante(a,k), st = accAssStatus(a,x);
+      if(st.k === "ok") return `<td style="height:86px;background:#f1f8f1"><b style="color:#2e7d32">✔ Assinado eletronicamente</b><br>${E(x.aceite.nome||x.nome)}<br><small>${E(new Date(x.aceite.at).toLocaleString("pt-BR"))}<br>Código: <b>${E(x.aceite.codigo)}</b></small></td>`;
+      if(st.k === "old") return `<td style="height:86px;background:#fdecea"><b style="color:#c62828">⚠ Assinatura desatualizada</b><br>${E(x.nome)}<br><small>Assinou em ${E(new Date(x.aceite.at).toLocaleString("pt-BR"))}, mas o relatório foi alterado depois. Reenvie para nova assinatura.</small></td>`;
+      return `<td class="sig" style="height:86px;vertical-align:bottom">${x?.nome?`<small style="color:#777">${E(st.label)}</small><br>`:""}Nome: ${E(x?.nome||"")}<br>Data: ___/___/_____</td>`;
+    }).join("")}</tr></table>`;
+  }
+  function accLinkAssinatura(token){ const base = window.location.href.split("#")[0].split("?")[0]; return `${base}?assinarInv=1&t=${encodeURIComponent(token)}`; }
+  function isAccSignMode(){ return new URLSearchParams(window.location.search).get("assinarInv") === "1"; }
+  // Regras (rodam dentro da transação do banco e no modo local).
+  function accApplyAction(st, act){
+    const a = (st.accidents||[]).find(x => x.id === act.id); if(!a) throw new Error("Investigação não encontrada.");
+    if(!Array.isArray(a.assinantes)) a.assinantes = [];
+    if(act.type === "link"){
+      const x = a.assinantes.find(y => y.papel === act.papel); if(!x || !x.nome) throw new Error("Defina o nome do assinante antes de enviar.");
+      if(!Array.isArray(x.tokens)) x.tokens = []; if(!Array.isArray(x.envios)) x.envios = [];
+      if(!x.tokens.includes(act.token)) x.tokens.push(act.token); if(act.envio) x.envios.push(act.envio);
+      return a;
+    }
+    if(act.type === "assinar"){
+      const x = a.assinantes.find(y => (y.tokens||[]).includes(act.token)); if(!x) throw new Error("Link de assinatura inválido ou substituído.");
+      const hash = accConteudoHash(a);
+      if(act.hash !== hash) throw new Error("O relatório foi alterado enquanto você lia. Recarregue a página e confira antes de assinar.");
+      x.aceite = { at: new Date().toISOString(), nome: act.nome, codigo: act.codigo, hash, ua: String(act.ua||"").slice(0,180) };
+      return a;
+    }
+    throw new Error("Ação desconhecida.");
+  }
+  window.accApplyAction = accApplyAction;
+  async function accRun(act){
+    if(window.firestoreAccAction){ const r = await window.firestoreAccAction(act); if(Array.isArray(r)) state.accidents = r; return; }
+    accApplyAction(state, act); const ok = await saveState(); if(!ok) throw new Error(window.__lastSaveError?.message || "Falha ao salvar.");
+  }
+  const accToken = () => Array.from(cipaRandomBytes(18), b => b.toString(16).padStart(2,"0")).join("");
+  async function accEnviarAssinatura(id, papel, canal){
+    const a = state.accidents.find(x => x.id === id), x = a && accAssinante(a, papel); if(!x || !x.nome) return;
+    if(canal === "email" && !x.email){ alert(`Informe o e-mail de ${x.nome} na investigação (seção Assinaturas).`); return; }
+    if(canal === "whatsapp" && !x.telefone){ alert(`Informe o telefone de ${x.nome} na investigação (seção Assinaturas).`); return; }
+    const token = accAssStatus(a,x).k === "old" ? accToken() : ((x.tokens||[])[0] || accToken());
+    const janela = canal === "whatsapp" ? window.open("", "_blank") : null;
+    try{ await accRun({ type:"link", id, papel, token, envio:{ canal, em:new Date().toISOString(), por: currentUser?.name||"" } }); }
+    catch(err){ try{ janela?.close(); }catch(e){} alert("O link não foi enviado porque não pôde ser registrado no banco.\n\n" + (err?.message||err)); return; }
+    const url = accLinkAssinatura(token);
+    const msg = `Olá, ${x.nome}!\n\nVocê foi indicado(a) como ${accPapelLabel(papel)} para assinar o Relatório de Investigação e Análise de Acidente nº ${a.numero||""} (${a.tipo||""} em ${a.data?fmtDate(a.data):""}, ${a.setor||""}).\n\nLeia o relatório e assine eletronicamente neste link pessoal:\n${url}\n\nAo aceitar, você receberá um código de autenticação que fica registrado no relatório.`;
+    if(canal === "whatsapp"){ const wa = cipaWhatsappUrl(x.telefone, msg); if(janela && !janela.closed) janela.location.href = wa; else window.open(wa, "_blank"); }
+    else if(canal === "email") cipaAbrirMailto(x.email, `Assinatura do relatório de investigação de acidente nº ${a.numero||""}`, msg);
+    else { try{ await navigator.clipboard.writeText(url); alert("Link copiado:\n\n" + url); }catch(e){ prompt("Copie o link de assinatura:", url); } }
+    render(); if(document.getElementById("acc-ass-modal")) openAccAssinaturas(id);
+  }
+  function openAccAssinaturas(id){
+    const a = state.accidents.find(x => x.id === id); if(!a) return; const E = empEsc;
+    openModal(`<h3 id="acc-ass-modal">✍️ Assinaturas eletrônicas · ${E(a.numero||"")}</h3>
+      <div class="sub" style="margin-bottom:10px">Cada responsável recebe um link pessoal, lê o relatório no portal e aceita. Os nomes e e-mails são definidos na investigação (seção 5 · Assinaturas).</div>
+      ${ACC_PAPEIS.map(([k,l]) => { const x = accAssinante(a,k), st = accAssStatus(a,x);
+        return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${E(l)}</b><br>${x?.nome?`${E(x.nome)} <small style="color:var(--ink-dim)">${E(x.email||"sem e-mail")}${x.telefone?` · ${E(x.telefone)}`:""}</small>`:'<small style="color:var(--ink-dim)">Não definido</small>'}</div><div>${accPill(st.cls||"warn", st.label)}</div></div>
+          ${st.k==="ok"?`<small style="color:var(--ink-dim)">Assinado em ${E(new Date(x.aceite.at).toLocaleString("pt-BR"))} · código ${E(x.aceite.codigo)}</small>`:""}
+          ${x?.nome&&st.k!=="ok"?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" data-ass-env="${k}" data-canal="email" style="padding:6px 10px">📧 ${(x.envios||[]).length?"Reenviar":"Enviar"} por e-mail</button><button type="button" class="btn secondary" data-ass-env="${k}" data-canal="whatsapp" style="padding:6px 10px">WhatsApp</button><button type="button" class="btn secondary" data-ass-env="${k}" data-canal="copiar" style="padding:6px 10px">🔗 Copiar link</button></div>`:""}
+          ${(x?.envios||[]).length?`<small style="color:var(--ink-dim);display:block;margin-top:4px">Último envio: ${E(new Date(x.envios[x.envios.length-1].em).toLocaleString("pt-BR"))} (${E(x.envios[x.envios.length-1].canal)})</small>`:""}</div>`; }).join("")}
+      <div class="sub" style="font-size:12px">O e-mail é aberto no seu programa de e-mail (Outlook, Gmail...) já com a mensagem e o link: confira e clique em enviar.</div>
+      <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Fechar</button>${checkPermission("Master")?'<button type="button" class="btn secondary" id="acc-ass-edit">✏️ Alterar assinantes</button>':""}</div>`,
+      ov => { ov.querySelectorAll("[data-ass-env]").forEach(b => b.addEventListener("click", () => accEnviarAssinatura(id, b.dataset.assEnv, b.dataset.canal)));
+        ov.querySelector("#acc-ass-edit")?.addEventListener("click", () => { window.closeModal(); openAccInvModal(id); }); });
+  }
+  // ---------- Portal público de assinatura ----------
+  async function renderAccSignPortal(){
+    const app = document.getElementById("app"), token = new URLSearchParams(window.location.search).get("t")||"";
+    const tela = html => { app.innerHTML = `<div style="min-height:100vh;background:var(--base);padding:16px"><div style="max-width:980px;margin:0 auto">${html}</div></div>`; };
+    const aviso = (t, c) => tela(`<div class="panel" style="padding:28px;text-align:center;max-width:520px;margin:40px auto"><h2>${t}</h2><p>${c}</p></div>`);
+    try{ const get = window.firestoreGetFreshDoc || window.firestoreGetDoc; if(get){ const snap = await get(); if(snap?.exists?.()){ const fresh = JSON.parse(snap.data().json); if(Array.isArray(fresh.accidents)) state.accidents = fresh.accidents; ["employees","tercFuncionarios","tercEmpresas","companyLogo","companyData","reportLogos"].forEach(k => { if(fresh[k] !== undefined) state[k] = fresh[k]; }); } } }catch(e){ console.warn(e); }
+    const a = (state.accidents||[]).find(x => (x.assinantes||[]).some(y => (y.tokens||[]).includes(token)));
+    if(!token || !a) return aviso("🔒 Link inválido", "Este link de assinatura não foi encontrado ou foi substituído por um novo. Peça um novo link ao responsável pela investigação.");
+    const x = a.assinantes.find(y => (y.tokens||[]).includes(token)), st = accAssStatus(a, x), E = empEsc, hash = accConteudoHash(a);
+    const titulo = `Relatório de Investigação e Análise de Acidente · ${a.numero||""}`;
+    tela(`<div class="panel" style="padding:16px 18px;margin-bottom:12px"><img src="${FIXED_SYSTEM_LOGO}" alt="Partner" style="height:42px"><h2 style="margin:8px 0 4px">✍️ Assinatura eletrônica do relatório</h2>
+        <div class="sub">Olá, <b>${E(x.nome)}</b>. Você foi indicado(a) como <b>${E(accPapelLabel(x.papel))}</b> no relatório nº <b>${E(a.numero||"")}</b>. Leia o relatório abaixo e, se estiver de acordo, assine no final da página.</div></div>
+      <iframe id="acc-sign-doc" title="Relatório" style="width:100%;height:70vh;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe>
+      <div class="panel" style="padding:16px 18px;margin-top:12px" id="acc-sign-box">${st.k==="ok"?`<h3 style="margin:0 0 6px">✅ Relatório já assinado</h3><p>Assinado por <b>${E(x.aceite.nome)}</b> em ${E(new Date(x.aceite.at).toLocaleString("pt-BR"))}.<br>Código de autenticação: <b style="font-size:18px">${E(x.aceite.codigo)}</b></p>`:`
+        ${st.k==="old"?'<div class="note" style="margin-bottom:10px">⚠️ O relatório foi alterado depois da sua assinatura anterior. Confira o conteúdo atualizado e assine novamente.</div>':""}
+        <label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-bottom:10px"><input type="checkbox" id="acc-sign-ok" style="width:auto;margin-top:3px"><span>Declaro que li o Relatório de Investigação e Análise de Acidente nº ${E(a.numero||"")} e <b>estou de acordo</b> com o seu conteúdo, assinando-o eletronicamente como <b>${E(accPapelLabel(x.papel))}</b>.</span></label>
+        <div class="field"><label>Confirme seu nome completo</label><input id="acc-sign-nome" autocomplete="name" placeholder="${E(x.nome)}"></div>
+        <button class="btn" id="acc-sign-btn" style="width:100%;padding:14px;font-size:16px">✍️ Assinar eletronicamente</button>`}</div>`);
+    app.querySelector("#acc-sign-doc").srcdoc = accReportDoc(titulo, accReportCorpo(a), "A4 portrait", false);
+    app.querySelector("#acc-sign-btn")?.addEventListener("click", async e => {
+      const nome = app.querySelector("#acc-sign-nome").value.trim();
+      if(!app.querySelector("#acc-sign-ok").checked){ alert("Marque a declaração de que leu e está de acordo com o relatório."); return; }
+      if(normalizeText(nome) !== normalizeText(x.nome)){ alert(`Digite o seu nome completo exatamente como no convite: ${x.nome}`); return; }
+      const b = e.currentTarget; b.disabled = true; b.textContent = "Registrando assinatura...";
+      const codigo = Array.from(cipaRandomBytes(5), v => v.toString(16).padStart(2,"0")).join("").toUpperCase().replace(/(.{5})(.{5})/,"$1-$2");
+      try{ await accRun({ type:"assinar", id:a.id, token, nome:x.nome, codigo, hash, ua:navigator.userAgent }); renderAccSignPortal(); }
+      catch(err){ alert("Não foi possível registrar a assinatura: " + (err?.message||err)); b.disabled = false; b.textContent = "✍️ Assinar eletronicamente"; }
+    });
+  }
+
   // Pontos de atenção do relatório (consistência dos dados), para revisar antes de assinar.
   function accReportAlertas(a){
     const al = [], inf = accInvInfo(a), man = (a.linhaTempo||[]).filter(x => x.fase === "acidente" && x.hora);
@@ -5785,8 +5935,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     if(a.status === "Concluído" && !String(a.eficacia||"").trim()) al.push("Investigação concluída sem verificação da eficácia das ações.");
     return al;
   }
-  function printAccReport(a){
-    if(!a) return; const E = empEsc, v = accVictim(a), t = x => x ? E(x).replace(/\n/g,"<br>") : "—", inf = accInvInfo(a);
+  function printAccReport(a){ if(!a) return; accPrint(`Relatório de Investigação e Análise de Acidente · ${a.numero||""}`, accReportCorpo(a)); }
+  function accReportCorpo(a){
+    const E = empEsc, v = accVictim(a), t = x => x ? E(x).replace(/\n/g,"<br>") : "—", inf = accInvInfo(a);
     const tr = (l, x, h) => `<tr><th>${l}${h?`<small class="hint">${h}</small>`:""}</th><td>${x}</td></tr>`;
     const exp = x => `<p class="exp">${x}</p>`;
     const ac = a.acoes||[], acConc = ac.filter(x => x.status === "Concluída").length, alertas = accReportAlertas(a);
@@ -5827,9 +5978,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <table class="grid"><tr><th>#</th><th>O que fazer</th><th>Responsável</th><th>Prazo</th><th>Status</th></tr>${ac.map((x,i)=>`<tr><td>${i+1}</td><td>${E(x.oque)}</td><td>${E(x.resp||"—")}</td><td>${x.prazo?fmtDate(x.prazo):"—"}</td><td>${E(x.status||"Não iniciada")}</td></tr>`).join("")||'<tr><td colspan="5">Nenhuma ação cadastrada.</td></tr>'}</table>
       <table>${tr("Conclusão da investigação", t(a.conclusao), "Síntese final: o que aconteceu, por que aconteceu e o que foi feito.")}${tr("Verificação da eficácia", t(a.eficacia), "Como e quando foi confirmado que as ações funcionaram (ex.: inspeção, auditoria, ausência de recorrência).")}</table>
 
-      <h2>5. Assinaturas</h2>${exp("Validação do relatório pelos responsáveis.")}
-      <table class="grid keep" style="table-layout:fixed"><tr><th style="width:25%">Responsável pela investigação</th><th style="width:25%">Supervisor da área</th><th style="width:25%">SESMT</th><th style="width:25%">CIPA</th></tr><tr><td class="sig"></td><td class="sig"></td><td class="sig"></td><td class="sig"></td></tr><tr><td>Nome:<br>Data: ___/___/_____</td><td>Nome:<br>Data: ___/___/_____</td><td>Nome:<br>Data: ___/___/_____</td><td>Nome:<br>Data: ___/___/_____</td></tr></table>`;
-    accPrint(`Relatório de Investigação e Análise de Acidente · ${a.numero||""}`, corpo);
+      <h2>5. Assinaturas</h2>${exp("Validação do relatório pelos responsáveis. As assinaturas eletrônicas registram nome, data/hora e código de autenticação; se o relatório for alterado depois, a assinatura é marcada como desatualizada.")}
+      ${accAssinaturasHtml(a)}`;
+    return corpo;
   }
   function printAccList(rows){
     const E = empEsc;
@@ -20325,6 +20476,10 @@ function renderPcmsoDash(root){
     }
     if(isBrigadistaPortalMode()){
       renderBrigadistaPortal();
+      return;
+    }
+    if(isAccSignMode()){
+      renderAccSignPortal();
       return;
     }
     if(isRemoteVoteMode()){
