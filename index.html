@@ -5318,7 +5318,15 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   const accIsAcidente = a => !["Incidente / quase acidente"].includes(a.tipo);
   const accStatusCls = s => s === "Concluído" ? "ok" : s === "Registrado" ? "bad" : "warn";
   const accGravCls = g => g === "Fatal" || g === "Com afastamento" ? "bad" : (g||"").startsWith("Sem afastamento") ? "warn" : "ok";
-  function accEnsure(){ if(!Array.isArray(state.accidents)) state.accidents = []; if(!state.accidentHht || typeof state.accidentHht !== "object") state.accidentHht = {}; }
+  // Situação avança com os dados: causa raiz + plano de ação → "Ações em andamento".
+  // Nunca rebaixa e nunca marca "Concluído" sozinha (isso é decisão de quem investiga).
+  function accStatusAuto(st, causaRaiz, acoes){
+    const ord = ACC_STATUS.indexOf(st||"Registrado");
+    if(String(causaRaiz||"").trim() && (acoes||[]).some(x => x && x.oque) && ord >= 0 && ord < ACC_STATUS.indexOf("Ações em andamento")) return "Ações em andamento";
+    return st || "Registrado";
+  }
+  function accEnsure(){ if(!Array.isArray(state.accidents)) state.accidents = []; if(!state.accidentHht || typeof state.accidentHht !== "object") state.accidentHht = {};
+    state.accidents.forEach(a => { const n = accStatusAuto(a.status, a.causaRaiz, a.acoes); if(n !== a.status) a.status = n; }); }
   function accNumero(){ accEnsure(); const y = new Date().getFullYear(); const n = state.accidents.filter(a => String(a.numero||"").endsWith("/"+y)).length + 1; return `${String(n).padStart(3,"0")}/${y}`; }
   function accVictim(a){
     if(a.vitimaTipo === "terceiro"){ const f = (state.tercFuncionarios||[]).find(x => x.id === a.vitimaId); const e = f && (state.tercEmpresas||[]).find(x => x.id === f.empresaId); return f ? { nome: f.nome, doc: f.cpf ? `CPF ${f.cpf}` : "", cargo: f.funcao||"", setor: `Terceiro · ${e?.razaoSocial||""}` } : { nome: a.vitimaNome||"—" }; }
@@ -5665,6 +5673,18 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       const f = ov.querySelector("#acc-inv-form"); accModalGuard(ov, "1040px");
       ov.querySelector("#acc-add-acao").addEventListener("click", () => ov.querySelector("#acc-acoes").insertAdjacentHTML("beforeend", accAcaoRow()));
       ov.querySelector("#acc-add-dep").addEventListener("click", () => ov.querySelector("#acc-deps").insertAdjacentHTML("beforeend", depRow()));
+      const stSel = f.querySelector('select[name="status"]');
+      stSel.insertAdjacentHTML("afterend", '<small id="acc-st-hint" style="display:block;font-size:11.5px;margin-top:3px"></small>');
+      const syncStatus = () => {
+        const acoes = [...ov.querySelectorAll(".acc-acao")].map(r => Object.fromEntries([...r.querySelectorAll("[data-a]")].map(i => [i.dataset.a, i.value.trim()]))).filter(x => x.oque);
+        const novo = accStatusAuto(stSel.value, f.querySelector('[name="causaRaiz"]').value, acoes);
+        if(novo !== stSel.value) stSel.value = novo;
+        const todas = acoes.length && acoes.every(x => x.status === "Concluída"), hint = ov.querySelector("#acc-st-hint");
+        hint.innerHTML = stSel.value === "Concluído" ? "" : todas ? '<span style="color:var(--green)">✅ Todas as ações concluídas: preencha a eficácia e mude para <b>Concluído</b>.</span>' : stSel.value === "Ações em andamento" ? '<span style="color:var(--ink-dim)">Atualizada automaticamente: há causa raiz e plano de ação.</span>' : "";
+      };
+      f.addEventListener("input", syncStatus); f.addEventListener("change", e => { if(e.target !== stSel) syncStatus(); });
+      ov.querySelector("#acc-add-acao")?.addEventListener("click", () => setTimeout(syncStatus));
+      syncStatus();
       const syncTools = () => { const sel = [...f.querySelectorAll('[name="ferramentas"]:checked')].map(i => i.value); ov.querySelectorAll("[data-tool]").forEach(el => el.style.display = sel.includes(el.dataset.tool) ? "" : "none"); };
       f.querySelectorAll('[name="ferramentas"]').forEach(i => i.addEventListener("change", syncTools)); syncTools();
       const tlRead = () => [...ov.querySelectorAll(".acc-tl-edit")].map(r => Object.fromEntries([...r.querySelectorAll("[data-t]")].map(i => [i.dataset.t, i.value.trim()]))).filter(x => x.descricao);
@@ -5685,6 +5705,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           porques: [0,1,2,3,4].map(i => g("porque_"+i)), ishikawa: Object.fromEntries(ACC_6M.map(([k]) => [k, g("m_"+k)])), fatores: fd.getAll("fatores").map(String), ferramentas: fd.getAll("ferramentas").map(String),
           causasImediatas: g("causasImediatas"), causaRaiz: g("causaRaiz"), revisarRiscos: !!fd.get("revisarRiscos"), licoes: !!fd.get("licoes"), acoes, conclusao: g("conclusao"), eficacia: g("eficacia"),
           updatedAt: new Date().toISOString(), updatedBy: currentUser?.name||"" };
+        rec.status = accStatusAuto(rec.status, rec.causaRaiz, rec.acoes);
         if(!rec.ferramentas.length){ alert("Escolha ao menos uma ferramenta de análise (5 Porquês e/ou Ishikawa)."); return; }
         if(rec.status === "Concluído" && !rec.causaRaiz){ alert("Para concluir a investigação, informe a causa raiz."); return; }
         if(rec.status === "Concluído" && acoes.some(x => x.status !== "Concluída") && !confirm("Há ações do plano que ainda não foram concluídas. Marcar como Concluído mesmo assim?")) return;
