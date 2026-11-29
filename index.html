@@ -2371,6 +2371,56 @@ nav button .nav-label{line-height:1.25}
 .sst-header .sst-fs-btn svg{width:17px;height:17px;display:block}
 .sst-header .sst-fs-btn[hidden]{display:none}
 @media(max-width:900px){.sst-header .sst-fs-btn{width:44px;height:44px}}
+/* ===== Tema no cabeçalho ===== */
+.sst-header .sst-theme-btn{display:inline-grid;place-items:center;border-radius:999px;padding:0;width:36px;height:36px;min-height:0;font-size:16px;line-height:1}
+.sst-header .sst-theme-btn:hover{border-color:var(--ink-dim)}
+@media(max-width:900px){.sst-header .sst-theme-btn{display:none}}
+/* ===== Botão Fluxograma (rodapé do menu lateral) ===== */
+.btn-flowchart{display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600}
+.btn-flowchart:hover{border-color:var(--yellow);color:var(--ink)}
+/* ===== Modal do fluxograma ===== */
+.modal.flow-modal{max-width:1080px;width:calc(100vw - 32px);max-height:94vh}
+.flow-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:8px}
+.flow-head h3{margin:0 0 4px}
+.flow-sub{margin:0;color:var(--ink-dim);font-size:13px}
+.flow-wrap{background:var(--base);border:1px solid var(--line);border-radius:10px;padding:8px;overflow:auto}
+.flow-svg{display:block;width:100%;min-width:640px;height:auto;font-family:var(--font-body)}
+.flow-svg .fl-box{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.flow-svg .fl-bar{fill:var(--ink-dim)}
+.flow-svg .fl-blue .fl-bar,.flow-svg .fl-blue .fl-num{fill:var(--blue,#3B82F6)}
+.flow-svg .fl-green .fl-bar,.flow-svg .fl-green .fl-num{fill:var(--green)}
+.flow-svg .fl-yellow .fl-bar,.flow-svg .fl-yellow .fl-num{fill:var(--yellow)}
+.flow-svg .fl-num-t{fill:#fff;font-size:13px;font-weight:700}
+.flow-svg .fl-yellow .fl-num-t{fill:#1B1D1B}
+.flow-svg .fl-title{fill:var(--ink);font-size:15px;font-weight:700}
+.flow-svg .fl-sub{fill:var(--ink-dim);font-size:12.5px}
+.flow-svg .fl-dec .fl-box{fill:var(--panel-2);stroke:var(--yellow);stroke-width:2}
+.flow-svg .fl-term .fl-box{fill:var(--panel-2);stroke:var(--ink-dim)}
+.flow-svg .fl-arrow{fill:none;stroke:var(--ink-dim);stroke-width:2}
+.flow-svg .fl-arrow.fl-dash{stroke-dasharray:5 4}
+.flow-svg .fl-arrow.fl-loop{stroke:var(--amber);stroke-width:2.2;stroke-dasharray:7 5}
+.flow-svg .fl-head{fill:var(--ink-dim)}
+.flow-svg .fl-head-loop{fill:var(--amber)}
+.flow-svg .fl-lbl{fill:var(--ink);font-size:12.5px;font-weight:700}
+.flow-svg .fl-phase{fill:var(--ink-dim);font-size:12px;font-weight:800;letter-spacing:.08em}
+.flow-svg .fl-warn{fill:var(--amber);font-size:12px;font-weight:600}
+.flow-svg .fl-okt{fill:var(--green)}
+.flow-svg .fl-loop-t{fill:var(--amber);font-weight:800}
+.flow-svg .fl-pill rect{stroke-width:1.5}
+.flow-svg .fl-pill text{font-size:12.5px;font-weight:700;fill:var(--ink)}
+.flow-svg .fl-neutral rect{fill:var(--panel-2);stroke:var(--ink-dim)}
+.flow-svg .fl-amber rect{fill:var(--panel);stroke:var(--amber)}
+.flow-svg .fl-ok rect{fill:var(--panel);stroke:var(--green)}
+.flow-svg .fl-bad rect{fill:var(--panel);stroke:var(--red)}
+.flow-svg .fl-link{cursor:pointer}
+.flow-svg .fl-link:hover .fl-box,.flow-svg .fl-link:focus .fl-box{stroke:var(--yellow);stroke-width:2.5}
+.flow-svg .fl-link:focus{outline:none}
+.flow-svg .fl-locked{opacity:.55}
+.flow-legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:12px;color:var(--ink-dim)}
+.flow-legend span{display:inline-flex;align-items:center;gap:6px}
+.flow-legend i{width:14px;height:6px;border-radius:3px;display:inline-block}
+.flow-legend .lg-blue{background:var(--blue,#3B82F6)}.flow-legend .lg-green{background:var(--green)}.flow-legend .lg-yellow{background:var(--yellow)}
+.flow-legend .lg-loop{background:none;border-top:2px dashed var(--amber);height:0}
 </style>
 <style id="placa-portal-css">
 /* Placa da CIPA · aba da portaria (index.html#placa-cipa) */
@@ -3191,6 +3241,132 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     document.documentElement.setAttribute("data-theme", currentTheme);
     localStorage.setItem(THEME_KEY, currentTheme);
     renderShell();
+  }
+
+  // ===== Fluxogramas dos módulos (botão "Fluxograma" no rodapé do menu lateral) =====
+  const MODULE_FLOWCHARTS = {
+    trainings: {
+      title: "Fluxograma · Módulo Treinamentos",
+      sub: "Como as telas do módulo se conectam, da estruturação à reciclagem. Clique em uma etapa para abrir a tela correspondente.",
+      build: buildTrainingFlowSvg
+    }
+  };
+
+  function buildTrainingFlowSvg(){
+    const esc = v => String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    const lines = (arr, x, y0, cls, step) => arr.map((t,i)=>`<text x="${x}" y="${y0 + i*step}" class="${cls}" text-anchor="middle">${esc(t)}</text>`).join("");
+    const box = (cx, cy, w, h, n, title, sub, tab, tone) => {
+      const x = cx - w/2, y = cy - h/2;
+      const top = cy - ((sub.length) * 16)/2 - 2;
+      return `<g class="fl-node ${tab?'fl-link':''} fl-${tone||'base'}" ${tab?`data-flow-tab="${tab}" tabindex="0" role="button" aria-label="Abrir ${esc(title)}"`:''}>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" class="fl-box"/>
+        <rect x="${x}" y="${y}" width="6" height="${h}" rx="3" class="fl-bar"/>
+        ${n?`<circle cx="${x+26}" cy="${cy}" r="13" class="fl-num"/><text x="${x+26}" y="${cy+4.5}" text-anchor="middle" class="fl-num-t">${n}</text>`:''}
+        ${lines([title], cx + (n?14:0), top, "fl-title", 0)}
+        ${lines(sub, cx + (n?14:0), top + 19, "fl-sub", 16)}
+      </g>`;
+    };
+    const diamond = (cx, cy, w, h, txt) => `<g class="fl-node fl-dec">
+        <polygon points="${cx},${cy-h/2} ${cx+w/2},${cy} ${cx},${cy+h/2} ${cx-w/2},${cy}" class="fl-box"/>
+        ${lines(txt, cx, cy - (txt.length-1)*8 + 4, "fl-title", 16)}
+      </g>`;
+    const oval = (cx, cy, txt, w=160) => `<g class="fl-node fl-term"><rect x="${cx-w/2}" y="${cy-20}" width="${w}" height="40" rx="20" class="fl-box"/><text x="${cx}" y="${cy+5}" text-anchor="middle" class="fl-title">${esc(txt)}</text></g>`;
+    const arrow = (d, cls="") => `<path d="${d}" class="fl-arrow ${cls}" marker-end="url(#fl-head${cls.includes('fl-loop')?'-loop':''})"/>`;
+    const label = (x, y, t, cls="", anchor="middle") => `<text x="${x}" y="${y}" text-anchor="${anchor}" class="fl-lbl ${cls}">${esc(t)}</text>`;
+    const pill = (cx, cy, w, t, tone) => `<g class="fl-pill fl-${tone}"><rect x="${cx-w/2}" y="${cy-15}" width="${w}" height="30" rx="15"/><text x="${cx}" y="${cy+4.5}" text-anchor="middle">${esc(t)}</text></g>`;
+
+    return `<svg class="flow-svg" viewBox="0 0 1000 1150" role="img" aria-label="Fluxograma do módulo Treinamentos" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="fl-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fl-head"/></marker>
+        <marker id="fl-head-loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fl-head-loop"/></marker>
+      </defs>
+
+      ${label(40, 30, "1 · ESTRUTURAR", "fl-phase", "start")}
+      ${label(40, 380, "2 · PLANEJAR E EXECUTAR", "fl-phase", "start")}
+      ${label(40, 852, "3 · CONTROLAR", "fl-phase", "start")}
+
+      ${oval(500, 40, "Início")}
+      ${arrow("M500,60 L500,88")}
+      ${box(500, 122, 400, 64, 1, "Cadastro de Procedimentos", ["Procedimentos, manuais e normas internas"], "proc-catalog", "blue")}
+      ${arrow("M500,154 L500,188")}
+      ${box(500, 222, 400, 64, 2, "Matriz de Procedimento por Função", ["Treinamentos e procedimentos exigidos por cargo"], "role-matrix", "blue")}
+      ${arrow("M500,254 L500,288")}
+      ${box(500, 322, 400, 64, 3, "Matriz de Cursos · Cadastrar Curso", ["Cursos, carga horária e validade em meses"], "train-list", "blue")}
+      ${arrow("M500,354 L500,393")}
+
+      ${diamond(500, 445, 250, 100, ["Funcionário", "recém-admitido?"])}
+      ${arrow("M375,445 L292,445")}
+      ${label(334, 436, "Sim")}
+      ${box(170, 445, 240, 92, 4, "Integração", ["Capacitação inicial", "antes das atividades", "(NR-01, item 1.7.1)"], "train-integracao", "green")}
+      ${arrow("M170,491 L170,575 L298,575")}
+      ${arrow("M500,495 L500,533")}
+      ${label(512, 518, "Não", "", "start")}
+
+      ${box(500, 575, 400, 80, 5, "Plano Anual de Treinamento", ["Planejamento mensal: responsável,", "público-alvo e participantes"], "annual-plan", "yellow")}
+      ${arrow("M500,615 L500,645")}
+
+      ${pill(330, 666, 120, "Planejado", "neutral")}
+      ${arrow("M390,666 L428,666")}
+      ${pill(500, 666, 120, "Agendado", "amber")}
+      ${arrow("M560,666 L598,666")}
+      ${pill(670, 666, 120, "Realizado", "ok")}
+      ${arrow("M500,681 L500,712", "fl-dash")}
+      ${pill(500, 727, 120, "Cancelado", "bad")}
+      ${label(330, 712, "Data passou sem", "fl-warn")}
+      ${label(330, 727, "realização = Atrasado", "fl-warn")}
+      ${arrow("M670,681 L670,744")}
+
+      ${box(500, 782, 400, 72, 6, "Registrar Treinamento", ["Matriz de Cursos: funcionário, data e", "carga horária → data de vencimento"], "train-list", "yellow")}
+      ${arrow("M500,818 L500,862")}
+
+      ${diamond(500, 916, 270, 104, ["Situação da", "validade?"])}
+      ${arrow("M635,916 L880,916 L880,575 L702,575", "fl-loop")}
+      ${label(758, 900, "Próximo do vencimento", "fl-warn")}
+      ${label(758, 936, "(≤ 30 dias) ou Vencido", "fl-warn")}
+      ${label(892, 750, "Reciclagem", "fl-loop-t", "start")}
+      ${arrow("M500,968 L500,1010")}
+      ${label(512, 994, "Em dia", "fl-okt", "start")}
+
+      ${box(500, 1046, 400, 68, 7, "Dashboard de Treinamentos", ["Planejados, agendados, realizados,", "cancelados e atrasados"], "train-dash", "blue")}
+      ${arrow("M500,1080 L500,1104")}
+      ${oval(500, 1124, "Acompanhamento contínuo", 250)}
+    </svg>`;
+  }
+
+  function openModuleFlowchart(modId){
+    const fc = MODULE_FLOWCHARTS[modId];
+    if(!fc) return;
+    const allowed = (typeof getAvailableTabs === "function" && currentUser) ? getAvailableTabs(currentUser, modId) : [];
+    openModal(`
+      <div class="flow-head">
+        <div><h3>🔀 ${fc.title}</h3><p class="flow-sub">${fc.sub}</p></div>
+        <button type="button" class="btn secondary" id="flow-close" aria-label="Fechar fluxograma">✕ Fechar</button>
+      </div>
+      <div class="flow-wrap">${fc.build()}</div>
+      <div class="flow-legend">
+        <span><i class="lg-blue"></i>Cadastros e acompanhamento</span>
+        <span><i class="lg-green"></i>Admissão</span>
+        <span><i class="lg-yellow"></i>Planejamento e execução</span>
+        <span><i class="lg-loop"></i>Reciclagem</span>
+      </div>
+    `, overlay => {
+      overlay.querySelector(".modal").classList.add("flow-modal");
+      overlay.querySelector("#flow-close").addEventListener("click", () => window.closeModal());
+      overlay.querySelectorAll("[data-flow-tab]").forEach(node => {
+        const tab = node.dataset.flowTab;
+        if(allowed.length && !allowed.includes(tab)){ node.classList.add("fl-locked"); node.removeAttribute("tabindex"); node.setAttribute("aria-disabled","true"); return; }
+        const go = () => {
+          window.closeModal();
+          currentModule = modId;
+          currentTab = tab;
+          window.scrollTo(0, 0);
+          renderContent();
+          renderShell();
+        };
+        node.addEventListener("click", go);
+        node.addEventListener("keydown", e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } });
+      });
+    });
   }
 
   function uid(prefix){ return prefix + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
@@ -16373,6 +16549,7 @@ function renderPcmsoDash(root){
                 <span class="user-role">${empEsc(roleLabel(currentUser.role))}</span>
               </div>
             </div>
+            <button type="button" class="header-btn sst-theme-btn" id="btn-theme-toggle" title="Alternar tema (atual: ${currentTheme === "dark" ? "escuro" : "claro"})" aria-label="Usar tema ${currentTheme === "dark" ? "claro" : "escuro"}">${currentTheme === "dark" ? "☀️" : "🌙"}</button>
             <button type="button" class="header-btn sst-fs-btn" id="btn-fullscreen" title="Tela cheia" aria-label="Entrar em tela cheia" aria-pressed="false"></button>
             <button class="header-btn sst-logout" id="btn-logout" title="Sair do Sistema" aria-label="Sair do sistema">🚪 <span class="sst-logout-label">Sair</span></button>
           </div>
@@ -16392,6 +16569,7 @@ function renderPcmsoDash(root){
 
           <button class="header-btn ${currentModule==='admin-perms'?'active':''}" data-mod="admin-perms">⚙️ Administração</button>
           <div class="sst-drawer-foot">
+            ${MODULE_FLOWCHARTS[currentModule] ? `<button type="button" class="sst-drawer-opt" id="btn-flowchart-m">🔀 Fluxograma do módulo</button>` : ""}
             <button type="button" class="sst-drawer-opt" id="btn-theme-toggle-m">🌓 Usar tema ${currentTheme === "dark" ? "claro" : "escuro"}</button>
             <button type="button" class="sst-drawer-opt" id="btn-table-mode-m">${(window.sstTableMode && window.sstTableMode()) === "table" ? "▤ Mostrar listas como cartões" : "▦ Mostrar tabelas completas"}</button>
             <button type="button" class="sst-drawer-opt" id="btn-about-m">ℹ️ Sobre o sistema</button>
@@ -16402,9 +16580,9 @@ function renderPcmsoDash(root){
       <div class="layout-body">
         <div class="sidebar">
           <nav>${navItems}</nav>
-          <div class="theme-toggle-container">
-            <button class="btn-theme-toggle" id="btn-theme-toggle">🌓 Alternar Tema (${currentTheme.toUpperCase()})</button>
-          </div>
+          ${MODULE_FLOWCHARTS[currentModule] ? `<div class="theme-toggle-container flow-btn-container">
+            <button type="button" class="btn-theme-toggle btn-flowchart" id="btn-flowchart" title="Ver o fluxograma do módulo">🔀 Fluxograma</button>
+          </div>` : ""}
         </div>
         <main id="main-content"></main>
       </div>
@@ -16419,6 +16597,8 @@ function renderPcmsoDash(root){
     if (window.sstFsBind) window.sstFsBind();
     document.getElementById("btn-about-footer").addEventListener("click", openAboutSystem);
     document.getElementById("btn-theme-toggle").addEventListener("click", toggleTheme);
+    document.getElementById("btn-flowchart")?.addEventListener("click", () => openModuleFlowchart(currentModule));
+    document.getElementById("btn-flowchart-m")?.addEventListener("click", () => { document.body.classList.remove("sst-drawer-open"); openModuleFlowchart(currentModule); });
 
     // ===== Celular: gaveta de módulos, abas fixas e aba ativa visível =====
     const isPhoneLayout = window.matchMedia("(max-width: 900px)").matches;
