@@ -5761,7 +5761,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const w = window.open("", "_blank"); if(!w){ alert("O navegador bloqueou a janela do PDF. Permita pop-ups e tente novamente."); return; }
     const agora = new Date();
     w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>${empEsc(titulo)}</title><style>
-      @page{size:${page||"A4 portrait"};margin:12mm}body{font-family:Arial,sans-serif;color:#202124;margin:20px;font-size:11px}
+      @page{size:${page||"A4 portrait"};margin:12mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,sans-serif;color:#202124;margin:20px;font-size:11px}
       h1{font-size:17px;margin:6px 0 2px}h2{font-size:12px;margin:14px 0 6px;padding:5px 8px;background:#222;color:#fff}.meta{color:#555;font-size:10px;margin-bottom:8px}
       table{width:100%;border-collapse:collapse;margin-bottom:6px}th,td{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eee;width:24%}
       .grid th{width:auto}tr{break-inside:avoid;page-break-inside:avoid}thead{display:table-header-group}.sig{height:46px}
@@ -5770,22 +5770,65 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       ${corpo}<script>window.onload=()=>setTimeout(()=>window.print(),250);<\/script></body></html>`);
     w.document.close();
   }
+  // Pontos de atenção do relatório (consistência dos dados), para revisar antes de assinar.
+  function accReportAlertas(a){
+    const al = [], inf = accInvInfo(a), man = (a.linhaTempo||[]).filter(x => x.fase === "acidente" && x.hora);
+    if(a.hora && man.length && !man.some(x => x.hora === a.hora && (!x.data || x.data === a.data))) al.push(`A hora registrada da ocorrência (${a.hora}) difere da hora do acidente na linha do tempo (${man.map(x=>x.hora).join(", ")}). Corrija no Registro de Ocorrências.`);
+    if(accTools(a).includes("ishikawa")) { const vaz = ACC_6M.filter(([k]) => !String(a.ishikawa?.[k]||"").trim()).map(([,l]) => l); if(vaz.length) al.push(`Ishikawa sem causas em: ${vaz.join(", ")}. Confirme se realmente nada contribuiu nessas categorias.`); }
+    if(!String(a.evidencias||"").trim()) al.push("Nenhuma evidência registrada (fotos, checklists, registros, imagens de câmera).");
+    if(!(a.depoimentos||[]).some(x => x.relato)) al.push("Nenhum depoimento registrado.");
+    if(!(a.acoes||[]).length) al.push("Nenhuma ação no plano de ação.");
+    else if(String(a.causaRaiz||"").trim() && !(a.acoes||[]).some(x => x.oque)) al.push("O plano de ação não tem ações descritas.");
+    if(inf.atrasada) al.push(`Prazo da investigação vencido em ${fmtDate(inf.prazo)} sem causa raiz.`);
+    (a.acoes||[]).filter(x => x.prazo && x.status !== "Concluída" && x.prazo < new Date().toISOString().slice(0,10)).forEach(x => al.push(`Ação atrasada: "${x.oque}" (prazo ${fmtDate(x.prazo)}).`));
+    if(accAfast(a) && !a.cat) al.push("Acidente com afastamento sem CAT registrada.");
+    if(a.status === "Concluído" && !String(a.eficacia||"").trim()) al.push("Investigação concluída sem verificação da eficácia das ações.");
+    return al;
+  }
   function printAccReport(a){
-    if(!a) return; const E = empEsc, v = accVictim(a), t = x => x ? E(x).replace(/\n/g,"<br>") : "—";
-    const tr = (l, x) => `<tr><th>${l}</th><td>${x}</td></tr>`;
+    if(!a) return; const E = empEsc, v = accVictim(a), t = x => x ? E(x).replace(/\n/g,"<br>") : "—", inf = accInvInfo(a);
+    const tr = (l, x, h) => `<tr><th>${l}${h?`<small class="hint">${h}</small>`:""}</th><td>${x}</td></tr>`;
+    const exp = x => `<p class="exp">${x}</p>`;
+    const ac = a.acoes||[], acConc = ac.filter(x => x.status === "Concluída").length, alertas = accReportAlertas(a);
+    const resumo = `Em <b>${a.data?fmtDate(a.data):"—"}${a.hora?` às ${E(a.hora)}`:""}</b>, no setor <b>${E(a.setor||"—")}</b>${a.local?` (${E(a.local)})`:""}, ocorreu um <b>${E((a.tipo||"acidente").toLowerCase())}</b>${a.atividade?` durante a atividade de <b>${E(a.atividade.toLowerCase())}</b>`:""}: ${E(a.descricao||"—")}
+      ${v.nome && a.vitimaTipo!=="outro"?` O acidentado foi <b>${E(v.nome)}</b>${v.cargo?` (${E(v.cargo)})`:""}, com consequência <b>${E((a.gravidade||"").toLowerCase())}</b>${a.parteCorpo&&a.parteCorpo!=="Não se aplica"?`, lesão na <b>${E(a.parteCorpo.toLowerCase())}</b>`:""}${a.diasPerdidos?` e <b>${a.diasPerdidos} dia(s) perdido(s)</b>`:""}.`:""}
+      ${a.causaRaiz?` A investigação concluiu que a <b>causa raiz</b> foi: <b>${E(a.causaRaiz)}</b>`:" A causa raiz ainda não foi definida."}
+      ${ac.length?` Foram definidas <b>${ac.length} ação(ões)</b>, das quais <b>${acConc}</b> concluída(s).`:""} Situação atual: <b>${E(a.status||"Registrado")}</b>.`;
     const corpo = `
-      <h2>1. Identificação da ocorrência</h2><table>${tr("Nº", E(a.numero||"—"))}${tr("Tipo", E(a.tipo||"—"))}${tr("Data / hora", `${a.data?fmtDate(a.data):"—"} ${E(a.hora||"")}`)}${tr("Setor / local", E([a.setor,a.local].filter(Boolean).join(" · ")||"—"))}${tr("Atividade no momento", t(a.atividade))}${tr("Agente causador", t(a.agente))}${tr("Descrição", t(a.descricao))}${tr("Situação da análise", E(a.status||"Registrado"))}</table>
-      <h2>2. Acidentado e lesão</h2><table>${tr("Acidentado", E(v.nome))}${tr("Identificação", E(v.doc||"—"))}${tr("Cargo / função", E(v.cargo||"—"))}${tr("Setor / empresa", E(v.setor||"—"))}${tr("Gravidade", E(a.gravidade||"—"))}${tr("Parte do corpo / natureza", E([a.parteCorpo,a.natureza].filter(x=>x&&x!=="Não se aplica").join(" · ")||"Não se aplica"))}${tr("Dias perdidos / debitados", `${a.diasPerdidos||0} / ${a.diasDebitados||0}`)}${tr("CAT", a.cat?`Emitida${a.catNumero?` · nº ${E(a.catNumero)}`:""}`:"Não emitida")}${tr("Atendimento", t(a.atendimento))}${tr("Testemunhas", t(a.testemunhas))}</table>
-      <h2>3. Investigação</h2><table>${tr("Equipe", t(a.equipe))}${tr("Início / prazo / conclusão", `${a.dataInvestigacao?fmtDate(a.dataInvestigacao):"—"} · prazo ${accInvInfo(a).prazo?fmtDate(accInvInfo(a).prazo):"—"} · ${a.dataConclusao?`concluída em ${fmtDate(a.dataConclusao)}`:E(accInvInfo(a).label)}`)}${a.cronologia?tr("Notas da sequência dos fatos", t(a.cronologia)):""}${tr("Evidências coletadas", t(a.evidencias))}</table>
-      <table class="grid"><tr><th>Linha do tempo · sequência dos fatos</th></tr><tr><td style="padding:8px 10px">${accTimelineHtml(a)}</td></tr></table>
-      <table class="grid"><tr><th colspan="2">Depoimentos / entrevistas</th></tr>${(a.depoimentos||[]).map(x=>`<tr><td style="width:24%"><b>${E(x.nome||"—")}</b></td><td>${t(x.relato)}</td></tr>`).join("")||'<tr><td colspan="2">Nenhum depoimento registrado.</td></tr>'}</table>
+      <style>
+        *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+        .exp{margin:-2px 0 6px;color:#555;font-size:10px;font-style:italic}
+        th small.hint{display:block;font-weight:400;color:#666;font-size:9px;margin-top:2px;line-height:1.25}
+        .resumo{border:1px solid #bbb;border-left:5px solid #2e7d32;background:#f4f9f4;padding:8px 10px;margin:6px 0 10px;line-height:1.5;font-size:11.5px}
+        .alertas{border:1px solid #e0a100;border-left:5px solid #e0a100;background:#fff8e1;padding:6px 10px;margin:0 0 10px}
+        .alertas ul{margin:4px 0 0 16px;padding:0}.keep{break-inside:avoid;page-break-inside:avoid}
+        .etapas{display:flex;gap:4px;margin:4px 0}.etapas span{flex:1;text-align:center;border:1px solid #bbb;padding:3px;font-size:9.5px;color:#777}.etapas span.on{background:#2e7d32;color:#fff;border-color:#2e7d32;font-weight:700}.etapas span.done{background:#e8f5e9;color:#2e7d32}
+      </style>
+      <div class="resumo"><b>Resumo da ocorrência</b><br>${resumo}</div>
+      <div class="etapas">${ACC_STATUS.map((s2,i)=>`<span class="${s2===(a.status||"Registrado")?"on":i<ACC_STATUS.indexOf(a.status||"Registrado")?"done":""}">${i+1}. ${E(s2)}</span>`).join("")}</div>
+      ${alertas.length?`<div class="alertas"><b>⚠️ Pontos de atenção · revisar antes de assinar</b><ul>${alertas.map(x=>`<li>${E(x)}</li>`).join("")}</ul></div>`:""}
+
+      <h2>1. Identificação da ocorrência</h2>${exp("O que aconteceu, quando, onde e o que provocou o evento.")}
+      <table>${tr("Nº", E(a.numero||"—"))}${tr("Tipo", E(a.tipo||"—"), "Classificação do evento (NBR 14280): típico, trajeto, doença, incidente etc.")}${tr("Data / hora", `${a.data?fmtDate(a.data):"—"} ${E(a.hora||"")}`)}${tr("Setor / local", E([a.setor,a.local].filter(Boolean).join(" · ")||"—"))}${tr("Atividade no momento", t(a.atividade), "Tarefa que estava sendo executada.")}${tr("Agente causador", t(a.agente), "Objeto, substância ou condição que provocou diretamente a lesão ou o dano.")}${tr("Descrição", t(a.descricao))}${tr("Situação da análise", E(a.status||"Registrado"), "Registrado → Em investigação → Ações em andamento → Concluído.")}</table>
+
+      <h2>2. Acidentado e lesão</h2>${exp("Quem foi atingido e quais foram as consequências.")}
+      <table>${tr("Acidentado", E(v.nome))}${tr("Identificação", E(v.doc||"—"))}${tr("Cargo / função", E(v.cargo||"—"))}${tr("Setor / empresa", E(v.setor||"—"))}${tr("Gravidade", E(a.gravidade||"—"), "Consequência para a pessoa: sem lesão, sem afastamento, com afastamento ou fatal.")}${tr("Parte do corpo / natureza", E([a.parteCorpo,a.natureza].filter(x=>x&&x!=="Não se aplica").join(" · ")||"Não se aplica"))}${tr("Dias perdidos / debitados", `${a.diasPerdidos||0} / ${a.diasDebitados||0}`, "Perdidos: dias de afastamento. Debitados: dias fixados pela NBR 14280 para morte ou incapacidade permanente. Ambos entram na taxa de gravidade.")}${tr("CAT", a.cat?`Emitida${a.catNumero?` · nº ${E(a.catNumero)}`:""}`:"Não emitida", "Comunicação de Acidente de Trabalho (eSocial S-2210): até o 1º dia útil seguinte; em caso de morte, imediata.")}${tr("Atendimento", t(a.atendimento), "Primeiros socorros e encaminhamento médico.")}${tr("Testemunhas", t(a.testemunhas))}</table>
+
+      <h2>3. Investigação</h2>${exp("Reconstrução dos fatos e análise das causas. O objetivo é entender como e por que aconteceu para evitar a repetição — não procurar culpados.")}
+      <table>${tr("Equipe", t(a.equipe), "Quem conduziu a investigação.")}${tr("Início / prazo / conclusão", `${a.dataInvestigacao?fmtDate(a.dataInvestigacao):"—"} · prazo ${inf.prazo?fmtDate(inf.prazo):"—"} · ${a.dataConclusao?`concluída em ${fmtDate(a.dataConclusao)}`:E(inf.label)}`)}${a.cronologia?tr("Notas da sequência dos fatos", t(a.cronologia)):""}${tr("Evidências coletadas", t(a.evidencias), "Fotos, checklists, registros, documentos e imagens que comprovam os fatos.")}</table>
+      <table class="grid"><tr><th>Linha do tempo · sequência dos fatos</th></tr><tr><td style="padding:8px 10px"><p class="exp" style="margin:0 0 4px">Fatos em ordem cronológica: o que aconteceu antes, no momento do acidente, no atendimento e depois. Os itens "automático" vêm dos dados do registro.</p>${accTimelineHtml(a)}</td></tr></table>
+      <table class="grid"><tr><th colspan="2">Depoimentos / entrevistas<small class="hint">Relatos de quem estava envolvido ou presenciou.</small></th></tr>${(a.depoimentos||[]).map(x=>`<tr><td style="width:24%"><b>${E(x.nome||"—")}</b></td><td>${t(x.relato)}</td></tr>`).join("")||'<tr><td colspan="2">Nenhum depoimento registrado.</td></tr>'}</table>
       <table>${tr("Ferramenta(s) de análise", E(accTools(a).map(k => ACC_TOOLS.find(x => x[0] === k)?.[1] || k).join(" + ")))}</table>
-      ${accTools(a).includes("porques")?`<table class="grid"><tr><th colspan="2">5 Porquês</th></tr>${(a.porques||[]).map((p,i)=>p?`<tr><td style="width:14%">${i+1}º por quê</td><td>${E(p)}</td></tr>`:"").join("")||'<tr><td colspan="2">Não preenchido</td></tr>'}</table>`:""}
-      ${accTools(a).includes("ishikawa")?`<table class="grid"><tr><th>Diagrama de Ishikawa (6M) · espinha de peixe</th></tr><tr><td style="padding:8px">${ACC_6M.some(([k])=>a.ishikawa?.[k])?accFishboneSvg(`${a.tipo||"Ocorrência"}${a.descricao?`: ${String(a.descricao).slice(0,110)}${String(a.descricao).length>110?"…":""}`:""}`, accIshikawaCausas(a)):"Não preenchido"}</td></tr></table>`:""}
-      <table>${tr("Fatores contribuintes", E((a.fatores||[]).join(", ")||"—"))}${tr("Causas imediatas", t(a.causasImediatas))}${tr("<b>Causa raiz</b>", `<b>${t(a.causaRaiz)}</b>`)}${tr("Revisão do inventário de riscos", a.revisarRiscos?"Sim — revisar PGR / levantamento ISO 45001":"Não")}${tr("Lições aprendidas", a.licoes?"Divulgar em DDS / CIPA":"—")}</table>
-      <h2>4. Plano de ação</h2><table class="grid"><tr><th>#</th><th>O que fazer</th><th>Responsável</th><th>Prazo</th><th>Status</th></tr>${(a.acoes||[]).map((x,i)=>`<tr><td>${i+1}</td><td>${E(x.oque)}</td><td>${E(x.resp||"—")}</td><td>${x.prazo?fmtDate(x.prazo):"—"}</td><td>${E(x.status||"Não iniciada")}</td></tr>`).join("")||'<tr><td colspan="5">Nenhuma ação cadastrada.</td></tr>'}</table>
-      <table>${tr("Conclusão da investigação", t(a.conclusao))}${tr("Verificação da eficácia", t(a.eficacia))}</table>
-      <h2>5. Assinaturas</h2><table class="grid" style="table-layout:fixed"><tr><th style="width:25%">Responsável pela investigação</th><th style="width:25%">Supervisor da área</th><th style="width:25%">SESMT</th><th style="width:25%">CIPA</th></tr><tr><td class="sig"></td><td class="sig"></td><td class="sig"></td><td class="sig"></td></tr></table>`;
+      ${accTools(a).includes("porques")?`<table class="grid keep"><tr><th colspan="2">5 Porquês<small class="hint">Cada resposta vira a próxima pergunta, até chegar à causa que, corrigida, impede a repetição.</small></th></tr>${(a.porques||[]).map((p,i)=>p?`<tr><td style="width:14%">${i+1}º por quê</td><td>${E(p)}</td></tr>`:"").join("")||'<tr><td colspan="2">Não preenchido</td></tr>'}</table>`:""}
+      ${accTools(a).includes("ishikawa")?`<table class="grid keep"><tr><th>Diagrama de Ishikawa (6M) · espinha de peixe<small class="hint">O acidente é a "cabeça"; cada espinha reúne as causas de uma categoria: Método (como o trabalho é feito), Máquina (equipamentos e proteções), Mão de obra (pessoas, treinamento, comportamento), Material (insumos e EPIs), Meio ambiente (condições do local e clima) e Medição/controle (inspeção, supervisão, registros).</small></th></tr><tr><td style="padding:8px">${ACC_6M.some(([k])=>a.ishikawa?.[k])?accFishboneSvg(`${a.tipo||"Ocorrência"}${a.descricao?`: ${String(a.descricao).slice(0,110)}${String(a.descricao).length>110?"…":""}`:""}`, accIshikawaCausas(a)):"Não preenchido"}</td></tr></table>`:""}
+      <table>${tr("Fatores contribuintes", E((a.fatores||[]).join(", ")||"—"), "Grupos de fatores que contribuíram: humanos, técnicos, organizacionais e ambientais.")}${tr("Causas imediatas", t(a.causasImediatas), "O ato ou a condição que ocorreu logo antes do acidente.")}${tr("<b>Causa raiz</b>", `<b>${t(a.causaRaiz)}</b>`, "A falha de sistema/gestão que, se corrigida, impede que o acidente se repita.")}${tr("Revisão do inventário de riscos", a.revisarRiscos?"Sim — revisar PGR / levantamento ISO 45001":"Não", "Se o perigo não estava previsto ou o controle falhou, o inventário de riscos deve ser atualizado.")}${tr("Lições aprendidas", a.licoes?"Divulgar em DDS / CIPA":"—")}</table>
+
+      <h2>4. Plano de ação</h2>${exp("O que será feito, por quem e até quando para eliminar a causa raiz e os fatores contribuintes.")}
+      <table class="grid"><tr><th>#</th><th>O que fazer</th><th>Responsável</th><th>Prazo</th><th>Status</th></tr>${ac.map((x,i)=>`<tr><td>${i+1}</td><td>${E(x.oque)}</td><td>${E(x.resp||"—")}</td><td>${x.prazo?fmtDate(x.prazo):"—"}</td><td>${E(x.status||"Não iniciada")}</td></tr>`).join("")||'<tr><td colspan="5">Nenhuma ação cadastrada.</td></tr>'}</table>
+      <table>${tr("Conclusão da investigação", t(a.conclusao), "Síntese final: o que aconteceu, por que aconteceu e o que foi feito.")}${tr("Verificação da eficácia", t(a.eficacia), "Como e quando foi confirmado que as ações funcionaram (ex.: inspeção, auditoria, ausência de recorrência).")}</table>
+
+      <h2>5. Assinaturas</h2>${exp("Validação do relatório pelos responsáveis.")}
+      <table class="grid keep" style="table-layout:fixed"><tr><th style="width:25%">Responsável pela investigação</th><th style="width:25%">Supervisor da área</th><th style="width:25%">SESMT</th><th style="width:25%">CIPA</th></tr><tr><td class="sig"></td><td class="sig"></td><td class="sig"></td><td class="sig"></td></tr><tr><td>Nome:<br>Data: ___/___/_____</td><td>Nome:<br>Data: ___/___/_____</td><td>Nome:<br>Data: ___/___/_____</td><td>Nome:<br>Data: ___/___/_____</td></tr></table>`;
     accPrint(`Relatório de Investigação e Análise de Acidente · ${a.numero||""}`, corpo);
   }
   function printAccList(rows){
