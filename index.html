@@ -5439,7 +5439,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   // Situação da investigação, derivada dos dados (não altera o registro).
   function accInvInfo(a){
-    const temInv = !!(a.equipe || a.causaRaiz || (a.porques||[]).some(Boolean) || Object.values(a.ishikawa||{}).some(Boolean) || a.cronologia);
+    const temInv = !!(a.equipe || a.causaRaiz || (a.porques||[]).some(Boolean) || Object.values(a.ishikawa||{}).some(Boolean) || a.cronologia || (a.linhaTempo||[]).length);
     const prazo = a.prazoInvestigacao || (a.data ? new Date(new Date(a.data+"T00:00:00").getTime()+7*86400000).toISOString().slice(0,10) : "");
     const hoje = new Date().toISOString().slice(0,10);
     if(a.status === "Concluído") return { label:"Concluída", cls:"ok", prazo, atrasada:false };
@@ -5505,6 +5505,61 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     });
   }
 
+
+  // ---------- Linha do tempo da investigação ----------
+  // a.linhaTempo: eventos lançados pela equipe [{data,hora,fase,descricao}].
+  // Marcos automáticos (ocorrência, início, prazo, ações, conclusão) vêm dos próprios dados.
+  const ACC_TL_FASES = [["antes","Antes do acidente","#2563eb"],["acidente","Acidente","#dc2626"],["resposta","Resposta / atendimento","#d97706"],["investigacao","Investigação","#7c3aed"],["acoes","Ações corretivas","#16a34a"]];
+  const accTlFase = k => ACC_TL_FASES.find(f => f[0] === k) || ACC_TL_FASES[0];
+  const ACC_TL_CSS = `<style>
+    .acc-tl{position:relative;margin:6px 0 4px;padding-left:4px}
+    .acc-tl-day{font-weight:800;font-size:12px;margin:12px 0 6px 0;color:var(--ink,#202124)}
+    .acc-tl-item{position:relative;display:grid;grid-template-columns:58px 22px 1fr;gap:0 8px;align-items:start;min-height:34px}
+    .acc-tl-item:before{content:"";position:absolute;left:76px;top:0;bottom:0;width:2px;background:var(--line,#ccc)}
+    .acc-tl-item:last-child:before{bottom:calc(100% - 14px)}
+    .acc-tl-hora{font:700 12px/1.2 Arial,sans-serif;color:var(--ink-dim,#555);text-align:right;padding-top:4px}
+    .acc-tl-dot{position:relative;z-index:1;width:14px;height:14px;border-radius:50%;margin:4px 0 0 4px;border:3px solid var(--panel,#fff);box-shadow:0 0 0 1px var(--line,#bbb)}
+    .acc-tl-card{border:1px solid var(--line,#ccc);border-left:4px solid;border-radius:8px;padding:6px 10px;margin-bottom:8px;background:var(--panel,#fff);font-size:12.5px;line-height:1.4}
+    .acc-tl-card b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}
+    .acc-tl-auto{font-size:10px;font-weight:700;color:var(--ink-dim,#666);border:1px solid var(--line,#ccc);border-radius:999px;padding:0 6px;margin-left:6px;text-transform:none;letter-spacing:0}
+    .acc-tl-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--ink-dim,#555);margin:2px 0 6px}
+    .acc-tl-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+    .acc-tl-row{display:grid;grid-template-columns:150px 110px 190px 1fr auto;gap:8px;align-items:end;margin-bottom:8px}
+    @media(max-width:760px){.acc-tl-row{grid-template-columns:1fr 1fr}.acc-tl-row .acc-tl-desc{grid-column:1/-1}}
+  </style>`;
+  function accTlEvents(a, manual){
+    const ev = (manual || a.linhaTempo || []).filter(x => x && (x.descricao || x.data)).map(x => ({...x, auto:false}));
+    const add = (data, hora, fase, descricao) => { if(data) ev.push({ data, hora: hora||"", fase, descricao, auto:true }); };
+    add(a.data, a.hora, "acidente", `${a.tipo||"Ocorrência"}${a.gravidade?` · ${a.gravidade}`:""}${a.descricao?`: ${a.descricao}`:""}`);
+    add(a.dataInvestigacao, "", "investigacao", `Início da investigação${a.equipe?` · equipe: ${a.equipe}`:""}`);
+    const inf = accInvInfo(a);
+    if(inf.prazo && a.status !== "Concluído") add(inf.prazo, "", "investigacao", `Prazo para concluir a investigação${inf.atrasada?" (vencido)":""}`);
+    (a.acoes||[]).forEach(x => { if(x.oque) add(x.prazo, "", "acoes", `Ação: ${x.oque}${x.resp?` · ${x.resp}`:""} · ${x.status||"Não iniciada"}`); });
+    add(a.dataConclusao, "", "investigacao", "Investigação concluída");
+    const key = x => `${x.data||"9999-99-99"} ${x.hora||(x.auto?"99:99":"00:00")}`;
+    return ev.sort((x,y) => key(x).localeCompare(key(y)));
+  }
+  function accTimelineHtml(a, manual){
+    const E = empEsc, ev = accTlEvents(a, manual);
+    if(!ev.length) return `<div style="color:var(--ink-dim,#666);font-size:12px">Nenhum evento na linha do tempo.</div>`;
+    let day = null, out = "";
+    ev.forEach(x => {
+      const d = x.data || "";
+      if(d !== day){ if(day !== null) out += `</div>`; day = d; out += `<div class="acc-tl-day">${d?`📅 ${fmtDate(d)}${a.data&&d===a.data?" · dia da ocorrência":""}`:"Sem data"}</div><div>`; }
+      const [, label, cor] = accTlFase(x.fase);
+      out += `<div class="acc-tl-item"><div class="acc-tl-hora">${E(x.hora||"")}</div><div class="acc-tl-dot" style="background:${cor}"></div><div class="acc-tl-card" style="border-left-color:${cor}"><b style="color:${cor}">${E(label)}${x.auto?'<span class="acc-tl-auto">automático</span>':""}</b>${E(x.descricao||"—").replace(/\n/g,"<br>")}</div></div>`;
+    });
+    return `${ACC_TL_CSS}<div class="acc-tl-legend">${ACC_TL_FASES.map(([,l,c])=>`<span><i style="background:${c}"></i>${E(l)}</span>`).join("")}</div><div class="acc-tl">${out}</div></div>`;
+  }
+  function accTlRow(x={}, dataPadrao=""){
+    return `<div class="acc-tl-row acc-tl-edit"><div class="field" style="margin:0"><label>Data</label><input type="date" data-t="data" value="${empEsc(x.data||dataPadrao)}"></div><div class="field" style="margin:0"><label>Hora</label><input type="time" data-t="hora" value="${empEsc(x.hora||"")}"></div><div class="field" style="margin:0"><label>Fase</label><select data-t="fase">${ACC_TL_FASES.map(([k,l])=>`<option value="${k}" ${(x.fase||"antes")===k?"selected":""}>${empEsc(l)}</option>`).join("")}</select></div><div class="field acc-tl-desc" style="margin:0"><label>O que aconteceu</label><input data-t="descricao" value="${empEsc(x.descricao||"")}" placeholder="Ex: Operador inicia a limpeza da esteira sem bloqueio"></div><button type="button" class="action-link danger-link" data-tl-rm style="margin-bottom:10px">🗑️</button></div>`;
+  }
+  function openAccTimeline(id){
+    const a = (state.accidents||[]).find(x => x.id === id); if(!a) return;
+    openModal(`<h3>🕒 Linha do tempo · ${empEsc(a.numero||"")}</h3><div class="sub" style="margin-bottom:8px">${empEsc(a.tipo||"")} · ${empEsc(a.setor||"")} · ${empEsc(accVictim(a).nome)}</div>${accTimelineHtml(a)}<div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Fechar</button>${checkPermission("Master")?`<button type="button" class="btn" id="acc-tl-edit">✏️ Editar na investigação</button>`:""}</div>`,
+      ov => { accModalGuard(ov, "820px"); ov.querySelector("#acc-tl-edit")?.addEventListener("click", () => { window.closeModal(); openAccInvModal(id); }); });
+  }
+
   // ---------- Investigação ----------
   function openAccInvModal(id){
     accEnsure();
@@ -5520,7 +5575,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <form id="acc-inv-form">
         ${accSec("1 · Equipe e coleta de informações")}
         <div class="field-row" style="grid-template-columns:2fr 1fr 1fr"><div class="field"><label>Equipe de investigação</label><input name="equipe" value="${v("equipe")}" placeholder="Ex: SESMT, CIPA, supervisor da área, acidentado"></div><div class="field"><label>Início da investigação</label><input type="date" name="dataInvestigacao" value="${v("dataInvestigacao")||new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Situação</label>${accSel("status", ACC_STATUS, a.status==="Registrado"?"Em investigação":(a.status||"Em investigação"))}</div></div>
-        <div class="field"><label>Sequência dos fatos (linha do tempo)</label><textarea name="cronologia" rows="3" placeholder="Ex: 14h10 início da tarefa; 14h25 ...; 14h30 queda">${v("cronologia")}</textarea></div>
+        <div style="font-weight:700;margin:8px 0 2px">🕒 Linha do tempo · sequência dos fatos</div>
+        <div class="sub" style="font-size:12px;margin-bottom:8px">Lance cada fato com data, hora e fase. A ocorrência, o início, o prazo, as ações e a conclusão entram sozinhos.</div>
+        <div id="acc-tl-rows">${(Array.isArray(a.linhaTempo)&&a.linhaTempo.length?a.linhaTempo:[{}]).map(x=>accTlRow(x,a.data||"")).join("")}</div>
+        <button type="button" class="btn secondary" id="acc-add-tl">+ Adicionar fato</button>
+        <details style="margin:10px 0"${a.cronologia?" open":""}><summary style="cursor:pointer;font-size:13px">Notas em texto livre${a.cronologia?" (registro anterior)":""}</summary><textarea name="cronologia" rows="3" style="margin-top:6px" placeholder="Opcional">${v("cronologia")}</textarea></details>
+        <div class="panel" style="padding:12px 14px;margin:6px 0 10px"><div style="font-weight:700;margin-bottom:4px">👁️ Visualização</div><div id="acc-tl-preview"></div></div>
         <div class="field"><label>Evidências coletadas</label><input name="evidencias" value="${v("evidencias")}" placeholder="Ex: fotos do local, checklist da máquina, PTE, registros de treinamento, imagens de câmera"></div>
         <div style="font-weight:700;margin:8px 0 6px">Depoimentos / entrevistas</div>
         <div id="acc-deps">${deps.map(depRow).join("")}</div>
@@ -5546,13 +5606,21 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       const f = ov.querySelector("#acc-inv-form"); accModalGuard(ov, "1040px");
       ov.querySelector("#acc-add-acao").addEventListener("click", () => ov.querySelector("#acc-acoes").insertAdjacentHTML("beforeend", accAcaoRow()));
       ov.querySelector("#acc-add-dep").addEventListener("click", () => ov.querySelector("#acc-deps").insertAdjacentHTML("beforeend", depRow()));
+      const tlRead = () => [...ov.querySelectorAll(".acc-tl-edit")].map(r => Object.fromEntries([...r.querySelectorAll("[data-t]")].map(i => [i.dataset.t, i.value.trim()]))).filter(x => x.descricao);
+      const tlDraft = () => { const fd = new FormData(f), g = k => String(fd.get(k)||"").trim();
+        return { ...a, dataInvestigacao: g("dataInvestigacao"), equipe: g("equipe"), status: g("status"), acoes: [...ov.querySelectorAll(".acc-acao")].map(r => Object.fromEntries([...r.querySelectorAll("[data-a]")].map(i => [i.dataset.a, i.value.trim()]))).filter(x => x.oque) }; };
+      const tlPreview = () => { ov.querySelector("#acc-tl-preview").innerHTML = accTimelineHtml(tlDraft(), tlRead()); };
+      ov.querySelector("#acc-add-tl").addEventListener("click", () => { ov.querySelector("#acc-tl-rows").insertAdjacentHTML("beforeend", accTlRow({}, a.data||"")); ov.querySelector("#acc-tl-rows").lastElementChild.querySelector('[data-t="hora"]').focus(); tlPreview(); });
+      f.addEventListener("input", tlPreview); f.addEventListener("change", tlPreview);
+      f.addEventListener("click", e => { if(e.target.closest("[data-tl-rm]")){ e.target.closest(".acc-tl-edit").remove(); tlPreview(); } });
+      tlPreview();
       f.addEventListener("click", e => { const b = e.target.closest("[data-acao-rm],[data-dep-rm]"); if(b) b.closest(".acc-acao,.acc-dep").remove(); });
       f.addEventListener("submit", async e => {
         e.preventDefault();
         const fd = new FormData(f), g = k => String(fd.get(k)||"").trim();
         const acoes = [...ov.querySelectorAll(".acc-acao")].map(r => Object.fromEntries([...r.querySelectorAll("[data-a]")].map(i => [i.dataset.a, i.value.trim()]))).filter(x => x.oque);
         const depoimentos = [...ov.querySelectorAll(".acc-dep")].map(r => ({ nome: r.querySelector('[data-d="nome"]').value.trim(), relato: r.querySelector('[data-d="relato"]').value.trim() })).filter(x => x.nome || x.relato);
-        const rec = { status: g("status"), equipe: g("equipe"), dataInvestigacao: g("dataInvestigacao"), cronologia: g("cronologia"), evidencias: g("evidencias"), depoimentos,
+        const rec = { status: g("status"), equipe: g("equipe"), dataInvestigacao: g("dataInvestigacao"), cronologia: g("cronologia"), linhaTempo: [...ov.querySelectorAll(".acc-tl-edit")].map(r => Object.fromEntries([...r.querySelectorAll("[data-t]")].map(i => [i.dataset.t, i.value.trim()]))).filter(x => x.descricao).sort((x,y)=>`${x.data} ${x.hora}`.localeCompare(`${y.data} ${y.hora}`)), evidencias: g("evidencias"), depoimentos,
           porques: [0,1,2,3,4].map(i => g("porque_"+i)), ishikawa: Object.fromEntries(ACC_6M.map(([k]) => [k, g("m_"+k)])), fatores: fd.getAll("fatores").map(String),
           causasImediatas: g("causasImediatas"), causaRaiz: g("causaRaiz"), revisarRiscos: !!fd.get("revisarRiscos"), licoes: !!fd.get("licoes"), acoes, conclusao: g("conclusao"), eficacia: g("eficacia"),
           updatedAt: new Date().toISOString(), updatedBy: currentUser?.name||"" };
@@ -5596,11 +5664,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         <td>${accPill(i.cls, i.label)}${a.equipe?`<br><small style="color:var(--ink-dim)">${E(a.equipe)}</small>`:""}</td>
         <td style="max-width:240px"><small>${E(a.causaRaiz||"—")}</small></td>
         <td>${ac.length?`${ac.filter(x=>x.status==="Concluída").length}/${ac.length} concluída(s)`:"—"}</td>
-        <td style="white-space:nowrap">${ed?`<button class="btn ${a.status==="Concluído"?"secondary":""}" data-ai-open="${E(a.id)}" style="padding:6px 12px">${a.status==="Concluído"?"✏️ Revisar":"🕵️ Investigar"}</button>`:""} <button class="action-link" data-ai-pdf="${E(a.id)}">📄 PDF</button></td>
+        <td style="white-space:nowrap">${ed?`<button class="btn ${a.status==="Concluído"?"secondary":""}" data-ai-open="${E(a.id)}" style="padding:6px 12px">${a.status==="Concluído"?"✏️ Revisar":"🕵️ Investigar"}</button>`:""} <button class="action-link" data-ai-tl="${E(a.id)}">🕒 Linha do tempo</button> <button class="action-link" data-ai-pdf="${E(a.id)}">📄 PDF</button></td>
       </tr>`; }).join("")}</tbody></table></div>` : `<div class="empty">${all.length?"Nenhuma investigação neste filtro.":"Nenhuma ocorrência registrada. Registre em 📝 Registro de Ocorrências."}</div>`}</div>`;
     root.querySelector("#ai-q").addEventListener("input", e => { d.aiQ = e.target.value; renderAccInv(root); const i = root.querySelector("#ai-q"); i.focus(); i.setSelectionRange(i.value.length,i.value.length); });
     root.querySelector("#ai-st").addEventListener("change", e => { d.aiSt = e.target.value; renderAccInv(root); });
     root.querySelectorAll("[data-ai-open]").forEach(b => b.addEventListener("click", () => openAccInvModal(b.dataset.aiOpen)));
+    root.querySelectorAll("[data-ai-tl]").forEach(b => b.addEventListener("click", () => openAccTimeline(b.dataset.aiTl)));
     root.querySelectorAll("[data-ai-pdf]").forEach(b => b.addEventListener("click", () => printAccReport(state.accidents.find(x => x.id === b.dataset.aiPdf))));
   }
 
@@ -5624,7 +5693,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const corpo = `
       <h2>1. Identificação da ocorrência</h2><table>${tr("Nº", E(a.numero||"—"))}${tr("Tipo", E(a.tipo||"—"))}${tr("Data / hora", `${a.data?fmtDate(a.data):"—"} ${E(a.hora||"")}`)}${tr("Setor / local", E([a.setor,a.local].filter(Boolean).join(" · ")||"—"))}${tr("Atividade no momento", t(a.atividade))}${tr("Agente causador", t(a.agente))}${tr("Descrição", t(a.descricao))}${tr("Situação da análise", E(a.status||"Registrado"))}</table>
       <h2>2. Acidentado e lesão</h2><table>${tr("Acidentado", E(v.nome))}${tr("Identificação", E(v.doc||"—"))}${tr("Cargo / função", E(v.cargo||"—"))}${tr("Setor / empresa", E(v.setor||"—"))}${tr("Gravidade", E(a.gravidade||"—"))}${tr("Parte do corpo / natureza", E([a.parteCorpo,a.natureza].filter(x=>x&&x!=="Não se aplica").join(" · ")||"Não se aplica"))}${tr("Dias perdidos / debitados", `${a.diasPerdidos||0} / ${a.diasDebitados||0}`)}${tr("CAT", a.cat?`Emitida${a.catNumero?` · nº ${E(a.catNumero)}`:""}`:"Não emitida")}${tr("Atendimento", t(a.atendimento))}${tr("Testemunhas", t(a.testemunhas))}</table>
-      <h2>3. Investigação</h2><table>${tr("Equipe", t(a.equipe))}${tr("Início / prazo / conclusão", `${a.dataInvestigacao?fmtDate(a.dataInvestigacao):"—"} · prazo ${accInvInfo(a).prazo?fmtDate(accInvInfo(a).prazo):"—"} · ${a.dataConclusao?`concluída em ${fmtDate(a.dataConclusao)}`:E(accInvInfo(a).label)}`)}${tr("Sequência dos fatos", t(a.cronologia))}${tr("Evidências coletadas", t(a.evidencias))}</table>
+      <h2>3. Investigação</h2><table>${tr("Equipe", t(a.equipe))}${tr("Início / prazo / conclusão", `${a.dataInvestigacao?fmtDate(a.dataInvestigacao):"—"} · prazo ${accInvInfo(a).prazo?fmtDate(accInvInfo(a).prazo):"—"} · ${a.dataConclusao?`concluída em ${fmtDate(a.dataConclusao)}`:E(accInvInfo(a).label)}`)}${a.cronologia?tr("Notas da sequência dos fatos", t(a.cronologia)):""}${tr("Evidências coletadas", t(a.evidencias))}</table>
+      <table class="grid"><tr><th>Linha do tempo · sequência dos fatos</th></tr><tr><td style="padding:8px 10px">${accTimelineHtml(a)}</td></tr></table>
       <table class="grid"><tr><th colspan="2">Depoimentos / entrevistas</th></tr>${(a.depoimentos||[]).map(x=>`<tr><td style="width:24%"><b>${E(x.nome||"—")}</b></td><td>${t(x.relato)}</td></tr>`).join("")||'<tr><td colspan="2">Nenhum depoimento registrado.</td></tr>'}</table>
       <table class="grid"><tr><th colspan="2">5 Porquês</th></tr>${(a.porques||[]).map((p,i)=>p?`<tr><td style="width:14%">${i+1}º por quê</td><td>${E(p)}</td></tr>`:"").join("")||'<tr><td colspan="2">Não preenchido</td></tr>'}</table>
       <table class="grid"><tr><th colspan="2">Diagrama de Ishikawa (6M)</th></tr>${ACC_6M.filter(([k])=>a.ishikawa?.[k]).map(([k,l])=>`<tr><td style="width:24%"><b>${l}</b></td><td>${t(a.ishikawa[k])}</td></tr>`).join("")||'<tr><td colspan="2">Não preenchido</td></tr>'}</table>
