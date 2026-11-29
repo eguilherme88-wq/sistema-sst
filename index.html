@@ -19201,8 +19201,36 @@ function renderPcmsoDash(root){
       ${A.length?`<optgroup label="🌱 Aspectos e impactos · ISO 14001">${A.slice().sort(ord).map(a=>opt('ia:'+a.id,a.setor,`${a.atividade?a.atividade+': ':''}${a.aspecto} → ${a.impacto}`)).join('')}</optgroup>`:''}
     </select></div>`;
   }
-  function pteAprRowHtml(r={},setor=''){
+  // ---- Vínculo APR da PTE ↔ inventário de Espaço Confinado (NR-33) ----
+  const pteEcById=id=>(state.confinedSpaces||[]).find(x=>x.id===id)||null;
+  function pteEcRefInfo(id){
+    const ec=pteEcById(id);if(!ec)return null;
+    const med=[ec.isolamento&&`Isolamento / LOTO: ${ec.isolamento}`,ec.ventilacao&&`Ventilação: ${ec.ventilacao}`,ec.equipamentos&&`Medição e resgate: ${ec.equipamentos}`,'Emitir a PET (NR-33) antes da entrada'].filter(Boolean);
+    const per=[ec.riscos&&`Riscos do espaço confinado: ${ec.riscos}`,ec.aberturas&&`Aberturas: ${ec.aberturas}`].filter(Boolean);
+    return{etapa:`Entrada e trabalho no espaço confinado ${[ec.tag,ec.nome].filter(Boolean).join(' – ')}${ec.localizacao?` (${ec.localizacao})`:''}`,perigo:per.join('\n'),medidas:med.join('\n')};
+  }
+  function pteEcSelectHtml(cur,show){
+    const L=(state.confinedSpaces||[]).slice().sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}));
+    return`<div class="field pte-ec-field" style="display:${show?'':'none'}"><label>🚧 Espaço confinado (inventário NR-33)</label>${L.length?`<select data-f="ecRef"><option value="">— selecione o espaço confinado —</option>${L.map(ec=>`<option value="${empEsc(ec.id)}" ${cur===ec.id?'selected':''}>${empEsc([ec.tag,ec.nome].filter(Boolean).join(' · '))}${ec.localizacao?` — ${empEsc(ec.localizacao)}`:''}</option>`).join('')}</select>`:`<div class="pte-note" style="margin:0">Nenhum espaço confinado cadastrado. Cadastre em <b>Espaço Confinado › Inventário</b>.</div><input type="hidden" data-f="ecRef" value="">`}</div>`;
+  }
+  // Trabalhadores sugeridos no termo: mão de obra contratada → só os da empresa contratada (módulo Terceiros).
+  const pteTercEmpresaByNome=nome=>{const n=normalizeText(nome||'');return n?(state.tercEmpresas||[]).find(e=>normalizeText(e.razaoSocial)===n)||null:null};
+  const pteTercWorkers=emp=>emp?(state.tercFuncionarios||[]).filter(f=>f.empresaId===emp.id&&(f.status||'Ativo')!=='Inativo').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR')):[];
+  function pteTermoListInfo(contr,empresa){
+    if(!contr){
+      const emps=state.employees||[],terc=state.tercFuncionarios||[];
+      return{opts:emps.map(e=>`<option value="${empEsc(e.nome)}">${empEsc([e.cargo,e.setor].filter(Boolean).join(' · '))}</option>`).join('')+terc.map(f=>`<option value="${empEsc(f.nome)}">Terceiro</option>`).join(''),hint:'',cls:''};
+    }
+    const emp=pteTercEmpresaByNome(empresa);
+    if(!String(empresa||'').trim())return{opts:'',hint:'Informe a empresa contratada (item 1) para listar os trabalhadores dela.',cls:''};
+    if(!emp)return{opts:'',hint:`A empresa "${empEsc(empresa)}" não está cadastrada no módulo Terceiros, por isso não há trabalhadores para listar.`,cls:'bad'};
+    const w=pteTercWorkers(emp);
+    if(!w.length)return{opts:'',hint:`Nenhum trabalhador ativo cadastrado para ${empEsc(emp.razaoSocial)} no módulo Terceiros.`,cls:'bad'};
+    return{opts:w.map(f=>`<option value="${empEsc(f.nome)}">${empEsc(f.funcao||'Terceiro')}</option>`).join(''),hint:`Mostrando somente os trabalhadores de <b>${empEsc(emp.razaoSocial)}</b> (cadastro em Terceiros).`,cls:'ok'};
+  }
+  function pteAprRowHtml(r={},setor='',ecOn=false){
     return`<div class="pte-row pte-apr-row"><div class="pte-row-head"><span class="pte-apr-num"></span><button type="button" class="action-link danger-link" data-rm-row>🗑️ Remover</button></div>
+      ${pteEcSelectHtml(r.ecRef||'',ecOn)}
       ${pteIsoSelectHtml(r.isoRef||'',setor)}
       <div class="field"><label>Etapa da atividade *</label><input data-f="etapa" value="${empEsc(r.etapa||'')}" placeholder="Ex.: Montagem do andaime"></div>
       <div class="field"><label>Identificação do perigo / risco e/ou aspecto / impacto *</label><textarea data-f="perigo" rows="2" placeholder="Riscos ocupacionais e ambientais (impactos)">${empEsc(r.perigo||'')}</textarea></div>
@@ -19211,7 +19239,7 @@ function renderPcmsoDash(root){
   }
   function pteTermoRowHtml(t){
     return`<div class="pte-row pte-termo-row" data-id="${empEsc(t.id)}"><div class="pte-row-head"><span class="pte-termo-num"></span><button type="button" class="action-link danger-link" data-rm-row>🗑️ Remover</button></div>
-      <div class="field"><label>Nome *</label><input data-f="nome" list="pte-dl-pessoas" value="${empEsc(t.nome||'')}" autocomplete="off" placeholder="Digite ou selecione"></div>
+      <div class="field"><label>Nome *</label><input data-f="nome" list="pte-dl-termo" value="${empEsc(t.nome||'')}" autocomplete="off" placeholder="Digite ou selecione"></div>
       <div class="field-row"><div class="field"><label>Matrícula</label><input data-f="matricula" value="${empEsc(t.matricula||'')}" inputmode="numeric"></div><div class="field"><label>Observação / atividade</label><input data-f="obs" value="${empEsc(t.obs||'')}"></div></div>
       <div class="field"><label>Assinatura</label>${pteSigBox('termo_'+t.id,t)}</div></div>`;
   }
@@ -19267,6 +19295,7 @@ function renderPcmsoDash(root){
       </div>
       <div class="mobile-card">${step(8,'Detalhamento da tarefa e análise de risco (APR) *')}
         <div class="sub" style="font-size:12px;margin:-4px 0 10px">Considere riscos ocupacionais e ambientais (impactos).</div>
+        <div class="pte-note" data-extra-for="confinado" style="display:${tipos.confinado?'':'none'}">🚧 Espaço confinado: em cada etapa, escolha o espaço no inventário NR-33 para preencher a etapa, os riscos e as medidas de controle (ainda editáveis).</div>
         <div id="pte-apr-rows"></div>
         <button type="button" class="btn secondary" id="pte-add-apr" style="width:100%">+ Adicionar etapa</button>
       </div>
@@ -19276,6 +19305,7 @@ function renderPcmsoDash(root){
       </div>
       <div class="mobile-card">${step(10,'Termo de responsabilidade para execução')}
         <div class="pte-note ok">${PTE_TXT_TERMO}</div>
+        ${(()=>{const ti=pteTermoListInfo(contr,p.empresa);return`<datalist id="pte-dl-termo">${ti.opts}</datalist><div class="pte-note ${ti.cls}" id="pte-termo-hint" style="display:${contr?'':'none'}">${ti.hint}</div>`})()}
         <div id="pte-termo-rows"></div>
         <button type="button" class="btn secondary" id="pte-add-termo" style="width:100%">+ Adicionar trabalhador</button>
         <div class="sub" style="font-size:12px;margin-top:8px">As assinaturas podem ser coletadas agora ou depois, abrindo a PTE-APR.</div>
@@ -19302,7 +19332,17 @@ function renderPcmsoDash(root){
     const form=host.querySelector('#pte-form'),sigs=pteSigController(form),termoRemoved=new Set();
     const aprBox=form.querySelector('#pte-apr-rows'),termoBox=form.querySelector('#pte-termo-rows');
     const renum=()=>{aprBox.querySelectorAll('.pte-apr-row').forEach((r,i,all)=>{r.querySelector('.pte-apr-num').textContent=`Etapa ${i+1}`;r.querySelector('[data-rm-row]').style.visibility=all.length>1?'visible':'hidden'});termoBox.querySelectorAll('.pte-termo-row').forEach((r,i)=>r.querySelector('.pte-termo-num').textContent=`👷 Trabalhador ${i+1}`)};
-    const addApr=r=>{aprBox.insertAdjacentHTML('beforeend',pteAprRowHtml(r,form.querySelector('[name="setor"]')?.value||p.setor||''));renum()};
+    const ecOn=()=>!!form.querySelector('[name="tipo_confinado"]')?.checked;
+    const addApr=r=>{aprBox.insertAdjacentHTML('beforeend',pteAprRowHtml(r,form.querySelector('[name="setor"]')?.value||p.setor||'',ecOn()));renum()};
+    const syncEc=()=>{const on=ecOn();aprBox.querySelectorAll('.pte-ec-field').forEach(x=>x.style.display=on?'':'none')};
+    const refreshTermoList=()=>{const c=form.querySelector('[name="maoDeObra"]:checked')?.value==='Contratada',ti=pteTermoListInfo(c,form.querySelector('[name="empresa"]')?.value||''),dl=form.querySelector('#pte-dl-termo'),h=form.querySelector('#pte-termo-hint');if(dl)dl.innerHTML=ti.opts;if(h){h.innerHTML=ti.hint;h.className='pte-note '+ti.cls;h.style.display=c?'':'none'}};
+    form.querySelector('[name="empresa"]')?.addEventListener('input',refreshTermoList);
+    // Vínculo com o inventário de Espaço Confinado: preenche etapa, perigos e medidas (ainda editáveis).
+    aprBox.addEventListener('change',e=>{const sel=e.target.closest('[data-f="ecRef"]');if(!sel)return;const row=sel.closest('.pte-apr-row'),info=pteEcRefInfo(sel.value);if(!info)return;
+      const et=row.querySelector('[data-f="etapa"]'),per=row.querySelector('[data-f="perigo"]'),med=row.querySelector('[data-f="medidas"]');
+      if((per.value.trim()||med.value.trim())&&!confirm('Substituir o perigo/risco e as medidas de controle desta etapa pelos dados do inventário de espaço confinado?'))return;
+      if(!et.value.trim())et.value=info.etapa;per.value=info.perigo||per.value;med.value=info.medidas||med.value;
+    });
     // Vínculo ISO: ao escolher, preenche perigo, medidas e grau (o usuário ainda pode ajustar).
     aprBox.addEventListener('change',e=>{const sel=e.target.closest('[data-f="isoRef"]');if(!sel)return;const row=sel.closest('.pte-apr-row'),info=pteIsoRefInfo(sel.value);if(!info)return;
       const set=(f,v)=>{const el=row.querySelector(`[data-f="${f}"]`);if(el&&v)el.value=v};
@@ -19326,7 +19366,9 @@ function renderPcmsoDash(root){
       if(el.dataset.f==='nome'){const info=ptePersonLookup(el.value),row=el.closest('.pte-row');if(info&&row){const m=row.querySelector('[data-f="matricula"]'),f=row.querySelector('[data-f="funcao"]');if(m&&!m.value)m.value=info.matricula;if(f&&!f.value)f.value=info.funcao}}
       if(el.name==='solicitante'){const r=form.querySelector('.pte-role-row[data-role="solicitante"] [data-f="nome"]');if(r&&!r.value){r.value=el.value;r.dispatchEvent(new Event('change',{bubbles:true}))}const info=(state.employees||[]).find(x=>normalizeText(x.nome)===normalizeText(el.value)),s=form.querySelector('[name="setor"]');if(info?.setor&&!s.value)s.value=info.setor}
       if(el.name==='empresaResponsavel'){const r=form.querySelector('.pte-role-row[data-role="contratada"] [data-f="nome"]');if(r&&!r.value)r.value=el.value}
-      if(el.name==='maoDeObra'){const c=el.value==='Contratada';form.querySelector('#pte-contr-box').style.display=c?'':'none';form.querySelector('.pte-role-row[data-role="contratada"]').style.display=c?'':'none'}
+      if(el.name==='maoDeObra'){const c=el.value==='Contratada';form.querySelector('#pte-contr-box').style.display=c?'':'none';form.querySelector('.pte-role-row[data-role="contratada"]').style.display=c?'':'none';refreshTermoList()}
+      if(el.name==='empresa')refreshTermoList();
+      if(el.name==='tipo_confinado')syncEc();
       if(el.name==='isolamento')form.querySelector('#pte-iso-box').style.display=el.value==='Sim'?'':'none';
       if(/^tipo_/.test(el.name||'')){const k=el.name.slice(5);form.querySelectorAll(`[data-extra-for="${k}"]`).forEach(x=>x.style.display=el.checked?'':'none')}
       if(/^cond_/.test(el.name||''))markNao();
@@ -19344,7 +19386,7 @@ function renderPcmsoDash(root){
         epis:fd.getAll('epis').map(String),episOutros:g('episOutros'),qualificacoes:fd.getAll('qualificacoes').map(String),qualifOutros:g('qualifOutros'),
         energias:fd.getAll('energias').map(String),isolamento:g('isolamento')||'Não',isolamentoQuais:g('isolamento')==='Sim'?g('isolamentoQuais'):'',
         condicoes:PTE_CONDICOES.map((item,i)=>({item,resposta:g('cond_'+i)})),observacoes:g('observacoes'),
-        apr:[...aprBox.querySelectorAll('.pte-apr-row')].map(r=>({etapa:r.querySelector('[data-f="etapa"]').value.trim(),perigo:r.querySelector('[data-f="perigo"]').value.trim(),medidas:r.querySelector('[data-f="medidas"]').value.trim(),grau:r.querySelector('[data-f="grau"]').value,isoRef:r.querySelector('[data-f="isoRef"]')?.value||''})).filter(r=>r.etapa||r.perigo||r.medidas||r.grau)};
+        apr:[...aprBox.querySelectorAll('.pte-apr-row')].map(r=>({etapa:r.querySelector('[data-f="etapa"]').value.trim(),perigo:r.querySelector('[data-f="perigo"]').value.trim(),medidas:r.querySelector('[data-f="medidas"]').value.trim(),grau:r.querySelector('[data-f="grau"]').value,isoRef:r.querySelector('[data-f="isoRef"]')?.value||'',ecRef:tipos.confinado?(r.querySelector('[data-f="ecRef"]')?.value||''):''})).filter(r=>r.etapa||r.perigo||r.medidas||r.grau)};
       const oldTermo=new Map((p.termo||[]).map(x=>[x.id,x]));
       const termo=[...termoBox.querySelectorAll('.pte-termo-row')].map(r=>{const id=r.dataset.id,nome=r.querySelector('[data-f="nome"]').value.trim(),o=oldTermo.get(id),ns=sigs.get('termo_'+id),keep=!ns&&pteSigned(o)&&normalizeText(o.nome)===normalizeText(nome);return{id,nome,matricula:r.querySelector('[data-f="matricula"]').value.trim(),obs:r.querySelector('[data-f="obs"]').value.trim(),signature:ns||(keep?o.signature:''),signedAt:ns?stamp:(keep?o.signedAt:'')}}).filter(t=>t.nome||t.signature);
       const aprovacao={};
@@ -19371,6 +19413,7 @@ function renderPcmsoDash(root){
       if(!f.apr.length)e.push('APR: preencha ao menos uma etapa');
       else if(f.apr.some(r=>!r.etapa||!r.perigo||!r.medidas||!r.grau))e.push('APR: todas as etapas precisam de etapa, perigo/risco, medidas de controle e grau de risco');
       if(d.termo.some(t=>!t.nome))e.push('Termo de responsabilidade: informe o nome de todos os trabalhadores');
+      if(f.maoDeObra==='Contratada'){const emp=pteTercEmpresaByNome(f.empresa),w=pteTercWorkers(emp);if(emp&&w.length){const ok=new Set(w.map(x=>normalizeText(x.nome))),fora=d.termo.filter(t=>t.nome&&!ok.has(normalizeText(t.nome))).map(t=>t.nome);if(fora.length)e.push(`Termo de responsabilidade: ${fora.join(', ')} não ${fora.length>1?'são trabalhadores':'é trabalhador'} de ${emp.razaoSocial} (módulo Terceiros)`)}}
       PTE_ROLES.forEach(r=>{const a=d.aprovacao[r.k];if(a&&a.signature&&!a.nome)e.push(`Aprovação: informe o nome do ${r.label.toLowerCase()} que assinou`)});
       PTE_ROLES.filter(r=>PTE_EMIT_ROLES.includes(r.k)).forEach(r=>{const a=d.aprovacao[r.k];if(a&&a.nome&&!pteIsAuthorizedEmitter(a.nome))e.push(pteNotAuthMsg(r.label,a.nome))});
       return e;
@@ -19411,9 +19454,9 @@ function renderPcmsoDash(root){
     });
   }
   function pteTermoModal(p,entry,done){
-    openModal(`${ptePeopleDatalists()}<h2>👷 ${entry?'Assinar termo':'Adicionar trabalhador ao termo'}</h2><div class="note">${PTE_TXT_TERMO}</div><form id="pte-termo-form">${entry?`<p><strong>${empEsc(entry.nome)}</strong>${entry.matricula?` · Matrícula ${empEsc(entry.matricula)}`:''}</p>`:`<div class="field"><label>Nome *</label><input name="nome" list="pte-dl-pessoas" autocomplete="off"></div><div class="field-row"><div class="field"><label>Matrícula</label><input name="matricula" inputmode="numeric"></div><div class="field"><label>Observação / atividade</label><input name="obs"></div></div>`}<div class="field"><label>Assinatura do trabalhador *</label>${pteSigBox('s',null,false)}</div><div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn">✅ Confirmar</button></div></form>`,ov=>{
+    openModal(`${ptePeopleDatalists()}<h2>👷 ${entry?'Assinar termo':'Adicionar trabalhador ao termo'}</h2><div class="note">${PTE_TXT_TERMO}</div><form id="pte-termo-form">${entry?`<p><strong>${empEsc(entry.nome)}</strong>${entry.matricula?` · Matrícula ${empEsc(entry.matricula)}`:''}</p>`:`${(()=>{const ti=pteTermoListInfo(pteContratada(p),p.empresa);return`<datalist id="pte-dl-termo">${ti.opts}</datalist>${pteContratada(p)?`<div class="pte-note ${ti.cls}">${ti.hint}</div>`:''}`})()}<div class="field"><label>Nome *</label><input name="nome" list="pte-dl-termo" autocomplete="off"></div><div class="field-row"><div class="field"><label>Matrícula</label><input name="matricula" inputmode="numeric"></div><div class="field"><label>Observação / atividade</label><input name="obs"></div></div>`}<div class="field"><label>Assinatura do trabalhador *</label>${pteSigBox('s',null,false)}</div><div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn">✅ Confirmar</button></div></form>`,ov=>{
       const f=ov.querySelector('#pte-termo-form'),sig=pteSigController(f);pteModalPersonAutofill(ov);f.querySelector('[data-sig-open]').click();
-      f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),s=sig.get('s');if(!entry&&!String(d.nome||'').trim()){alert('Informe o nome do trabalhador.');return}if(!s){alert('O trabalhador precisa assinar.');return}
+      f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),s=sig.get('s');if(!entry&&!String(d.nome||'').trim()){alert('Informe o nome do trabalhador.');return}if(!entry&&pteContratada(p)){const emp=pteTercEmpresaByNome(p.empresa),w=pteTercWorkers(emp);if(emp&&w.length&&!w.some(x=>normalizeText(x.nome)===normalizeText(d.nome))){alert(`${String(d.nome).trim()} não é trabalhador de ${emp.razaoSocial} (módulo Terceiros). Escolha um nome da lista.`);return}}if(!s){alert('O trabalhador precisa assinar.');return}
         const b=f.querySelector('button.btn:not(.secondary)');b.disabled=true;b.textContent='Salvando...';
         try{const saved=entry?await pteRun({type:'termoSign',id:p.id,entryId:entry.id,signature:s}):await pteRun({type:'termoAdd',id:p.id,entry:{id:uid('ptt'),nome:d.nome.trim(),matricula:String(d.matricula||'').trim(),obs:String(d.obs||'').trim(),signature:s}});closeModal();done(saved)}catch(err){alert('Não foi possível salvar: '+pteErr(err));b.disabled=false;b.textContent='✅ Confirmar'}});
     });
