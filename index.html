@@ -5526,20 +5526,37 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     meioAmbiente:{ o:"Condições do local: iluminação, ruído, piso, organização, clima, espaço.", ex:"Iluminação fraca sob a esteira; piso molhado e escorregadio; área apertada para acesso." },
     medida:      { o:"Medição e controle: inspeções, indicadores, supervisão, instrumentos e registros.", ex:"Checklist pré-uso não preenchido havia 1 mês; supervisão ausente no turno; sem auditoria do bloqueio." }
   };
-  function accIshikawaExemploHtml(){
-    const E = empEsc, ex = { metodo:["Limpeza com a esteira ligada","Sem etapa de bloqueio (LOTO)"], maquina:["Rolo sem proteção fixa","Emergência fora do alcance"], maoDeObra:["Operador sem treinamento NR-12","Pressa / meta de produção"],
-      material:["Luva rasgada / inadequada","Resíduo grudento no rolo"], meioAmbiente:["Pouca luz sob a esteira","Piso molhado"], medida:["Checklist pré-uso não feito","Sem supervisão no turno"] };
-    const top = ["metodo","maquina","maoDeObra"], bot = ["material","meioAmbiente","medida"], lbl = k => (ACC_6M.find(x=>x[0]===k)||[,k])[1];
-    const xs = [190, 400, 610];
-    const bone = (k, x, up) => { const y0 = up ? 40 : 300, y1 = 170; const items = ex[k];
-      return `<line x1="${x}" y1="${y0}" x2="${x+70}" y2="${y1}" class="ik-bone"/><text x="${x-10}" y="${up?28:322}" class="ik-cat">${E(lbl(k))}</text>${items.map((t,i)=>{const yy = up ? 66+i*40 : 214+i*40; const xx = x + (yy - y0) * 70/(y1-y0); return `<line x1="${xx-150}" y1="${yy}" x2="${xx}" y2="${yy}" class="ik-twig"/><text x="${xx-8}" y="${yy-5}" text-anchor="end" class="ik-txt">${E(t)}</text>`}).join("")}`; };
-    return `<style>.ik svg{width:100%;height:auto;display:block;font-family:Inter,Arial,sans-serif}.ik-spine{stroke:var(--ink,#333);stroke-width:3}.ik-bone{stroke:var(--ink-dim,#666);stroke-width:2}.ik-twig{stroke:var(--line,#bbb);stroke-width:1.5}.ik-cat{font-size:13px;font-weight:800;fill:var(--ink,#222)}.ik-txt{font-size:11.5px;fill:var(--ink-dim,#555)}.ik-head{fill:rgba(220,38,38,.12);stroke:#dc2626;stroke-width:2}.ik-headt{font-size:12.5px;font-weight:800;fill:#dc2626}</style>
-      <div class="ik"><svg viewBox="0 0 900 340" role="img" aria-label="Exemplo de diagrama de Ishikawa">
-        <line x1="30" y1="170" x2="700" y2="170" class="ik-spine"/><polygon points="700,162 716,170 700,178" style="fill:var(--ink,#333)"/>
+  // Desenha o diagrama espinha de peixe (SVG). causas: {metodo:[...], ...}; efeito: texto da "cabeça".
+  function accWrap(t, n){ const out=[]; let line=""; String(t||"").split(/\s+/).filter(Boolean).forEach(w=>{ if(line && (line+" "+w).length>n){ out.push(line); line=w; } else line = line ? line+" "+w : w; while(line.length>n){ out.push(line.slice(0,n)); line=line.slice(n); } }); if(line) out.push(line); return out.length?out:[""]; }
+  function accFishboneSvg(efeito, causas){
+    const E = empEsc, lbl = k => (ACC_6M.find(x=>x[0]===k)||[,k])[1];
+    const top = ["metodo","maquina","maoDeObra"], bot = ["material","meioAmbiente","medida"];
+    const xs = [230, 470, 710], LH = 14, W = 34;
+    const items = k => { const L = (causas[k]||[]).map(x=>String(x).trim()).filter(Boolean); return (L.length?L:["—"]).map(t=>({t, ln:accWrap(t,W), vazio:!L.length})); };
+    const h = k => items(k).reduce((s,i)=>s+i.ln.length*LH+12,0);
+    const topH = Math.max(90, ...top.map(h)) + 40, botH = Math.max(90, ...bot.map(h)) + 40;
+    const spineY = topH + 10, H = spineY + botH + 10, DX = 70;
+    const bone = (k, x, up) => {
+      const y0 = up ? 34 : H - 22, yEnd = spineY; let y = up ? 52 : spineY + 24, out = "";
+      out += `<line x1="${x}" y1="${y0}" x2="${x+DX}" y2="${yEnd}" class="ik-bone"/><text x="${x}" y="${up?24:H-6}" text-anchor="middle" class="ik-cat">${E(lbl(k))}</text>`;
+      items(k).forEach(it => { const hh = it.ln.length*LH; const yy = y + hh; const xx = x + (yy - y0) * DX/(yEnd - y0);
+        out += `<line x1="${xx-200}" y1="${yy}" x2="${xx}" y2="${yy}" class="ik-twig"/>` + it.ln.map((l,i)=>{ const ly = yy-4-(it.ln.length-1-i)*LH, lx = x + (ly - 4 - y0) * DX/(yEnd - y0) - 8; return `<text x="${Math.min(lx, xx-8)}" y="${ly}" text-anchor="end" class="ik-txt${it.vazio?" ik-vazio":""}">${E(l)}</text>`; }).join("");
+        y = yy + 12; });
+      return out; };
+    const head = accWrap(efeito||"Efeito / problema", 24).slice(0,6), hy = spineY - (head.length*15+26)/2;
+    return `<style>.ik svg{width:100%;height:auto;display:block;font-family:Inter,Arial,sans-serif}.ik-spine{stroke:var(--ink,#333);stroke-width:3}.ik-bone{stroke:var(--ink-dim,#666);stroke-width:2}.ik-twig{stroke:var(--line,#bbb);stroke-width:1.2}.ik-cat{font-size:13px;font-weight:800;fill:var(--ink,#222)}.ik-txt{font-size:11.5px;fill:var(--ink-dim,#444)}.ik-vazio{font-style:italic;opacity:.6}.ik-head{fill:rgba(220,38,38,.10);stroke:#dc2626;stroke-width:2}.ik-headt{font-size:12px;font-weight:800;fill:#dc2626}.ik-headx{font-size:12px;fill:var(--ink,#222)}</style>
+      <div class="ik" style="break-inside:avoid;page-break-inside:avoid"><svg viewBox="0 0 1000 ${H}" role="img" aria-label="Diagrama de Ishikawa (espinha de peixe)">
+        <line x1="20" y1="${spineY}" x2="790" y2="${spineY}" class="ik-spine"/><polygon points="790,${spineY-8} 806,${spineY} 790,${spineY+8}" style="fill:var(--ink,#333)"/>
         ${top.map((k,i)=>bone(k,xs[i],true)).join("")}${bot.map((k,i)=>bone(k,xs[i],false)).join("")}
-        <rect x="722" y="128" width="172" height="84" rx="10" class="ik-head"/><text x="808" y="158" text-anchor="middle" class="ik-headt">EFEITO / PROBLEMA</text><text x="808" y="178" text-anchor="middle" class="ik-txt">Corte na mão ao limpar</text><text x="808" y="194" text-anchor="middle" class="ik-txt">a esteira transportadora</text>
+        <rect x="810" y="${hy}" width="186" height="${head.length*15+26}" rx="10" class="ik-head"/><text x="903" y="${hy+17}" text-anchor="middle" class="ik-headt">EFEITO / PROBLEMA</text>${head.map((l,i)=>`<text x="903" y="${hy+34+i*15}" text-anchor="middle" class="ik-headx">${E(l)}</text>`).join("")}
       </svg></div>`;
   }
+  const accIshikawaCausas = a => Object.fromEntries(ACC_6M.map(([k]) => [k, String(a.ishikawa?.[k]||"").split(/\n+/).map(x=>x.replace(/^\s*[-•*]\s*/,"").trim()).filter(Boolean)]));
+  function accIshikawaExemploHtml(){
+    return accFishboneSvg("Corte na mão ao limpar a esteira transportadora", { metodo:["Limpeza com a esteira ligada","Sem etapa de bloqueio (LOTO)"], maquina:["Rolo sem proteção fixa","Emergência fora do alcance"], maoDeObra:["Operador sem treinamento NR-12","Pressa / meta de produção"],
+      material:["Luva rasgada / inadequada","Resíduo grudento no rolo"], meioAmbiente:["Pouca luz sob a esteira","Piso molhado"], medida:["Checklist pré-uso não feito","Sem supervisão no turno"] });
+  }
+
 
   // ---------- Linha do tempo da investigação ----------
   // a.linhaTempo: eventos lançados pela equipe [{data,hora,fase,descricao}].
@@ -5743,7 +5760,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <table class="grid"><tr><th colspan="2">Depoimentos / entrevistas</th></tr>${(a.depoimentos||[]).map(x=>`<tr><td style="width:24%"><b>${E(x.nome||"—")}</b></td><td>${t(x.relato)}</td></tr>`).join("")||'<tr><td colspan="2">Nenhum depoimento registrado.</td></tr>'}</table>
       <table>${tr("Ferramenta(s) de análise", E(accTools(a).map(k => ACC_TOOLS.find(x => x[0] === k)?.[1] || k).join(" + ")))}</table>
       ${accTools(a).includes("porques")?`<table class="grid"><tr><th colspan="2">5 Porquês</th></tr>${(a.porques||[]).map((p,i)=>p?`<tr><td style="width:14%">${i+1}º por quê</td><td>${E(p)}</td></tr>`:"").join("")||'<tr><td colspan="2">Não preenchido</td></tr>'}</table>`:""}
-      ${accTools(a).includes("ishikawa")?`<table class="grid"><tr><th colspan="2">Diagrama de Ishikawa (6M)</th></tr>${ACC_6M.filter(([k])=>a.ishikawa?.[k]).map(([k,l])=>`<tr><td style="width:24%"><b>${l}</b></td><td>${t(a.ishikawa[k])}</td></tr>`).join("")||'<tr><td colspan="2">Não preenchido</td></tr>'}</table>`:""}
+      ${accTools(a).includes("ishikawa")?`<table class="grid"><tr><th>Diagrama de Ishikawa (6M) · espinha de peixe</th></tr><tr><td style="padding:8px">${ACC_6M.some(([k])=>a.ishikawa?.[k])?accFishboneSvg(`${a.tipo||"Ocorrência"}${a.descricao?`: ${String(a.descricao).slice(0,110)}${String(a.descricao).length>110?"…":""}`:""}`, accIshikawaCausas(a)):"Não preenchido"}</td></tr></table>`:""}
       <table>${tr("Fatores contribuintes", E((a.fatores||[]).join(", ")||"—"))}${tr("Causas imediatas", t(a.causasImediatas))}${tr("<b>Causa raiz</b>", `<b>${t(a.causaRaiz)}</b>`)}${tr("Revisão do inventário de riscos", a.revisarRiscos?"Sim — revisar PGR / levantamento ISO 45001":"Não")}${tr("Lições aprendidas", a.licoes?"Divulgar em DDS / CIPA":"—")}</table>
       <h2>4. Plano de ação</h2><table class="grid"><tr><th>#</th><th>O que fazer</th><th>Responsável</th><th>Prazo</th><th>Status</th></tr>${(a.acoes||[]).map((x,i)=>`<tr><td>${i+1}</td><td>${E(x.oque)}</td><td>${E(x.resp||"—")}</td><td>${x.prazo?fmtDate(x.prazo):"—"}</td><td>${E(x.status||"Não iniciada")}</td></tr>`).join("")||'<tr><td colspan="5">Nenhuma ação cadastrada.</td></tr>'}</table>
       <table>${tr("Conclusão da investigação", t(a.conclusao))}${tr("Verificação da eficácia", t(a.eficacia))}</table>
