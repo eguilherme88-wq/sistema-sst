@@ -2376,6 +2376,21 @@ nav button .nav-label{line-height:1.25}
 .sst-header .sst-theme-btn{display:inline-grid;place-items:center;border-radius:999px;padding:0;width:36px;height:36px;min-height:0;font-size:16px;line-height:1}
 .sst-header .sst-theme-btn:hover{border-color:var(--ink-dim)}
 @media(max-width:900px){.sst-header .sst-theme-btn{display:none}}
+/* ===== Aviso de PTE-APR com término vencido ===== */
+#pte-alert-box{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:9000;display:flex;flex-direction:column;gap:10px;width:min(400px,calc(100vw - 32px))}
+.pte-alert-card{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;padding:12px 14px;box-shadow:0 10px 28px rgba(0,0,0,.28);animation:pteAlertIn .25s ease-out}
+.pte-alert-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;font-size:14px}
+.pte-alert-x{all:unset;cursor:pointer;color:var(--ink-dim);font-size:14px;padding:0 4px}
+.pte-alert-x:hover{color:var(--ink)}
+.pte-alert-txt{font-size:13px;line-height:1.45;margin:6px 0 4px}
+.pte-alert-desc{font-size:12px;color:var(--ink-dim);margin-bottom:10px}
+.pte-alert-btns{display:flex;gap:8px;flex-wrap:wrap}
+.pte-alert-btns .btn{padding:7px 10px;font-size:12.5px}
+.pte-alert-more{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12.5px;color:var(--ink-dim);box-shadow:0 6px 18px rgba(0,0,0,.2)}
+@keyframes pteAlertIn{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.pte-alert-card{animation:none}}
+@media(max-width:900px){#pte-alert-box{right:12px;left:12px;width:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px))}}
+@media print{#pte-alert-box{display:none}}
 /* ===== Botão Fluxograma (rodapé do menu lateral) ===== */
 .btn-flowchart{display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600}
 .btn-flowchart:hover{border-color:var(--yellow);color:var(--ink)}
@@ -19693,6 +19708,58 @@ function renderPcmsoDash(root){
   // ---------------- Abas do sistema ----------------
   let pteSysView={mode:'list',id:null};
   function pteGoList(view){currentModule='pte';currentTab='pte-list';pteSysView=view||{mode:'list',id:null};renderShell()}
+  // ===== Aviso: PTE-APR passou do horário de término e ainda não foi encerrada =====
+  // Verifica a cada 30 s. Mostra um aviso no canto da tela (e uma notificação do
+  // Windows/celular, se permitida) com atalho para encerrar. "Lembrar depois" adia 15 min.
+  const PTE_ALERT_SNOOZE_MS=15*60*1000;
+  const pteAlertSnooze=new Map(),pteAlertNotified=new Set();
+  let pteAlertLastRefresh=0;
+  function pteOverdueList(){
+    const now=new Date();
+    return pteList().filter(p=>{const s=pteStatus(p);if(s!=='Liberada'&&s!=='Aguardando liberação')return false;const e=pteEnd(p);return !!e&&e<now}).sort((a,b)=>pteEnd(a)-pteEnd(b));
+  }
+  function pteAlertAllowed(){
+    return !!(loaded&&currentUser&&!ptePortalActor&&!isPtePortalMode()&&getAvailableModules(currentUser).includes('pte'));
+  }
+  function pteAlertAgo(p){const min=Math.max(0,Math.round((Date.now()-pteEnd(p))/60000));return min<60?`há ${min} min`:min<1440?`há ${Math.floor(min/60)} h ${min%60?min%60+' min':''}`.trim():`há ${Math.floor(min/1440)} dia(s)`}
+  function pteAlertOpen(id,encerrar){
+    pteAlertSnooze.set(id,Date.now()+PTE_ALERT_SNOOZE_MS);
+    document.getElementById('pte-alert-box')?.remove();
+    window.scrollTo(0,0);pteGoList({mode:'detail',id});
+    if(encerrar)setTimeout(()=>document.querySelector('[data-pte-act="encerrar"]')?.click(),120);
+  }
+  function pteAlertRender(){
+    let box=document.getElementById('pte-alert-box');
+    if(!pteAlertAllowed()){box?.remove();return}
+    const now=Date.now(),list=pteOverdueList().filter(p=>!(pteAlertSnooze.get(p.id)>now));
+    if(!list.length){box?.remove();return}
+    if(!box){box=document.createElement('div');box.id='pte-alert-box';box.setAttribute('role','alert');document.body.appendChild(box)}
+    const E=empEsc,shown=list.slice(0,3);
+    box.innerHTML=`${shown.map(p=>{const lib=pteStatus(p)==='Liberada';return`<div class="pte-alert-card">
+      <div class="pte-alert-top"><strong>⏰ ${E(p.numero||'PTE-APR')} · passou do horário de término</strong><button type="button" class="pte-alert-x" data-alert-snooze="${E(p.id)}" title="Lembrar em 15 minutos" aria-label="Lembrar em 15 minutos">✕</button></div>
+      <div class="pte-alert-txt">Término previsto em ${E(pteDT(p.terminoData,p.terminoHora))} (${E(pteAlertAgo(p))}). ${lib?'Encerre a PTE-APR ou revalide-a se o serviço continua.':'A PTE-APR não chegou a ser liberada: cancele-a ou ajuste o prazo.'}</div>
+      <div class="pte-alert-desc">${E(String(p.descricao||'').slice(0,110))}${String(p.descricao||'').length>110?'…':''}</div>
+      <div class="pte-alert-btns">${lib?`<button type="button" class="btn" data-alert-enc="${E(p.id)}">🏁 Encerrar agora</button>`:''}<button type="button" class="btn secondary" data-alert-open="${E(p.id)}">Abrir PTE-APR</button><button type="button" class="btn secondary" data-alert-snooze="${E(p.id)}">Lembrar em 15 min</button></div>
+    </div>`}).join('')}${list.length>3?`<div class="pte-alert-more">+ ${list.length-3} PTE-APR com término vencido · <button type="button" class="action-link" data-alert-all>ver na Gestão de PTE-APR</button></div>`:''}`;
+    box.querySelectorAll('[data-alert-enc]').forEach(b=>b.onclick=()=>pteAlertOpen(b.dataset.alertEnc,true));
+    box.querySelectorAll('[data-alert-open]').forEach(b=>b.onclick=()=>pteAlertOpen(b.dataset.alertOpen,false));
+    box.querySelectorAll('[data-alert-snooze]').forEach(b=>b.onclick=()=>{pteAlertSnooze.set(b.dataset.alertSnooze,Date.now()+PTE_ALERT_SNOOZE_MS);pteAlertRender()});
+    box.querySelector('[data-alert-all]')?.addEventListener('click',()=>{box.remove();list.forEach(p=>pteAlertSnooze.set(p.id,Date.now()+PTE_ALERT_SNOOZE_MS));window.scrollTo(0,0);pteGoList({mode:'list',id:null})});
+    // Notificação do sistema operacional (uma vez por PTE), se o usuário permitiu.
+    try{
+      if('Notification' in window&&Notification.permission==='granted')list.filter(p=>!pteAlertNotified.has(p.id)).forEach(p=>{pteAlertNotified.add(p.id);const n=new Notification(`⏰ ${p.numero||'PTE-APR'}: passou do horário de término`,{body:`Término previsto em ${pteDT(p.terminoData,p.terminoHora)}. Encerre a PTE-APR no sistema.`,tag:'pte-fim-'+p.id});n.onclick=()=>{window.focus();pteAlertOpen(p.id,pteStatus(p)==='Liberada');n.close()}});
+      else if('Notification' in window&&Notification.permission==='default'&&!box.querySelector('.pte-alert-perm'))box.insertAdjacentHTML('beforeend','<div class="pte-alert-more pte-alert-perm"><button type="button" class="action-link" data-alert-perm>🔔 Receber estes avisos também nas notificações do Windows/celular</button></div>'),box.querySelector('[data-alert-perm]').onclick=()=>Notification.requestPermission().then(()=>pteAlertRender());
+    }catch(_){}
+  }
+  async function pteAlertTick(){
+    if(!pteAlertAllowed()){document.getElementById('pte-alert-box')?.remove();return}
+    // Antes de avisar, confere no banco (a PTE pode ter sido encerrada em outro aparelho).
+    const now=Date.now();
+    if(pteOverdueList().some(p=>!(pteAlertSnooze.get(p.id)>now))&&now-pteAlertLastRefresh>120000){pteAlertLastRefresh=now;try{await pteRefresh()}catch(_){}}
+    pteAlertRender();
+  }
+  setInterval(pteAlertTick,30000);
+  setTimeout(pteAlertTick,4000);
   function pteKpis(){
     const all=pteList(),st=all.map(p=>({p,s:pteStatus(p)})),month=new Date().toISOString().slice(0,7);
     return{aguardando:st.filter(x=>x.s==='Aguardando liberação').length,liberadas:st.filter(x=>x.s==='Liberada'&&!pteExpired(x.p)).length,vencidas:st.filter(x=>pteExpired(x.p)).length,rascunhos:st.filter(x=>x.s==='Rascunho').length,encerradasMes:st.filter(x=>x.s==='Encerrada'&&String(x.p.encerramento?.at||'').slice(0,7)===month).length,total:all.length};
