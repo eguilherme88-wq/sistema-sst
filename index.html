@@ -19228,6 +19228,24 @@ function renderPcmsoDash(root){
     if(!w.length)return{opts:'',hint:`Nenhum trabalhador ativo cadastrado para ${empEsc(emp.razaoSocial)} no módulo Terceiros.`,cls:'bad'};
     return{opts:w.map(f=>`<option value="${empEsc(f.nome)}">${empEsc(f.funcao||'Terceiro')}</option>`).join(''),hint:`Mostrando somente os trabalhadores de <b>${empEsc(emp.razaoSocial)}</b> (cadastro em Terceiros).`,cls:'ok'};
   }
+  // ---- Curso de espaço confinado (NR-33) dos trabalhadores do termo ----
+  // Próprios: Matriz de Cursos (state.trainings). Terceiros: Documentação & Vencimentos (state.tercDocumentos).
+  const PTE_NR33_RE=/\bnr\s*-?\s*33\b|espaco\s+confinado/;
+  function pteNr33Info(nome,terminoData){
+    const n=normalizeText(nome||'');if(!n)return null;
+    const isNr33=t=>PTE_NR33_RE.test(normalizeText(t||''));
+    const venc=[];
+    (state.employees||[]).filter(e=>normalizeText(e.nome)===n).forEach(e=>(state.trainings||[]).filter(t=>t.employeeId===e.id&&isNr33(t.curso)).forEach(t=>venc.push({d:t.dataVencimento||'',curso:t.curso})));
+    (state.tercFuncionarios||[]).filter(f=>normalizeText(f.nome)===n).forEach(f=>(state.tercDocumentos||[]).filter(d=>d.trabalhadorId===f.id&&isNr33(d.tipo)).forEach(d=>venc.push({d:d.dataVencimento||'',curso:d.tipo})));
+    if(!venc.length)return{cls:'warn',vencido:false,msg:'Nenhum curso de espaço confinado (NR-33) registrado para este trabalhador.'};
+    const sem=venc.find(v=>!v.d);if(sem)return{cls:'ok',vencido:false,msg:`${sem.curso}: sem data de vencimento registrada.`};
+    const best=venc.sort((a,b)=>b.d.localeCompare(a.d))[0],dias=daysUntil(best.d),dt=fmtDate(best.d);
+    if(dias<0)return{cls:'bad',vencido:true,msg:`⛔ Curso de espaço confinado VENCIDO: ${best.curso} venceu em ${dt} (há ${-dias} dia${dias===-1?'':'s'}). Este trabalhador não pode entrar no espaço confinado até a reciclagem.`};
+    if(terminoData&&best.d<terminoData)return{cls:'warn',vencido:false,msg:`⚠️ ${best.curso} vence em ${dt}, antes do término desta PTE-APR.`};
+    if(dias<=30)return{cls:'warn',vencido:false,msg:`⚠️ ${best.curso} vence em ${dt} (faltam ${dias} dia${dias===1?'':'s'}).`};
+    return{cls:'ok',vencido:false,msg:`✅ ${best.curso} válido até ${dt}.`};
+  }
+  const pteNr33Html=info=>info?`<div class="pte-note ${info.cls==='warn'?'':info.cls} pte-nr33-msg" style="margin:4px 0 8px">${empEsc(info.msg)}</div>`:'';
   function pteAprRowHtml(r={},setor='',ecOn=false){
     return`<div class="pte-row pte-apr-row"><div class="pte-row-head"><span class="pte-apr-num"></span><button type="button" class="action-link danger-link" data-rm-row>🗑️ Remover</button></div>
       ${pteEcSelectHtml(r.ecRef||'',ecOn)}
@@ -19239,7 +19257,7 @@ function renderPcmsoDash(root){
   }
   function pteTermoRowHtml(t){
     return`<div class="pte-row pte-termo-row" data-id="${empEsc(t.id)}"><div class="pte-row-head"><span class="pte-termo-num"></span><button type="button" class="action-link danger-link" data-rm-row>🗑️ Remover</button></div>
-      <div class="field"><label>Nome *</label><input data-f="nome" list="pte-dl-termo" value="${empEsc(t.nome||'')}" autocomplete="off" placeholder="Digite ou selecione"></div>
+      <div class="field"><label>Nome *</label><input data-f="nome" list="pte-dl-termo" value="${empEsc(t.nome||'')}" autocomplete="off" placeholder="Digite ou selecione"></div><div class="pte-nr33" data-nr33></div>
       <div class="field-row"><div class="field"><label>Matrícula</label><input data-f="matricula" value="${empEsc(t.matricula||'')}" inputmode="numeric"></div><div class="field"><label>Observação / atividade</label><input data-f="obs" value="${empEsc(t.obs||'')}"></div></div>
       <div class="field"><label>Assinatura</label>${pteSigBox('termo_'+t.id,t)}</div></div>`;
   }
@@ -19351,7 +19369,10 @@ function renderPcmsoDash(root){
       per.value=info.perigo;med.value=info.medidas||med.value;set('grau',info.grau);
       const et=row.querySelector('[data-f="etapa"]');if(et&&!et.value.trim()){const [k,id]=sel.value.split(':');const src=k==='ih'?(state.isoHazards||[]).find(x=>x.id===id):(state.isoAspects||[]).find(x=>x.id===id);if(src?.atividade)et.value=src.atividade;}
     });
-    const addTermo=t=>{termoBox.insertAdjacentHTML('beforeend',pteTermoRowHtml(t||{id:uid('ptt')}));renum()};
+    const updNr33=row=>{const box=row.querySelector('[data-nr33]');if(!box)return;box.innerHTML=ecOn()?pteNr33Html(pteNr33Info(row.querySelector('[data-f="nome"]').value,form.querySelector('[name="terminoData"]')?.value||'')):''};
+    const updAllNr33=()=>termoBox.querySelectorAll('.pte-termo-row').forEach(updNr33);
+    const addTermo=t=>{termoBox.insertAdjacentHTML('beforeend',pteTermoRowHtml(t||{id:uid('ptt')}));updNr33(termoBox.lastElementChild);renum()};
+    termoBox.addEventListener('input',e=>{if(e.target.dataset.f==='nome')updNr33(e.target.closest('.pte-termo-row'))});
     const fotos=(Array.isArray(p.fotos)?p.fotos:[]).map(f=>({...f})),fotosRemoved=new Set();
     pteMountFotos(form.querySelector('#pte-fotos-card'),fotos,{onRemove:f=>fotosRemoved.add(f.id)});
     (Array.isArray(p.apr)&&p.apr.length?p.apr:[{}]).forEach(addApr);
@@ -19368,7 +19389,9 @@ function renderPcmsoDash(root){
       if(el.name==='empresaResponsavel'){const r=form.querySelector('.pte-role-row[data-role="contratada"] [data-f="nome"]');if(r&&!r.value)r.value=el.value}
       if(el.name==='maoDeObra'){const c=el.value==='Contratada';form.querySelector('#pte-contr-box').style.display=c?'':'none';form.querySelector('.pte-role-row[data-role="contratada"]').style.display=c?'':'none';refreshTermoList()}
       if(el.name==='empresa')refreshTermoList();
-      if(el.name==='tipo_confinado')syncEc();
+      if(el.name==='tipo_confinado'){syncEc();updAllNr33()}
+      if(el.name==='terminoData')updAllNr33();
+      if(el.dataset.f==='nome'&&el.closest('.pte-termo-row'))updNr33(el.closest('.pte-termo-row'));
       if(el.name==='isolamento')form.querySelector('#pte-iso-box').style.display=el.value==='Sim'?'':'none';
       if(/^tipo_/.test(el.name||'')){const k=el.name.slice(5);form.querySelectorAll(`[data-extra-for="${k}"]`).forEach(x=>x.style.display=el.checked?'':'none')}
       if(/^cond_/.test(el.name||''))markNao();
@@ -19424,6 +19447,7 @@ function renderPcmsoDash(root){
       const emitir=mode==='emit';
       if(mode!=='draft'){const errs=validate(d);if(errs.length){alert('Preencha os campos obrigatórios antes de '+(emitir?'emitir':'salvar')+':\n\n• '+errs.join('\n• '));return}}
       else if(!d.fields.descricao&&!d.fields.solicitante){alert('Informe ao menos o solicitante ou a descrição da atividade para salvar o rascunho.');return}
+      if(mode!=='draft'&&d.fields.tipos.confinado){const venc=d.termo.filter(t=>pteNr33Info(t.nome,d.fields.terminoData)?.vencido).map(t=>t.nome);if(venc.length&&!confirm(`Curso de espaço confinado (NR-33) VENCIDO:\n\n• ${venc.join('\n• ')}\n\nEsses trabalhadores não devem entrar no espaço confinado até a reciclagem. Deseja ${emitir?'emitir':'salvar'} a PTE-APR mesmo assim?`))return}
       const st=pteStatus(p);
       if(!isNew&&st==='Liberada'&&!confirm('Esta PTE-APR já está liberada. As alterações ficarão registradas no histórico. Continuar?'))return;
       buttons().forEach(b=>b.disabled=true);const main=form.querySelector('#pte-submit'),label=main.textContent;main.textContent='Salvando...';
@@ -19454,8 +19478,12 @@ function renderPcmsoDash(root){
     });
   }
   function pteTermoModal(p,entry,done){
-    openModal(`${ptePeopleDatalists()}<h2>👷 ${entry?'Assinar termo':'Adicionar trabalhador ao termo'}</h2><div class="note">${PTE_TXT_TERMO}</div><form id="pte-termo-form">${entry?`<p><strong>${empEsc(entry.nome)}</strong>${entry.matricula?` · Matrícula ${empEsc(entry.matricula)}`:''}</p>`:`${(()=>{const ti=pteTermoListInfo(pteContratada(p),p.empresa);return`<datalist id="pte-dl-termo">${ti.opts}</datalist>${pteContratada(p)?`<div class="pte-note ${ti.cls}">${ti.hint}</div>`:''}`})()}<div class="field"><label>Nome *</label><input name="nome" list="pte-dl-termo" autocomplete="off"></div><div class="field-row"><div class="field"><label>Matrícula</label><input name="matricula" inputmode="numeric"></div><div class="field"><label>Observação / atividade</label><input name="obs"></div></div>`}<div class="field"><label>Assinatura do trabalhador *</label>${pteSigBox('s',null,false)}</div><div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn">✅ Confirmar</button></div></form>`,ov=>{
-      const f=ov.querySelector('#pte-termo-form'),sig=pteSigController(f);pteModalPersonAutofill(ov);f.querySelector('[data-sig-open]').click();
+    openModal(`${ptePeopleDatalists()}<h2>👷 ${entry?'Assinar termo':'Adicionar trabalhador ao termo'}</h2><div class="note">${PTE_TXT_TERMO}</div><form id="pte-termo-form">${entry?`<p><strong>${empEsc(entry.nome)}</strong>${entry.matricula?` · Matrícula ${empEsc(entry.matricula)}`:''}</p>`:`${(()=>{const ti=pteTermoListInfo(pteContratada(p),p.empresa);return`<datalist id="pte-dl-termo">${ti.opts}</datalist>${pteContratada(p)?`<div class="pte-note ${ti.cls}">${ti.hint}</div>`:''}`})()}<div class="field"><label>Nome *</label><input name="nome" list="pte-dl-termo" autocomplete="off"></div><div data-nr33-modal></div><div class="field-row"><div class="field"><label>Matrícula</label><input name="matricula" inputmode="numeric"></div><div class="field"><label>Observação / atividade</label><input name="obs"></div></div>`}<div class="field"><label>Assinatura do trabalhador *</label>${pteSigBox('s',null,false)}</div><div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn">✅ Confirmar</button></div></form>`,ov=>{
+      const f=ov.querySelector('#pte-termo-form'),sig=pteSigController(f);pteModalPersonAutofill(ov);
+      const nr33Box=ov.querySelector('[data-nr33-modal]'),nr33Nome=entry?entry.nome:'';
+      const updNr33M=v=>{const info=p?.tipos?.confinado?pteNr33Info(v,p.terminoData):null;if(nr33Box)nr33Box.innerHTML=pteNr33Html(info);else if(info)f.insertAdjacentHTML('afterbegin',pteNr33Html(info))};
+      if(entry)updNr33M(nr33Nome);else f.querySelector('[name="nome"]')?.addEventListener('input',e=>updNr33M(e.target.value));
+      f.querySelector('[data-sig-open]').click();
       f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),s=sig.get('s');if(!entry&&!String(d.nome||'').trim()){alert('Informe o nome do trabalhador.');return}if(!entry&&pteContratada(p)){const emp=pteTercEmpresaByNome(p.empresa),w=pteTercWorkers(emp);if(emp&&w.length&&!w.some(x=>normalizeText(x.nome)===normalizeText(d.nome))){alert(`${String(d.nome).trim()} não é trabalhador de ${emp.razaoSocial} (módulo Terceiros). Escolha um nome da lista.`);return}}if(!s){alert('O trabalhador precisa assinar.');return}
         const b=f.querySelector('button.btn:not(.secondary)');b.disabled=true;b.textContent='Salvando...';
         try{const saved=entry?await pteRun({type:'termoSign',id:p.id,entryId:entry.id,signature:s}):await pteRun({type:'termoAdd',id:p.id,entry:{id:uid('ptt'),nome:d.nome.trim(),matricula:String(d.matricula||'').trim(),obs:String(d.obs||'').trim(),signature:s}});closeModal();done(saved)}catch(err){alert('Não foi possível salvar: '+pteErr(err));b.disabled=false;b.textContent='✅ Confirmar'}});
