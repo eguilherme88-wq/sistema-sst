@@ -1465,7 +1465,7 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
       const json = JSON.stringify(fresh);
       if(new Blob([json]).size > 1040000) throw new Error("O banco principal passou do limite de 1 MB do Firestore. Remova fotos/arquivos grandes.");
       tx.set(window.firestoreStateRef, { json, updatedAt: serverTimestamp() });
-      return { ptes: fresh.ptes || [], pteDeleted: fresh.pteDeleted || {}, id: pte ? pte.id : null };
+      return { ptes: fresh.ptes || [], pteDeleted: fresh.pteDeleted || {}, pets: fresh.pets || [], id: pte ? pte.id : null };
     });
     return sstRehydrateObj(res);
   };
@@ -15991,7 +15991,7 @@ function renderPcmsoDash(root){
         ${workers.filter(w=>w.papel!=='Vigia').map(w=>sig(w.signature,w.nome,w.papel||'Trabalhador autorizado',w.funcao||ecEmp(w.employeeId)?.cargo||'',w.signedAt)).join('')}
       </div>
       ${sec('Encerramento e rastreabilidade')}
-      <table class="kv"><tr><th>Situação da PET</th><td><span class="status ${st}">${empEsc(p.status||'—')}</span></td></tr><tr><th>Emitida por</th><td>${p.issuedFromPortal?'Portal PET (celular) · QR Code do espaço':'Sistema SST'}</td></tr><tr><th>Assinada pelo supervisor em</th><td>${p.signedAt?ecStamp(new Date(p.signedAt)):'—'}</td></tr><tr><th>Encerrada em</th><td>${p.closedAt?ecStamp(new Date(p.closedAt)):'—'}${p.closedBy?` · por ${empEsc(p.closedBy)}`:''}</td></tr><tr><th>Alterações registradas</th><td>${(p.edits||[]).length?(p.edits||[]).map(e=>`${ecStamp(new Date(e.at))} · ${empEsc(e.by||'—')}`).join('<br>'):'Nenhuma alteração após a emissão'}</td></tr></table>
+      <table class="kv"><tr><th>Situação da PET</th><td><span class="status ${st}">${empEsc(p.status||'—')}</span></td></tr>${p.closedMotivo?`<tr><th>Encerramento</th><td>${empEsc(p.closedMotivo)}${p.closedAt?` · ${ecStamp(new Date(p.closedAt))}`:''}</td></tr>`:''}<tr><th>Emitida por</th><td>${p.issuedFromPortal?'Portal PET (celular) · QR Code do espaço':'Sistema SST'}</td></tr><tr><th>Assinada pelo supervisor em</th><td>${p.signedAt?ecStamp(new Date(p.signedAt)):'—'}</td></tr><tr><th>Encerrada em</th><td>${p.closedAt?ecStamp(new Date(p.closedAt)):'—'}${p.closedBy?` · por ${empEsc(p.closedBy)}`:''}</td></tr><tr><th>Alterações registradas</th><td>${(p.edits||[]).length?(p.edits||[]).map(e=>`${ecStamp(new Date(e.at))} · ${empEsc(e.by||'—')}`).join('<br>'):'Nenhuma alteração após a emissão'}</td></tr></table>
       <p style="font-size:9.5px;color:#5b636b">Esta PET é válida somente para a atividade, o local e o período nela indicados. Deve permanecer disponível no local de trabalho durante toda a atividade e ser arquivada pelo prazo mínimo exigido pela NR-33.</p>
       <div class="auth"><span>Documento gerado pelo Sistema Modular SST em ${ecStamp()}.</span><span>Código de verificação: <b>${verif}</b></span></div>`;
   }
@@ -19119,6 +19119,10 @@ function renderPcmsoDash(root){
       const enc=a.encerramento||{};
       p.encerramento={...enc,at:now,solicitante:enc.solicitante?{...enc.solicitante,signedAt:now}:null,contratada:enc.contratada?{...enc.contratada,signedAt:now}:null};
       log(p,`Encerrada · serviço ${String(enc.resultado||'').toLowerCase()}`);
+      // PET(s) de espaço confinado vinculadas a esta PTE-APR são encerradas junto.
+      const petsAbertas=(Array.isArray(st.pets)?st.pets:[]).filter(x=>x.pteId===p.id&&x.status==='Ativa');
+      petsAbertas.forEach(x=>{x.status='Encerrada';x.closedAt=now;x.closedBy=by;x.closedMotivo=`Encerrada automaticamente com a ${p.numero}`});
+      if(petsAbertas.length)log(p,`PET encerrada automaticamente: ${petsAbertas.map(x=>x.numeroPet||'PET').join(', ')}`);
     }else if(a.type==='cancelar'){
       p.cancelada={at:now,by,motivo:a.motivo||''};log(p,'Cancelada'+(a.motivo?`: ${a.motivo}`:''));
     }else throw new Error('Ação desconhecida.');
@@ -19144,7 +19148,7 @@ function renderPcmsoDash(root){
     action.by=action.by||pteActorName();
     if(window.firestorePteAction){
       const r=await window.firestorePteAction(action);
-      state.ptes=Array.isArray(r.ptes)?r.ptes:[];state.pteDeleted=r.pteDeleted||{};
+      state.ptes=Array.isArray(r.ptes)?r.ptes:[];state.pteDeleted=r.pteDeleted||{};if(Array.isArray(r.pets))state.pets=r.pets;
       return r.id?pteById(r.id):null;
     }
     const p=pteApplyAction(state,JSON.parse(JSON.stringify(action)));
@@ -19632,7 +19636,7 @@ function renderPcmsoDash(root){
   function pteEncerrarModal(p,done){
     const contr=pteContratada(p),sol=p.aprovacao?.solicitante||{},ct=p.aprovacao?.contratada||{};
     const nowLocal=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
-    openModal(`${ptePeopleDatalists()}<h2>🏁 Encerrar ${empEsc(p.numero)}</h2><form id="pte-enc-form"><div class="field"><label>O serviço desta PTE-APR foi *</label><div class="ecp-seg pte-seg2 pte-seg-y"><label><input type="radio" name="resultado" value="Concluído">Concluído</label><label><input type="radio" name="resultado" value="Não concluído">Não concluído</label></div></div><div class="field"><label>PTE-APR finalizada em *</label><input type="datetime-local" name="finalizadaEm" value="${nowLocal}"></div><div class="field"><label>Observações finais</label><textarea name="obsFinais" rows="3"></textarea></div><h3 style="margin:14px 0 6px">Solicitante *</h3>${pteSignerFields('so_',sol.nome||p.solicitante||'',sol.funcao||'')}<div class="field"><label>Assinatura do solicitante *</label>${pteSigBox('so',null,false)}</div>${contr?`<h3 style="margin:14px 0 6px">Responsável contratada (opcional)</h3>${pteSignerFields('ct_',ct.nome||p.empresaResponsavel||'',ct.funcao||'')}<div class="field"><label>Assinatura do responsável</label>${pteSigBox('ct',null,false)}</div>`:''}<div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn">🏁 Encerrar PTE-APR</button></div></form>`,ov=>{
+    openModal(`${ptePeopleDatalists()}<h2>🏁 Encerrar ${empEsc(p.numero)}</h2>${(()=>{const ab=(state.pets||[]).filter(x=>x.pteId===p.id&&x.status==='Ativa');return ab.length?`<div class="note">🚧 A PET ${ab.map(x=>empEsc(x.numeroPet||'')).join(', ')} vinculada a esta PTE-APR será encerrada automaticamente.</div>`:''})()}<form id="pte-enc-form"><div class="field"><label>O serviço desta PTE-APR foi *</label><div class="ecp-seg pte-seg2 pte-seg-y"><label><input type="radio" name="resultado" value="Concluído">Concluído</label><label><input type="radio" name="resultado" value="Não concluído">Não concluído</label></div></div><div class="field"><label>PTE-APR finalizada em *</label><input type="datetime-local" name="finalizadaEm" value="${nowLocal}"></div><div class="field"><label>Observações finais</label><textarea name="obsFinais" rows="3"></textarea></div><h3 style="margin:14px 0 6px">Solicitante *</h3>${pteSignerFields('so_',sol.nome||p.solicitante||'',sol.funcao||'')}<div class="field"><label>Assinatura do solicitante *</label>${pteSigBox('so',null,false)}</div>${contr?`<h3 style="margin:14px 0 6px">Responsável contratada (opcional)</h3>${pteSignerFields('ct_',ct.nome||p.empresaResponsavel||'',ct.funcao||'')}<div class="field"><label>Assinatura do responsável</label>${pteSigBox('ct',null,false)}</div>`:''}<div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn">🏁 Encerrar PTE-APR</button></div></form>`,ov=>{
       const f=ov.querySelector('#pte-enc-form'),sig=pteSigController(f);pteModalPersonAutofill(ov);f.querySelector('[data-sig="so"] [data-sig-open]').click();
       f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),ss=sig.get('so'),sc=sig.get('ct');
         if(!d.resultado){alert('Informe se o serviço foi concluído ou não.');return}
