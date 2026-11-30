@@ -7867,6 +7867,27 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     if(Array.isArray(fresh.procLeituraPlanos)) state.procLeituraPlanos = fresh.procLeituraPlanos;
     plAplicarPendentes();
   }
+  // Busca no banco as leituras confirmadas no portal e aplica na Matriz/acompanhamento.
+  // Roda ao abrir as telas de Treinamentos e a cada 2 minutos (com o sistema aberto).
+  let plSyncEm = 0, plSyncRodando = null;
+  async function plSincronizar(forcar){
+    if(!loaded || !currentUser || isProcLeituraPortalMode()) return 0;
+    if(plSyncRodando) return plSyncRodando;
+    if(!forcar && Date.now() - plSyncEm < 30000) return 0;
+    plSyncRodando = (async () => { try{
+      const antes = plAplicadas.size; await plAtualizarLeituras(); plSyncEm = Date.now();
+      return plAplicadas.size - antes;
+    }catch(e){ console.warn("Sincronização das leituras falhou:", e); return 0; } finally { plSyncRodando = null; } })();
+    return plSyncRodando;
+  }
+  function plSincronizarETelas(forcar){
+    plSincronizar(forcar).then(novas => {
+      if(!novas) return;
+      if(currentModule === "trainings" && !document.querySelector(".modal-overlay")) renderContent();
+    });
+  }
+  setInterval(() => { if(loaded && currentUser && getAvailableModules(currentUser).includes("trainings")) plSincronizarETelas(true); }, 120000);
+
   // ---------- Tela no módulo Treinamentos ----------
   function renderProcLeitura(root){
     const E = empEsc, d = root.dataset, q = normalizeText(d.plQ||""), fc = d.plCargo||"", fs = d.plSt||"";
@@ -8020,7 +8041,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     w.document.close();
   }
 
-  function openRoleEmployeeTrackingModal(cargo){
+  async function openRoleEmployeeTrackingModal(cargo){
+    try{ await Promise.race([plSincronizar(true), new Promise(r => setTimeout(r, 5000))]); }catch(e){}
     const procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo);
     const funcionarios = (state.employees || []).filter(e => String(e.cargo || '').trim() === cargo)
       .sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
@@ -8043,7 +8065,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
             const rec=roleComplianceRecord(emp.id,proc.id);
             const done=!!rec?.realizado;
             const next=done?roleNextTrainingDate(proc,rec.dataRealizacao):'';
-            return `<tr data-compliance-row data-employee-id="${emp.id}" data-matrix-id="${proc.id}" data-periodicity="${Number(proc.reciclagemMeses||0)}">
+            return `<tr data-compliance-row data-employee-id="${emp.id}" data-matrix-id="${proc.id}" data-periodicity="${Number(proc.reciclagemMeses||0)}" data-ini="${done?'1':'0'}|${rec?.dataRealizacao||''}">
               <td><strong>${emp.nome||'—'}</strong><br><span class="muted">${emp.setor||'—'}</span></td><td>${emp.matricula||'—'}</td><td>${proc.procedimento||'—'}</td>
               <td><label style="display:flex;align-items:center;gap:7px;color:var(--ink);"><input type="checkbox" class="compliance-done" style="width:auto;" ${done?'checked':''}> Sim</label></td>
               <td><input type="date" class="compliance-date" value="${rec?.dataRealizacao||''}" ${done?'':'disabled'}></td>
@@ -8117,10 +8139,14 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         e.preventDefault();
         if(!e.currentTarget.reportValidity()) return;
         if(!Array.isArray(state.roleTrainingCompliance)) state.roleTrainingCompliance=[];
+        // Traz as leituras confirmadas no portal enquanto a janela estava aberta.
+        try{ await Promise.race([plSincronizar(true), new Promise(r=>setTimeout(r,5000))]); }catch(_){}
         ov.querySelectorAll('[data-compliance-row]').forEach(row=>{
           const employeeId=row.dataset.employeeId, matrixId=row.dataset.matrixId;
           const done=row.querySelector('.compliance-done').checked;
           const date=row.querySelector('.compliance-date').value;
+          // Só grava as linhas alteradas nesta janela (não desfaz leituras feitas no portal).
+          if(`${done?'1':'0'}|${done?date:''}`===row.dataset.ini) return;
           let rec=roleComplianceRecord(employeeId,matrixId);
           if(!rec){ rec={id:uid('rtc'),employeeId,matrixId}; state.roleTrainingCompliance.push(rec); }
           rec.realizado=done; rec.dataRealizacao=done?date:''; rec.proximaRealizacao=done?roleNextTrainingDate((state.roleMatrix||[]).find(x=>x.id===matrixId),date):'';
@@ -17649,6 +17675,7 @@ function renderPcmsoDash(root){
     }
 
     if(currentModule === "trainings"){
+      plSincronizarETelas(false);
       if(currentTab === "train-dash") renderTrainDash(main);
       else if(currentTab === "proc-catalog") renderProcedureCatalog(main);
       else if(currentTab === "role-matrix") renderRoleMatrixList(main);
