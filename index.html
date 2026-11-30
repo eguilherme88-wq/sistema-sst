@@ -8023,6 +8023,37 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     });
   }
 
+  // Relatório a partir da tela de acompanhamento: mesmas linhas, filtro e valores
+  // (inclusive marcações ainda não salvas).
+  function printRoleComplianceFromScreen(ov, cargo){
+    const E = empEsc, sel = ov.querySelector('#role-employee-filter'), empId = sel?.value || '';
+    const emp = empId ? (state.employees||[]).find(e => e.id === empId) : null;
+    const rows = [...ov.querySelectorAll('[data-compliance-row]')].filter(r => r.style.display !== 'none').map(r => {
+      const c = r.cells, done = r.querySelector('.compliance-done').checked, d = r.querySelector('.compliance-date').value;
+      return { nome: c[0].querySelector('strong')?.textContent || '', setor: c[0].querySelector('.muted')?.textContent || '', mat: c[1].textContent, proc: c[2].textContent, done, d, prox: r.querySelector('.compliance-next').textContent };
+    });
+    if(!rows.length){ alert('Não há linhas para o relatório neste filtro.'); return; }
+    const feitos = rows.filter(x => x.done).length, pend = rows.length - feitos, pct = Math.round(feitos / rows.length * 100);
+    const naoSalvo = [...ov.querySelectorAll('[data-compliance-row]')].some(r => { const done = r.querySelector('.compliance-done').checked, d = r.querySelector('.compliance-date').value; return `${done?'1':'0'}|${done?d:''}` !== r.dataset.ini; });
+    const porFunc = new Map(); rows.forEach(x => { const k = x.nome + '|' + x.mat; if(!porFunc.has(k)) porFunc.set(k, { nome:x.nome, mat:x.mat, setor:x.setor, t:0, f:0 }); const g = porFunc.get(k); g.t++; if(x.done) g.f++; });
+    const w = window.open('', '_blank'); if(!w){ alert('O navegador bloqueou a janela do PDF. Permita pop-ups e tente novamente.'); return; }
+    const agora = new Date();
+    w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Acompanhamento - ${E(cargo)}${emp?` - ${E(emp.nome)}`:''}</title><style>
+      *{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,sans-serif;color:#202124;margin:24px}h1{font-size:20px;margin:6px 0 4px}h2{font-size:14px;margin:18px 0 8px}.meta{color:#555;font-size:12px;margin-bottom:12px}
+      table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #bbb;padding:6px;text-align:left;vertical-align:top}th{background:#eee}tr{break-inside:avoid}thead{display:table-header-group}
+      .res{display:flex;gap:10px;margin:8px 0 4px}.res div{flex:1;border:1px solid #ccc;border-radius:6px;padding:8px 10px}.res b{display:block;font-size:18px}.ok{color:#2e7d32;font-weight:700}.pd{color:#b45309;font-weight:700}
+      .bar{height:8px;background:#eee;border-radius:99px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:#2e7d32}.aviso{border:1px solid #e0a100;background:#fff8e1;padding:6px 10px;font-size:11px;margin-bottom:8px}
+      @page{size:landscape;margin:10mm}@media print{body{margin:0}}</style></head><body>${reportLogoImgTag(70, "treino-acompanhamento")}
+      <h1>Relatório de Acompanhamento de Procedimentos</h1>
+      <div class="meta">Cargo: <strong>${E(cargo)}</strong> · ${emp?`Funcionário: <strong>${E(emp.nome)}</strong> · Matrícula: <strong>${E(emp.matricula||'—')}</strong>${emp.setor?` · Setor: <strong>${E(emp.setor)}</strong>`:''}`:'Todos os funcionários'} · Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}${currentUser?.name?` por ${E(currentUser.name)}`:''}</div>
+      ${naoSalvo?'<div class="aviso">⚠️ Este relatório inclui marcações feitas na tela que ainda não foram salvas no sistema.</div>':''}
+      <div class="res"><div>Procedimentos<b>${rows.length}</b></div><div>Realizados<b class="ok">${feitos}</b></div><div>Pendentes<b class="pd">${pend}</b></div><div>Cumprimento<b>${pct}%</b><div class="bar"><i style="width:${pct}%"></i></div></div></div>
+      ${porFunc.size > 1 ? `<h2>Resumo por funcionário</h2><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Setor</th><th>Realizados</th><th>Pendentes</th><th>Cumprimento</th></tr></thead><tbody>${[...porFunc.values()].map(g=>`<tr><td>${E(g.nome)}</td><td>${E(g.mat)}</td><td>${E(g.setor)}</td><td>${g.f}</td><td>${g.t-g.f}</td><td>${Math.round(g.f/g.t*100)}%</td></tr>`).join('')}</tbody></table>` : ''}
+      <h2>Acompanhamento</h2><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Procedimento</th><th>Realizado?</th><th>Data da realização</th><th>Próxima realização</th></tr></thead><tbody>
+      ${rows.map(x=>`<tr><td><strong>${E(x.nome)}</strong><br><span style="color:#666">${E(x.setor)}</span></td><td>${E(x.mat)}</td><td>${E(x.proc)}</td><td class="${x.done?'ok':'pd'}">${x.done?'Sim':'Não'}</td><td>${x.done&&x.d?fmtDate(x.d):'—'}</td><td>${E(x.prox)}</td></tr>`).join('')}</tbody></table>
+      <script>window.onload=()=>setTimeout(()=>window.print(),250);<\/script></body></html>`);
+    w.document.close();
+  }
   function printRoleProceduresPdf(cargo, employeeId=''){
     const procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo);
     const funcionarios = (state.employees || []).filter(e => String(e.cargo || '').trim() === cargo && (!employeeId || e.id === employeeId));
@@ -8137,7 +8168,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       };
       employeeFilter?.addEventListener('change',applyEmployeeFilter);
       if(empSel && employeeFilter && [...employeeFilter.options].some(o=>o.value===empSel)) employeeFilter.value=empSel;
-      ov.querySelector('#role-compliance-pdf')?.addEventListener('click',()=>printRoleProceduresPdf(cargo,employeeFilter?.value||''));
+      ov.querySelector('#role-compliance-pdf')?.addEventListener('click',()=>printRoleComplianceFromScreen(ov,cargo));
       applyEmployeeFilter();
       ov.querySelector('[data-back-role-procedures]')?.addEventListener('click',()=>openRoleProceduresModal(cargo));
       ov.querySelector('#role-compliance-form')?.addEventListener('submit',async e=>{
