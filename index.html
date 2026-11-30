@@ -1426,6 +1426,11 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
           if(!merged) merged = JSON.parse(jsonString);
           if(freshObj && typeof window.pteMergeStates === "function") merged = window.pteMergeStates(freshObj, merged);
         }catch(pteMergeError){ console.warn("Mescla das PTE-APR não aplicada:", pteMergeError); }
+        try{
+          if(!merged) merged = JSON.parse(jsonString);
+          if(freshObj && typeof window.portalMergeStates === "function") merged = window.portalMergeStates(freshObj, merged);
+        }catch(portalMergeError){ console.warn("Mescla dos portais não aplicada:", portalMergeError); }
+        if(merged) delete merged.__procAplicadas;
         if(merged) out = JSON.stringify(merged);
       }
       // Fotos, logos e assinaturas saem do documento principal.
@@ -1454,6 +1459,15 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
   // ---- PTE-APR: cada emissão/assinatura é aplicada em transação sobre o
   // estado mais recente do banco (regras em window.pteApplyAction). Assim
   // assinaturas feitas ao mesmo tempo em celulares diferentes não se perdem.
+  window.firestoreProcLeitura = async (act) => runTransaction(db, async tx => {
+    const snap = await tx.get(window.firestoreStateRef);
+    if(!snap.exists() || typeof snap.data()?.json !== "string") throw new Error("Banco de dados principal indisponível.");
+    if(typeof window.plApplyLeitura !== "function") throw new Error("Módulo de leitura indisponível. Recarregue a página.");
+    const fresh = JSON.parse(snap.data().json);
+    window.plApplyLeitura(fresh, act);
+    tx.set(window.firestoreStateRef, { json: JSON.stringify(fresh), updatedAt: serverTimestamp() });
+    return { ok: true };
+  });
   window.firestoreTercAction = async (action) => {
     const act = await sstExternalizeObj(action);
     const out = await runTransaction(db, async tx => {
@@ -2860,7 +2874,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       { id: "role-matrix", name: "📋 Matriz de Procedimento por Função" },
       { id: "train-list", name: "🎓 Matriz de Cursos" },
       { id: "annual-plan", name: "📅 Plano Anual de Treinamento" },
-      { id: "train-integracao", name: "🤝 Integração de Funcionários" }
+      { id: "train-integracao", name: "🤝 Integração de Funcionários" },
+      { id: "proc-leitura", name: "📅 Calendário de Leitura" }
     ],
     ec: [
       { id: "ec-dash", name: "📊 Dashboard NR-33" },
@@ -3690,6 +3705,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     ensureRoleProcedureCargoUpdates();
     ensureProcedureTitleCase();
     expandRoleProcLinks();
+    plAplicarPendentes();
     // O Processo Eleitoral não é mais vinculado ao Plano de Ação: remove as
     // ações que eram geradas automaticamente para as etapas da eleição.
     if(Array.isArray(state.cipaActions)){
@@ -7346,7 +7362,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       }
       comp.push([g.e, g.k, g.d, g.s, mask]);
     });
-    return { ...state, ...(extra||{}), roleMatrix: full, roleProcLinks: { v:1, sets, cargos, comp }, roleTrainingCompliance: compFull };
+    return { ...state, ...(extra||{}), roleMatrix: full, roleProcLinks: { v:1, sets, cargos, comp }, roleTrainingCompliance: compFull, procLeiturasPend: [], __procAplicadas: [...plAplicadas] };
   }
 
   // Procedimentos marcados como Inativos no Cadastro de Procedimentos não aparecem na
@@ -7438,6 +7454,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <div class="field"><label>Tipo</label><input name="tipo" list="procedure-tipo-list" value="${empEsc(current?.tipo||'')}" placeholder="Definido pelo código se vazio"><datalist id="procedure-tipo-list">${[...new Set(state.procedureCatalog.map(p=>p.tipo).filter(Boolean))].map(t=>`<option value="${empEsc(t)}">`).join('')}</datalist></div>
           <div class="field"><label>Situação</label><select name="ativo"><option value="true" ${current?.ativo!==false?'selected':''}>Ativo</option><option value="false" ${current?.ativo===false?'selected':''}>Inativo</option></select></div>
         </div>
+        <div class="field"><label>Link do documento (intranet, SharePoint, Drive...)</label><input name="link" type="url" value="${empEsc(current?.link||'')}" placeholder="https://..."><small style="color:var(--ink-dim)">Aparece como "Abrir o procedimento" no calendário de leitura do funcionário.</small></div>
         <div class="field"><label>Observações</label><textarea name="observacoes" rows="2">${empEsc(current?.observacoes||'')}</textarea></div>
         <div class="modal-actions">
           <button type="button" class="btn secondary" onclick="window.closeModal()">Cancelar</button>
@@ -7450,7 +7467,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       const codigo = String(d.codigo||'').trim(), titulo = String(d.titulo||'').trim();
       if(!codigo || !titulo){ alert('Informe o código e o título do procedimento.'); return; }
       if(state.procedureCatalog.some(p => p.id !== current?.id && normalizeText(p.codigo) === normalizeText(codigo))){ alert(`Já existe um procedimento cadastrado com o código ${codigo}.`); return; }
-      const rec = { codigo, titulo, tipo: String(d.tipo||'').trim() || procedureTipoFromCode(codigo), revisao: String(d.revisao||'').trim(), ativo: d.ativo === 'true', observacoes: String(d.observacoes||'').trim(), updatedAt: new Date().toISOString() };
+      const rec = { codigo, titulo, tipo: String(d.tipo||'').trim() || procedureTipoFromCode(codigo), revisao: String(d.revisao||'').trim(), ativo: d.ativo === 'true', observacoes: String(d.observacoes||'').trim(), link: String(d.link||'').trim(), updatedAt: new Date().toISOString() };
       if(current) Object.assign(current, rec);
       else state.procedureCatalog.push({ id: uid('proc'), ...rec, createdAt: new Date().toISOString() });
       await saveState(); window.closeModal(); render();
@@ -7761,6 +7778,224 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function roleNextTrainingDate(procedure, completionDate){
     const months = Number(procedure?.reciclagemMeses || 0);
     return completionDate && months > 0 ? addMonths(completionDate, months) : '';
+  }
+
+
+  // =====================================================================
+  // Calendário de leitura dos procedimentos obrigatórios por função
+  //  state.procLeituraPlanos: [{id, employeeId, cargo, token, inicio, porDia, diasSemana, pular, n, mask, envios}]
+  //   A lista de procedimentos vem da Matriz por Função (obrigatórios do cargo, em ordem de código).
+  //   "mask" guarda quais posições entraram no calendário (os ainda não lidos na criação).
+  //  state.procLeiturasPend: leituras confirmadas no portal ainda não incorporadas ao
+  //   acompanhamento compacto; o sistema as aplica ao carregar e as remove ao salvar.
+  // =====================================================================
+  const PL_DIAS = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+  const plIso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const plHoje = () => plIso(new Date());
+  const plPendKey = p => `${p.e}|${p.m}|${p.at}`;
+  let plAplicadas = new Set();
+  function plAplicarPendentes(){
+    (state.procLeiturasPend||[]).forEach(p => {
+      if(!Array.isArray(state.roleTrainingCompliance)) state.roleTrainingCompliance = [];
+      const r = roleComplianceRecord(p.e, p.m);
+      if(r){ if(!r.realizado){ r.realizado = true; r.dataRealizacao = p.d; } }
+      else state.roleTrainingCompliance.push({ id:`rtc_${p.e}_${p.m}`, employeeId:p.e, matrixId:p.m, realizado:true, dataRealizacao:p.d, proximaRealizacao:"" });
+      plAplicadas.add(plPendKey(p));
+    });
+    state.procLeiturasPend = [];
+  }
+  function plProcsDoCargo(cargo){
+    const c = String(cargo||"").trim();
+    return roleMatrixVisible().filter(m => String(m.cargo||"").trim() === c && (m.tipo||"Obrigatório") === "Obrigatório")
+      .slice().sort((a,b) => String(a.procCodigo||a.procedimento).localeCompare(String(b.procCodigo||b.procedimento), "pt-BR", {numeric:true}));
+  }
+  const plLidoEm = (empId, m) => { const r = roleComplianceRecord(empId, m.id); return r?.realizado ? (r.dataRealizacao || "—") : ""; };
+  function plMaskEncode(bits){ const bytes = new Uint8Array(Math.ceil(bits.length/8)); bits.forEach((b,i) => { if(b) bytes[i>>3] |= 1 << (i&7); }); let s = ""; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s); }
+  function plMaskHas(mask, i){ if(!mask) return true; try{ const b = atob(mask); return !!(b.charCodeAt(i>>3) & (1 << (i&7))); }catch(e){ return true; } }
+  function plDatas(pl, qtd){
+    const out = [], dias = new Set((pl.diasSemana&&pl.diasSemana.length)?pl.diasSemana:[1,2,3,4,5]), pular = new Set(pl.pular||[]);
+    const d = new Date(`${pl.inicio}T00:00:00`); let guarda = 0;
+    while(out.length < qtd && guarda++ < 3000){ const iso = plIso(d); if(dias.has(d.getDay()) && !pular.has(iso)) out.push(iso); d.setDate(d.getDate()+1); }
+    return out;
+  }
+  // Agenda do plano: [{m, data, lido}]
+  function plAgenda(pl){
+    const procs = plProcsDoCargo(pl.cargo), lista = procs.filter((m,i) => plMaskHas(pl.mask, i)), por = Math.max(1, Number(pl.porDia)||2);
+    const datas = plDatas(pl, Math.ceil(lista.length/por));
+    return lista.map((m,i) => ({ m, data: datas[Math.floor(i/por)] || "", lido: plLidoEm(pl.employeeId, m) }));
+  }
+  function plResumo(pl){
+    const ag = plAgenda(pl), hoje = plHoje(), lidos = ag.filter(x => x.lido).length, atras = ag.filter(x => !x.lido && x.data && x.data < hoje).length;
+    return { ag, total: ag.length, lidos, atras, fim: ag.length ? ag[ag.length-1].data : "", desatualizado: pl.n != null && plProcsDoCargo(pl.cargo).length !== pl.n };
+  }
+  const plPlanoDe = empId => (state.procLeituraPlanos||[]).find(p => p.employeeId === empId) || null;
+  const plLink = token => `${window.location.href.split("#")[0].split("?")[0]}?leituraProc=1&t=${encodeURIComponent(token)}`;
+  function isProcLeituraPortalMode(){ return new URLSearchParams(window.location.search).get("leituraProc") === "1"; }
+  function plCriarPlano(emp, cfg){
+    const procs = plProcsDoCargo(emp.cargo), bits = procs.map(m => cfg.incluirLidos || !plLidoEm(emp.id, m));
+    const antigo = plPlanoDe(emp.id);
+    const pl = { id: antigo?.id || uid("plp"), employeeId: emp.id, cargo: String(emp.cargo||"").trim(), token: antigo?.token || Array.from(cipaRandomBytes(18), b => b.toString(16).padStart(2,"0")).join(""),
+      inicio: cfg.inicio, porDia: cfg.porDia, diasSemana: cfg.diasSemana, pular: cfg.pular, n: procs.length, mask: bits.every(Boolean) ? "" : plMaskEncode(bits),
+      criadoEm: new Date().toISOString(), criadoPor: currentUser?.name || "", envios: antigo?.envios || [] };
+    state.procLeituraPlanos = (state.procLeituraPlanos||[]).filter(p => p.employeeId !== emp.id).concat(pl);
+    return pl;
+  }
+  function plMensagem(pl, emp){
+    const r = plResumo(pl);
+    return `Olá, ${emp.nome}!\n\nFoi definido o seu calendário de leitura dos procedimentos obrigatórios da função ${pl.cargo}.\n\n• ${r.total} procedimento(s), ${pl.porDia} por dia\n• De ${fmtDate(pl.inicio)} a ${fmtDate(r.fim)} (${(pl.diasSemana||[]).map(d=>PL_DIAS[d]).join(", ")})\n\nAcesse o seu calendário pelo link abaixo. Em cada dia aparecem os procedimentos para ler; depois da leitura, clique em "Li e compreendi":\n${plLink(pl.token)}\n\nEste link é pessoal.\n\nAtenciosamente,\nSegurança do Trabalho`;
+  }
+  async function plEnviar(empId, canal, silencioso){
+    const emp = (state.employees||[]).find(e => e.id === empId), pl = plPlanoDe(empId); if(!emp || !pl) return false;
+    if((canal === "email" || canal === "auto") && !emp.email){ if(!silencioso) alert(`Cadastre o e-mail de ${emp.nome} em Geral/Pessoas.`); return false; }
+    if(canal === "whatsapp" && !emp.telefone){ if(!silencioso) alert(`Cadastre o telefone de ${emp.nome} em Geral/Pessoas.`); return false; }
+    const msg = plMensagem(pl, emp), assunto = `Calendário de leitura de procedimentos — ${emp.nome}`, link = plLink(pl.token);
+    try{
+      if(canal === "auto") await tercEmailJs(emp.email, emp.nome, assunto, msg, link, pl.cargo);
+      else if(canal === "email") cipaAbrirMailto(emp.email, assunto, msg);
+      else if(canal === "whatsapp") window.open(cipaWhatsappUrl(emp.telefone, msg), "_blank");
+      else { try{ await navigator.clipboard.writeText(link); alert("Link copiado:\n\n" + link); }catch(e){ prompt("Copie o link do calendário:", link); } return true; }
+    }catch(err){ if(!silencioso) alert("Não foi possível enviar: " + (err?.message||err)); return false; }
+    (pl.envios ||= []).push({ em: new Date().toISOString(), canal, por: currentUser?.name || "" });
+    if(!silencioso){ await saveState(); render(); }
+    return true;
+  }
+  async function plAtualizarLeituras(){
+    const get = window.firestoreGetFreshDoc || window.firestoreGetDoc; if(!get) return;
+    const snap = await get(); if(!snap?.exists?.()) return;
+    const fresh = JSON.parse(snap.data().json);
+    state.procLeiturasPend = (fresh.procLeiturasPend||[]).filter(p => !plAplicadas.has(plPendKey(p)));
+    if(Array.isArray(fresh.procLeituraPlanos)) state.procLeituraPlanos = fresh.procLeituraPlanos;
+    plAplicarPendentes();
+  }
+  // ---------- Tela no módulo Treinamentos ----------
+  function renderProcLeitura(root){
+    const E = empEsc, d = root.dataset, q = normalizeText(d.plQ||""), fc = d.plCargo||"", fs = d.plSt||"";
+    const emps = (state.employees||[]).filter(e => e.cargo && plProcsDoCargo(e.cargo).length).sort((a,b) => String(a.nome).localeCompare(String(b.nome),"pt-BR"));
+    const cargos = [...new Set(emps.map(e => String(e.cargo).trim()))].sort((a,b) => a.localeCompare(b,"pt-BR"));
+    const linhas = emps.map(e => { const pl = plPlanoDe(e.id), r = pl ? plResumo(pl) : null; const st = !pl ? "sem" : r.lidos >= r.total ? "ok" : r.atras ? "atras" : "andamento"; return { e, pl, r, st }; })
+      .filter(x => (!fc || String(x.e.cargo).trim() === fc) && (!fs || x.st === fs) && (!q || normalizeText([x.e.nome,x.e.matricula,x.e.cargo,x.e.setor].join(" ")).includes(q)));
+    const cnt = k => emps.map(e => plPlanoDe(e.id)).filter(Boolean).filter(pl => { const r = plResumo(pl); return k==="ok" ? r.lidos >= r.total : k==="atras" ? r.atras && r.lidos < r.total : false; }).length;
+    const ed = checkPermission("Administrador"), auto = tercAutoOk();
+    root.innerHTML = `<div class="page-head"><div><h2>📅 Calendário de Leitura de Procedimentos</h2><div class="sub">Cada funcionário recebe um calendário com os procedimentos obrigatórios da sua função (Matriz por Função) para ler por dia. A leitura confirmada no portal entra no acompanhamento do cargo.</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn secondary" id="pl-refresh">🔄 Atualizar leituras</button>${ed?`<button class="btn" id="pl-gerar-lote">➕ Gerar calendários</button>`:""}</div></div>
+      <div class="annual-kpis"><div class="annual-kpi"><div class="annual-kpi-icon blue">📅</div><div><div class="num">${(state.procLeituraPlanos||[]).length}</div><div class="label">Calendários criados</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon green">✅</div><div><div class="num">${cnt("ok")}</div><div class="label">Leitura concluída</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon red">⏰</div><div><div class="num">${cnt("atras")}</div><div class="label">Com leituras atrasadas</div></div></div>
+        <div class="annual-kpi"><div class="annual-kpi-icon amber">👤</div><div><div class="num">${emps.filter(e=>!plPlanoDe(e.id)).length}</div><div class="label">Sem calendário</div></div></div></div>
+      <div class="panel annual-filter-panel" style="margin-bottom:14px"><div class="panel-head"><h3>🔎 Filtros</h3><span>${linhas.length} de ${emps.length}</span></div>
+        <div class="annual-filter-row" style="grid-template-columns:minmax(200px,1.4fr) minmax(180px,1fr) minmax(160px,1fr);align-items:end">
+          <div><label>Pesquisar</label><input id="pl-q" type="search" value="${E(d.plQ||"")}" placeholder="Nome, matrícula, setor..."></div>
+          <div><label>Cargo</label><select id="pl-cargo"><option value="">Todos os cargos</option>${cargos.map(c=>`<option ${c===fc?"selected":""}>${E(c)}</option>`).join("")}</select></div>
+          <div><label>Situação</label><select id="pl-st"><option value="">Todas</option>${[["sem","Sem calendário"],["andamento","Em andamento"],["atras","Com atraso"],["ok","Concluído"]].map(([k,l])=>`<option value="${k}" ${k===fs?"selected":""}>${l}</option>`).join("")}</select></div></div></div>
+      <div class="panel">${linhas.length?`<div style="overflow:auto"><table><thead><tr><th>Funcionário</th><th>Calendário</th><th>Progresso</th><th>Situação</th><th>Envio</th><th style="width:230px">Ações</th></tr></thead><tbody>${linhas.map(({e,pl,r,st}) => {
+        const pct = r && r.total ? Math.round(r.lidos/r.total*100) : 0, ult = pl?.envios?.slice(-1)[0];
+        return `<tr><td><strong>${E(e.nome)}</strong><br><small style="color:var(--ink-dim)">${E(e.cargo)}${e.matricula?` · ${E(e.matricula)}`:""}${e.setor?` · ${E(e.setor)}`:""}</small></td>
+          <td>${pl?`${E(fmtDate(pl.inicio))} → ${E(fmtDate(r.fim))}<br><small style="color:var(--ink-dim)">${E(pl.porDia)} por dia · ${(pl.diasSemana||[]).map(x=>PL_DIAS[x]).join(", ")}</small>${r.desatualizado?'<br><small style="color:var(--amber)">⚠ Matriz do cargo mudou: gere de novo</small>':""}`:'<small style="color:var(--ink-dim)">—</small>'}</td>
+          <td>${pl?`<div style="min-width:140px"><div style="height:8px;background:var(--panel-2);border-radius:99px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div><small>${r.lidos}/${r.total} lidos (${pct}%)</small></div>`:"—"}</td>
+          <td>${st==="sem"?accPill("warn","Sem calendário"):st==="ok"?accPill("ok","Concluído"):st==="atras"?accPill("bad",`${r.atras} atrasado(s)`):accPill("warn","Em andamento")}</td>
+          <td>${ult?`<small>${E(new Date(ult.em).toLocaleDateString("pt-BR"))} · ${E(ult.canal==="auto"?"e-mail":ult.canal)}</small>`:pl?'<small style="color:var(--red)">Não enviado</small>':"—"}${pl&&!e.email?'<br><small style="color:var(--ink-dim)">sem e-mail</small>':""}</td>
+          <td style="white-space:nowrap">${ed?`<button class="btn ${pl?"secondary":""}" data-pl-gerar="${E(e.id)}" style="padding:5px 10px">${pl?"✏️ Refazer":"➕ Criar"}</button> `:""}${pl?`<button class="action-link" data-pl-ver="${E(e.id)}">📅 Ver</button> ${ed?`<button class="action-link" data-pl-env="${E(e.id)}" data-canal="${auto?"auto":"email"}">📧 Enviar</button> <button class="action-link" data-pl-env="${E(e.id)}" data-canal="whatsapp">WhatsApp</button> <button class="action-link" data-pl-env="${E(e.id)}" data-canal="copiar">🔗</button> <button class="action-link danger-link" data-pl-del="${E(e.id)}">🗑️</button>`:""}`:""}</td></tr>`; }).join("")}</tbody></table></div>`:`<div class="empty">${emps.length?"Nenhum funcionário neste filtro.":"Nenhum funcionário com procedimentos obrigatórios na Matriz por Função."}</div>`}</div>`;
+    const rer = () => renderProcLeitura(root);
+    root.querySelector("#pl-q").addEventListener("input", e => { d.plQ = e.target.value; rer(); const i = root.querySelector("#pl-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); });
+    root.querySelector("#pl-cargo").addEventListener("change", e => { d.plCargo = e.target.value; rer(); });
+    root.querySelector("#pl-st").addEventListener("change", e => { d.plSt = e.target.value; rer(); });
+    root.querySelector("#pl-refresh").addEventListener("click", async e => { e.currentTarget.disabled = true; try{ await plAtualizarLeituras(); }catch(err){ alert("Não foi possível atualizar: " + (err?.message||err)); } rer(); });
+    root.querySelector("#pl-gerar-lote")?.addEventListener("click", () => openPlGerar(linhas.map(x => x.e.id)));
+    root.querySelectorAll("[data-pl-gerar]").forEach(b => b.addEventListener("click", () => openPlGerar([b.dataset.plGerar])));
+    root.querySelectorAll("[data-pl-ver]").forEach(b => b.addEventListener("click", () => openPlVer(b.dataset.plVer)));
+    root.querySelectorAll("[data-pl-env]").forEach(b => b.addEventListener("click", () => plEnviar(b.dataset.plEnv, b.dataset.canal)));
+    root.querySelectorAll("[data-pl-del]").forEach(b => b.addEventListener("click", async () => { const e2 = (state.employees||[]).find(x => x.id === b.dataset.plDel); if(!confirm(`Excluir o calendário de ${e2?.nome||"este funcionário"}? O link enviado deixa de funcionar; as leituras já feitas continuam registradas.`)) return; state.procLeituraPlanos = (state.procLeituraPlanos||[]).filter(p => p.employeeId !== b.dataset.plDel); await saveState(); rer(); }));
+  }
+  function openPlGerar(empIds){
+    const E = empEsc, emps = (state.employees||[]).filter(e => empIds.includes(e.id)); if(!emps.length){ alert("Nenhum funcionário selecionado no filtro."); return; }
+    const um = emps.length === 1 ? emps[0] : null, base = um && plPlanoDe(um.id) || {}, auto = tercAutoOk();
+    const amanha = (() => { const d = new Date(); d.setDate(d.getDate()+1); return plIso(d); })();
+    openModal(`<h3>📅 ${um?`Calendário de leitura · ${E(um.nome)}`:`Gerar calendários · ${emps.length} funcionário(s)`}</h3>
+      <div class="sub" style="margin-bottom:10px">${um?`Função <b>${E(um.cargo)}</b> · ${plProcsDoCargo(um.cargo).length} procedimento(s) obrigatório(s), ${plProcsDoCargo(um.cargo).filter(m=>plLidoEm(um.id,m)).length} já lido(s).`:`Será criado um calendário para cada funcionário filtrado, com os procedimentos obrigatórios da função de cada um. Calendários existentes serão refeitos.`}</div>
+      <form id="pl-form">
+        <div class="field-row"><div class="field"><label>Início das leituras *</label><input type="date" name="inicio" required value="${E(base.inicio||amanha)}"></div><div class="field"><label>Procedimentos por dia *</label><input type="number" name="porDia" min="1" max="20" required value="${E(base.porDia||2)}"></div></div>
+        <div class="field"><label>Dias da semana com leitura *</label><div style="display:flex;gap:14px;flex-wrap:wrap">${PL_DIAS.map((l,i)=>`<label style="display:flex;gap:6px;align-items:center;font-weight:400;margin:0"><input type="checkbox" name="dias" value="${i}" style="width:auto" ${(base.diasSemana||[1,2,3,4,5]).includes(i)?"checked":""}> ${l}</label>`).join("")}</div></div>
+        <div class="field"><label>Datas sem leitura (feriados, férias...)</label><input name="pular" value="${E((base.pular||[]).map(fmtDate).join(", "))}" placeholder="Ex.: 25/12/2026, 01/01/2027"></div>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0 8px"><input type="checkbox" name="incluirLidos" style="width:auto"> Incluir também os procedimentos já lidos (releitura)</label>
+        ${auto?`<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:0 0 8px"><input type="checkbox" name="enviar" style="width:auto" checked> Enviar o link por e-mail ao funcionário depois de gerar</label>`:""}
+        <div class="note" id="pl-prev"></div>
+        <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Cancelar</button><button class="btn">📅 Gerar calendário${emps.length>1?"s":""}</button></div>
+      </form>`, ov => {
+      const f = ov.querySelector("#pl-form");
+      const ler = () => { const fd = new FormData(f); return { inicio: String(fd.get("inicio")||""), porDia: Math.max(1, Number(fd.get("porDia"))||2), diasSemana: fd.getAll("dias").map(Number), incluirLidos: !!fd.get("incluirLidos"), enviar: !!fd.get("enviar"),
+        pular: String(fd.get("pular")||"").split(/[,;\s]+/).map(x => { const m = x.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""; }).filter(Boolean) }; };
+      const prev = () => { const c = ler(); if(!c.inicio || !c.diasSemana.length){ ov.querySelector("#pl-prev").textContent = "Escolha o início e ao menos um dia da semana."; return; }
+        const ex = um || emps[0], qtd = plProcsDoCargo(ex.cargo).filter(m => c.incluirLidos || !plLidoEm(ex.id, m)).length, dias = Math.ceil(qtd / c.porDia), datas = plDatas({ ...c }, dias);
+        ov.querySelector("#pl-prev").innerHTML = `${um?"":`Exemplo (${E(ex.nome)}): `}<b>${qtd}</b> procedimento(s) → <b>${dias}</b> dia(s) de leitura, de <b>${fmtDate(c.inicio)}</b> a <b>${fmtDate(datas[datas.length-1]||c.inicio)}</b>.`; };
+      f.addEventListener("input", prev); f.addEventListener("change", prev); prev();
+      f.addEventListener("submit", async e => { e.preventDefault(); const c = ler(); if(!c.diasSemana.length){ alert("Escolha ao menos um dia da semana."); return; }
+        const b = f.querySelector("button.btn:not(.secondary)"); b.disabled = true; b.textContent = "Gerando...";
+        emps.forEach(emp => plCriarPlano(emp, c)); let env = 0, sem = [];
+        if(c.enviar && auto) for(const emp of emps){ if(!emp.email){ sem.push(emp.nome); continue; } if(await plEnviar(emp.id, "auto", true)) env++; }
+        await saveState(); window.closeModal(); render();
+        if(c.enviar && auto) alert(`✅ ${emps.length} calendário(s) gerado(s). E-mail enviado para ${env}.${sem.length?`\n\nSem e-mail cadastrado:\n• ${sem.join("\n• ")}`:""}`);
+        else if(um && !c.enviar) { if(confirm("Calendário gerado. Deseja enviar o link ao funcionário agora?")) plEnviar(um.id, auto ? "auto" : "email"); } });
+    });
+  }
+  // ---------- Calendário (sistema e portal) ----------
+  function plCalendarioHtml(pl, mesRef, diaSel, editavel){
+    const E = empEsc, r = plResumo(pl), hoje = plHoje(), porData = {};
+    r.ag.forEach(x => { if(x.data) (porData[x.data] ||= []).push(x); });
+    const [ay, am] = mesRef.split("-").map(Number), prim = new Date(ay, am-1, 1), ultDia = new Date(ay, am, 0).getDate();
+    const nomeMes = prim.toLocaleDateString("pt-BR", { month:"long", year:"numeric" });
+    let cel = ""; for(let i = 0; i < prim.getDay(); i++) cel += `<div></div>`;
+    for(let dd = 1; dd <= ultDia; dd++){ const iso = `${ay}-${String(am).padStart(2,"0")}-${String(dd).padStart(2,"0")}`, L = porData[iso]||[], lidos = L.filter(x => x.lido).length;
+      const cls = !L.length ? "pl-vazio" : lidos === L.length ? "pl-ok" : iso < hoje ? "pl-atras" : iso === hoje ? "pl-hoje" : "pl-fut";
+      cel += `<button type="button" class="pl-dia ${cls} ${iso===diaSel?"pl-sel":""} ${iso===hoje?"pl-hj":""}" data-pl-dia="${iso}" ${L.length?"":"disabled"}><b>${dd}</b>${L.length?`<small>${lidos}/${L.length}</small>`:""}</button>`; }
+    const sel = (porData[diaSel]||[]);
+    const catalogo = new Map((state.procedureCatalog||[]).map(p => [normalizeText(p.codigo), p]));
+    return `<style>.pl-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.pl-cal>.pl-wd{font-size:11px;font-weight:700;text-align:center;color:var(--ink-dim)}.pl-dia{all:unset;box-sizing:border-box;cursor:pointer;min-height:52px;border-radius:8px;border:1px solid var(--line);padding:4px 6px;display:flex;flex-direction:column;justify-content:space-between;background:var(--panel)}.pl-dia b{font-size:13px}.pl-dia small{font-size:11px;font-weight:700}.pl-dia[disabled]{cursor:default;opacity:.45}.pl-ok{background:rgba(46,125,50,.14);border-color:var(--green)}.pl-atras{background:rgba(220,38,38,.12);border-color:var(--red)}.pl-hoje{background:rgba(245,183,0,.16);border-color:var(--yellow)}.pl-fut{background:var(--panel-2)}.pl-hj{box-shadow:inset 0 0 0 2px var(--yellow)}.pl-sel{outline:3px solid var(--ink);outline-offset:1px}.pl-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--ink-dim);margin:8px 0}.pl-leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}.pl-item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel)}</style>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><button type="button" class="btn secondary" data-pl-mes="-1" style="padding:6px 12px">◀</button><b style="text-transform:capitalize">${E(nomeMes)}</b><button type="button" class="btn secondary" data-pl-mes="1" style="padding:6px 12px">▶</button></div>
+      <div class="pl-cal">${PL_DIAS.map(x=>`<div class="pl-wd">${x}</div>`).join("")}${cel}</div>
+      <div class="pl-leg"><span><i style="background:rgba(46,125,50,.35)"></i>Lido</span><span><i style="background:rgba(245,183,0,.5)"></i>Hoje</span><span><i style="background:rgba(220,38,38,.35)"></i>Atrasado</span><span><i style="background:var(--panel-2);border:1px solid var(--line)"></i>A ler</span></div>
+      <h3 style="margin:14px 0 8px">📖 ${diaSel?`Leituras de ${E(fmtDate(diaSel))}${diaSel===hoje?" · hoje":""}`:"Escolha um dia"}</h3>
+      ${sel.length?sel.map(x => { const p = catalogo.get(normalizeText(x.m.procCodigo||String(x.m.procedimento||"").split(" - ")[0])), link = p?.link;
+        return `<div class="pl-item"><div><b>${E(x.m.procedimento||x.m.procCodigo)}</b>${p?.revisao?` <small style="color:var(--ink-dim)">${E(p.revisao)}</small>`:""}<br>${link?`<a href="${E(link)}" target="_blank" rel="noopener">📄 Abrir o procedimento</a>`:'<small style="color:var(--ink-dim)">Consulte o procedimento na intranet / com o seu líder.</small>'}</div>
+          <div>${x.lido?accPill("ok",`Lido em ${x.lido==="—"?"—":fmtDate(x.lido)}`):editavel?`<button type="button" class="btn" data-pl-ler="${E(x.m.id)}">✅ Li e compreendi</button>`:accPill(x.data<hoje?"bad":"warn", x.data<hoje?"Atrasado":"A ler")}</div></div>`; }).join(""):'<div class="sub">Nenhuma leitura neste dia.</div>'}`;
+  }
+  function plDiaInicial(pl){ const r = plResumo(pl), hoje = plHoje(); const datas = [...new Set(r.ag.map(x => x.data).filter(Boolean))]; return datas.find(d => d === hoje) || r.ag.find(x => !x.lido && x.data)?.data || datas[datas.length-1] || hoje; }
+  function plMontarCalendario(host, pl, editavel, onLer){
+    let dia = plDiaInicial(pl), mes = dia.slice(0,7);
+    const draw = () => { host.innerHTML = plCalendarioHtml(pl, mes, dia, editavel);
+      host.querySelectorAll("[data-pl-mes]").forEach(b => b.onclick = () => { const [y,m] = mes.split("-").map(Number), d = new Date(y, m-1+Number(b.dataset.plMes), 1); mes = plIso(d).slice(0,7); draw(); });
+      host.querySelectorAll("[data-pl-dia]").forEach(b => b.onclick = () => { dia = b.dataset.plDia; draw(); });
+      host.querySelectorAll("[data-pl-ler]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = "Registrando..."; try{ await onLer(b.dataset.plLer); }catch(err){ alert("Não foi possível registrar: " + (err?.message||err)); } draw(); }); };
+    draw();
+  }
+  function openPlVer(empId){
+    const emp = (state.employees||[]).find(e => e.id === empId), pl = plPlanoDe(empId); if(!emp || !pl) return; const r = plResumo(pl);
+    openModal(`<h3>📅 ${empEsc(emp.nome)} · ${empEsc(pl.cargo)}</h3><div class="sub" style="margin-bottom:10px">${r.lidos}/${r.total} lidos · ${r.atras} atrasado(s) · de ${fmtDate(pl.inicio)} a ${fmtDate(r.fim)}</div><div id="pl-ver-host"></div><div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Fechar</button></div>`,
+      ov => { accModalGuard(ov, "860px"); plMontarCalendario(ov.querySelector("#pl-ver-host"), pl, false); });
+  }
+  // ---------- Portal do funcionário ----------
+  function plApplyLeitura(st, act){
+    const pl = (st.procLeituraPlanos||[]).find(p => p.token && p.token === act.token); if(!pl) throw new Error("Link inválido. Peça um novo link à Segurança do Trabalho.");
+    if(!Array.isArray(st.procLeiturasPend)) st.procLeiturasPend = [];
+    if(!st.procLeiturasPend.some(p => p.e === pl.employeeId && p.m === act.m)) st.procLeiturasPend.push({ e: pl.employeeId, m: act.m, d: act.d, at: act.at });
+    return { ok: true };
+  }
+  window.plApplyLeitura = plApplyLeitura;
+  async function renderProcLeituraPortal(){
+    const app = document.getElementById("app"), token = new URLSearchParams(window.location.search).get("t")||"", E = empEsc;
+    const tela = h => { app.innerHTML = `<div style="min-height:100vh;background:var(--base);padding:16px"><div style="max-width:760px;margin:0 auto">${h}</div></div>`; };
+    try{ await plAtualizarLeituras(); }catch(e){ console.warn(e); }
+    const pl = (state.procLeituraPlanos||[]).find(p => p.token && p.token === token), emp = pl && (state.employees||[]).find(e => e.id === pl.employeeId);
+    if(!pl || !emp){ tela(`<div class="panel" style="padding:28px;text-align:center;margin-top:40px"><h2>🔒 Link inválido</h2><p>Este calendário não foi encontrado ou foi substituído. Peça um novo link à Segurança do Trabalho.</p></div>`); return; }
+    const head = () => { const r = plResumo(pl), pct = r.total ? Math.round(r.lidos/r.total*100) : 0; return `<div class="mobile-card" style="margin-bottom:12px"><img src="${FIXED_SYSTEM_LOGO}" alt="Partner" style="height:40px"><h2 style="margin:8px 0 2px">📅 Meu calendário de leitura</h2><div class="sub">Olá, <b>${E(emp.nome)}</b> · ${E(pl.cargo)}</div>
+      <div style="margin-top:10px;height:10px;background:var(--panel-2);border-radius:99px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div><small>${r.lidos} de ${r.total} procedimentos lidos (${pct}%)${r.atras?` · <b style="color:var(--red)">${r.atras} atrasado(s)</b>`:""}</small></div>`; };
+    tela(`<div id="pl-head">${head()}</div><div class="mobile-card" id="pl-host"></div><p class="sub" style="font-size:12px;text-align:center;margin-top:10px">Ao clicar em "Li e compreendi" você declara que leu o procedimento e compreendeu o seu conteúdo. A leitura fica registrada com data.</p>`);
+    plMontarCalendario(app.querySelector("#pl-host"), pl, true, async mId => {
+      const act = { token, m: mId, d: plHoje(), at: new Date().toISOString() };
+      state.procLeiturasPend = [{ e: pl.employeeId, m: act.m, d: act.d, at: act.at }];
+      if(window.firestoreProcLeitura){ await window.firestoreProcLeitura(act); plAplicarPendentes(); }
+      else { plAplicarPendentes(); await saveState(); }
+      app.querySelector("#pl-head").innerHTML = head();
+    });
   }
 
   function printRoleProceduresPdf(cargo, employeeId=''){
@@ -17420,6 +17655,7 @@ function renderPcmsoDash(root){
       else if(currentTab === "train-list") renderTrainList(main);
       else if(currentTab === "annual-plan") renderAnnualTrainingPlan(main);
       else if(currentTab === "train-integracao") renderIntegracaoFuncionarios(main);
+      else if(currentTab === "proc-leitura") renderProcLeitura(main);
     } else if(currentModule === "ec"){
       if(currentTab === "ec-dash") renderEcDash(main);
       else if(currentTab === "ec-inventory") renderEcInventory(main);
@@ -19738,6 +19974,40 @@ function renderPcmsoDash(root){
   window.pteApplyAction=pteApplyAction;
   // Mescla usada pelo salvamento geral: um computador com dados antigos não
   // apaga nem desfaz PTE-APR gravadas/assinadas em outro aparelho.
+
+  // Mescla na gravação: dados gravados por portais/outros aparelhos (assinaturas da
+  // investigação, envios e avisos de terceiros, leituras de procedimentos) não podem
+  // ser apagados por uma sessão aberta com dados antigos.
+  window.portalMergeStates = (fresh, mine) => {
+    const nt = v => String(v||"").normalize("NFD").replace(/[̀-ͯ]/g,"").trim().toLowerCase();
+    try{
+      const fa = new Map((fresh.accidents||[]).map(a => [a.id, a]));
+      (mine.accidents||[]).forEach(a => { const f = fa.get(a.id); if(!f || !Array.isArray(f.assinantes)) return;
+        (a.assinantes||[]).forEach(x => { const fx = f.assinantes.find(y => y.papel === x.papel && nt(y.nome) === nt(x.nome)); if(!fx) return;
+          x.tokens = [...new Set([...(x.tokens||[]), ...(fx.tokens||[])])];
+          const ems = new Set((x.envios||[]).map(e => e.em)); (fx.envios||[]).forEach(e => { if(!ems.has(e.em)) (x.envios ||= []).push(e); });
+          if(fx.aceite && (!x.aceite || String(fx.aceite.at) > String(x.aceite.at))) x.aceite = fx.aceite; }); });
+    }catch(e){ console.warn("Mescla das assinaturas não aplicada:", e); }
+    try{
+      const fe = new Map((fresh.tercEmpresas||[]).map(e => [e.id, e]));
+      (mine.tercEmpresas||[]).forEach(e => { const f = fe.get(e.id); if(!f) return; if(!e.portalToken && f.portalToken) e.portalToken = f.portalToken;
+        const ids = new Set((e.avisosDocs||[]).map(x => x.id)); (f.avisosDocs||[]).forEach(x => { if(!ids.has(x.id)) (e.avisosDocs ||= []).push(x); });
+        if(e.avisosDocs) e.avisosDocs = e.avisosDocs.sort((a,b) => String(a.em).localeCompare(String(b.em))).slice(-60); });
+      const fd = new Map((fresh.tercDocumentos||[]).map(d => [d.id, d]));
+      (mine.tercDocumentos||[]).forEach(d => { const f = fd.get(d.id); if(!f) return;
+        const mapa = new Map((d.atualizacoes||[]).map(u => [u.id, u]));
+        (f.atualizacoes||[]).forEach(u => { const m = mapa.get(u.id); if(!m || (m.status === "Em análise" && u.status !== "Em análise")) mapa.set(u.id, u); });
+        if(mapa.size) d.atualizacoes = [...mapa.values()].sort((a,b) => String(a.at).localeCompare(String(b.at)));
+        if((f.historico||[]).length > (d.historico||[]).length){ ["dataEmissao","dataVencimento","numero","arquivo","nomeArquivo","historico"].forEach(k => { if(f[k] !== undefined) d[k] = f[k]; }); } });
+    }catch(e){ console.warn("Mescla dos documentos de terceiros não aplicada:", e); }
+    try{
+      const apl = new Set(mine.__procAplicadas || []);
+      mine.procLeiturasPend = (fresh.procLeiturasPend||[]).filter(p => !apl.has(`${p.e}|${p.m}|${p.at}`));
+      delete mine.__procAplicadas;
+    }catch(e){ console.warn("Mescla das leituras não aplicada:", e); }
+    return mine;
+  };
+
   window.pteMergeStates=(fresh,mine)=>{
     const t=x=>String(x?.updatedAt||x?.createdAt||'');
     const deleted={...(fresh?.pteDeleted||{})};
@@ -20733,6 +21003,10 @@ function renderPcmsoDash(root){
     }
     if(isBrigadistaPortalMode()){
       renderBrigadistaPortal();
+      return;
+    }
+    if(isProcLeituraPortalMode()){
+      renderProcLeituraPortal();
       return;
     }
     if(isTercDocsPortalMode()){
