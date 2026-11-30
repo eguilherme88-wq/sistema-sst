@@ -2419,6 +2419,9 @@ nav button .nav-label{line-height:1.25}
 .sst-header .sst-theme-btn{display:inline-grid;place-items:center;border-radius:999px;padding:0;width:36px;height:36px;min-height:0;font-size:16px;line-height:1}
 .sst-header .sst-theme-btn:hover{border-color:var(--ink-dim)}
 @media(max-width:900px){.sst-header .sst-theme-btn{display:none}}
+/* ===== Matriz por função: nome do funcionário abre o acompanhamento ===== */
+.rm-emp-link{all:unset;cursor:pointer;font-weight:700;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.rm-emp-link:hover,.rm-emp-link:focus-visible{color:var(--yellow);text-decoration-color:var(--yellow)}
 /* ===== Portal da PET: assinatura confirmada / bloqueada ===== */
 .field > .ecp-sig-done{display:none;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:#1d2329}
 .ecp-sig-done img{height:52px;max-width:170px;object-fit:contain}
@@ -7107,7 +7110,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       itens.forEach(m => { const g = roleMatrixGroupOf(m); if(!grupos.has(g)) grupos.set(g, []); grupos.get(g).push(m); });
       const ordem = [...grupos.keys()].sort((a,b) => (a==='Manuais'?-1:b==='Manuais'?1:a.localeCompare(b,'pt-BR')));
       const funcNode = emps.length ? `<details class="rm-group rm-emps" ${by==='setor'&&!qProc?'open':''}><summary><span class="rm-caret">▶</span>👥 Funcionários<span class="rm-count">${emps.length}</span></summary>
-          <ul class="rm-children" style="border-left:0;padding-left:0">${emps.map(e => `<li>🧑 <span><strong>${empEsc(e.nome||'—')}</strong> <span style="color:var(--ink-dim)">· Matrícula ${empEsc(e.matricula||'—')}${(setor==null || setor===RM_FORA_KEY) ? ' · Setor: ' + empEsc(e.setor || 'não informado') : ''}</span></span></li>`).join('')}</ul>
+          <ul class="rm-children" style="border-left:0;padding-left:0">${emps.map(e => `<li>🧑 <span><button type="button" class="rm-emp-link" data-rm-tree-emp="${empEsc(e.id)}" data-rm-cargo-emp="${encodeURIComponent(cargo)}" title="Abrir o acompanhamento de ${empEsc(e.nome||'')}">${empEsc(e.nome||'—')}</button> <span style="color:var(--ink-dim)">· Matrícula ${empEsc(e.matricula||'—')}${(setor==null || setor===RM_FORA_KEY) ? ' · Setor: ' + empEsc(e.setor || 'não informado') : ''}</span></span></li>`).join('')}</ul>
           <div style="padding:4px 0 6px 22px"><button type="button" class="action-link" data-rm-tree-track="${encodeURIComponent(cargo)}">📋 Abrir acompanhamento deste cargo</button></div></details>` : '';
       body.innerHTML = funcNode + (ordem.length ? ordem.map(g => {
         const arr = grupos.get(g).slice().sort((a,b) => String(a.procedimento||'').localeCompare(String(b.procedimento||''),'pt-BR',{numeric:true}));
@@ -7115,6 +7118,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <ul class="rm-children" style="border-left:0;padding-left:0">${arr.map(m => `<li>📄 <span>${hl(m.procedimento || '—')}</span>${m.tipo && m.tipo!=='Obrigatório' ? `<span class="ca-tag">${empEsc(m.tipo)}</span>` : ''}${m.cargaHoraria?`<span class="rm-count" style="margin-left:6px">${empEsc(m.cargaHoraria)}</span>`:''}</li>`).join('')}</ul></details>`;
       }).join('') : '<div class="empty" style="padding:10px">Nenhum procedimento.</div>');
       body.querySelector('[data-rm-tree-track]')?.addEventListener('click', ev => openRoleEmployeeTrackingModal(decodeURIComponent(ev.currentTarget.dataset.rmTreeTrack)));
+      body.querySelectorAll('[data-rm-tree-emp]').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); openRoleEmployeeTrackingModal(decodeURIComponent(b.dataset.rmCargoEmp), b.dataset.rmTreeEmp); }));
       body.dataset.filled = '1';
     };
     root.querySelectorAll('.rm-cargo').forEach(det => {
@@ -8041,7 +8045,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     w.document.close();
   }
 
-  async function openRoleEmployeeTrackingModal(cargo){
+  async function openRoleEmployeeTrackingModal(cargo, empSel=''){
     try{ await Promise.race([plSincronizar(true), new Promise(r => setTimeout(r, 5000))]); }catch(e){}
     const procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo);
     const funcionarios = (state.employees || []).filter(e => String(e.cargo || '').trim() === cargo)
@@ -8132,6 +8136,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         syncCheckAll();
       };
       employeeFilter?.addEventListener('change',applyEmployeeFilter);
+      if(empSel && employeeFilter && [...employeeFilter.options].some(o=>o.value===empSel)) employeeFilter.value=empSel;
       ov.querySelector('#role-compliance-pdf')?.addEventListener('click',()=>printRoleProceduresPdf(cargo,employeeFilter?.value||''));
       applyEmployeeFilter();
       ov.querySelector('[data-back-role-procedures]')?.addEventListener('click',()=>openRoleProceduresModal(cargo));
