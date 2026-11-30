@@ -10696,7 +10696,7 @@ function renderPcmsoDash(root){
           <h2>Documentação & Vencimentos</h2>
           <div class="sub">Documentos obrigatórios vinculados individualmente aos trabalhadores terceiros.</div>
         </div>
-        ${checkPermission("Master") ? `<div style="display:flex;gap:10px;flex-wrap:wrap;"><button class="btn secondary" id="btn-terc-avisos">📧 Avisos de vencidos${(()=>{const n=(state.tercEmpresas||[]).filter(e=>tercDocsVencidos(e.id).length).length,a=(state.tercDocumentos||[]).filter(tercDocEmAnalise).length;return (n?` · ${n} empresa(s)`:"")+(a?` · ${a} p/ analisar`:"")})()}</button><button class="btn secondary" id="btn-manage-terc-doc-types">⚙️ Tipos de Documento</button><button class="btn" id="btn-new-terc-doc">+ Novo Documento</button></div>` : ""}
+        ${checkPermission("Master") ? `<div style="display:flex;gap:10px;flex-wrap:wrap;">${(state.tercEmpresas||[]).some(e=>tercDocsVencidos(e.id).length)?'<button class="btn" id="btn-terc-reenviar-todos">📨 Reenviar todos os vencidos</button>':""}<button class="btn secondary" id="btn-terc-avisos">📧 Avisos de vencidos${(()=>{const n=(state.tercEmpresas||[]).filter(e=>tercDocsVencidos(e.id).length).length,a=(state.tercDocumentos||[]).filter(tercDocEmAnalise).length;return (n?` · ${n} empresa(s)`:"")+(a?` · ${a} p/ analisar`:"")})()}</button><button class="btn secondary" id="btn-manage-terc-doc-types">⚙️ Tipos de Documento</button><button class="btn" id="btn-new-terc-doc">+ Novo Documento</button></div>` : ""}
       </div>
       <div class="panel">
         ${renderTercDocsTable(state.tercDocumentos, checkPermission("Administrador"))}
@@ -10776,6 +10776,37 @@ function renderPcmsoDash(root){
   const tercDocEmAnalise = d => tercDocUltEnvio(d)?.status === "Em análise";
   const tercDocsVencidos = (empId, st=state) => tercEmpDocs(empId, st).filter(d => tercDocStatus(d) === "bad" && !tercDocEmAnalise(d));
   const tercCfg = () => state.tercEmailCfg || {};
+  const tercAutoOk = () => { const c = tercCfg(); return !!(c.ativo && c.serviceId && c.templateId && c.publicKey); };
+  function tercDocUltAviso(d){ const f = tercFuncionarioById(d.trabalhadorId), e = tercEmpresaById(f ? f.empresaId : d.empresaId);
+    return (e?.avisosDocs||[]).filter(a => !a.falhou && (a.docs||[]).includes(d.id)).slice(-1)[0] || null; }
+  // Reenvia o aviso para todas as empresas com documentos vencidos.
+  async function tercReenviarTodos(){
+    const alvo = (state.tercEmpresas||[]).filter(e => e.status !== "Encerrado" && tercDocsVencidos(e.id).length);
+    if(!alvo.length){ alert("Nenhuma empresa com documentos vencidos pendentes."); return; }
+    const semEmail = alvo.filter(e => !e.email), comEmail = alvo.filter(e => e.email);
+    if(!comEmail.length){ alert(`Nenhuma das empresas com vencidos tem e-mail cadastrado:\n\n• ${semEmail.map(e=>e.razaoSocial).join("\n• ")}\n\nCadastre em Empresas Contratadas.`); return; }
+    if(tercAutoOk()){
+      if(!confirm(`Enviar agora o e-mail de documentos vencidos para ${comEmail.length} empresa(s)?\n\n• ${comEmail.map(e=>`${e.razaoSocial} (${tercDocsVencidos(e.id).length} doc.)`).join("\n• ")}`)) return;
+      const ok = [], falha = [];
+      for(const emp of comEmail){
+        const docs = tercDocsVencidos(emp.id), aviso = { id: uid("tav"), em: new Date().toISOString(), canal: "auto", para: emp.email, docs: docs.map(d => d.id), por: currentUser?.name || "" };
+        try{ const token = await tercGarantirToken(emp), link = tercPortalLink(token);
+          await tercEmailJs(emp.email, emp.contatoResponsavel||emp.razaoSocial, `Documentos vencidos — ${emp.razaoSocial}`, tercAvisoTexto(emp, docs, link), link, emp.razaoSocial);
+          await tercRun({ type:"aviso", empId: emp.id, aviso }); ok.push(emp.razaoSocial); }
+        catch(err){ falha.push(`${emp.razaoSocial}: ${err?.message||err}`); }
+      }
+      alert(`✅ Enviado para ${ok.length} empresa(s).${falha.length?`\n\n❌ Falhou:\n• ${falha.join("\n• ")}`:""}${semEmail.length?`\n\n⚠️ Sem e-mail cadastrado:\n• ${semEmail.map(e=>e.razaoSocial).join("\n• ")}`:""}`);
+    } else {
+      // Sem envio automático: abre o e-mail de cada empresa, uma por vez.
+      for(let i = 0; i < comEmail.length; i++){
+        const emp = comEmail[i];
+        if(!confirm(`(${i+1}/${comEmail.length}) Abrir o e-mail para ${emp.razaoSocial} <${emp.email}> com ${tercDocsVencidos(emp.id).length} documento(s) vencido(s)?\n\nOK = abrir e-mail · Cancelar = parar`)) break;
+        await tercEnviarAviso(emp.id, "email");
+      }
+      if(semEmail.length) alert(`⚠️ Empresas sem e-mail cadastrado (avise por WhatsApp ou cadastre o e-mail):\n• ${semEmail.map(e=>e.razaoSocial).join("\n• ")}`);
+    }
+    if(document.getElementById("terc-avisos-modal")) openTercAvisos(); else render();
+  }
   const tercPortalLink = token => `${window.location.href.split("#")[0].split("?")[0]}?docsTerc=1&t=${encodeURIComponent(token)}`;
   function isTercDocsPortalMode(){ return new URLSearchParams(window.location.search).get("docsTerc") === "1"; }
   function tercAvisoTexto(emp, docs, link){
@@ -10877,8 +10908,8 @@ function renderPcmsoDash(root){
           ${venc.length?`<ul style="margin:6px 0 0 18px;font-size:12.5px">${venc.map(d=>`<li>${E(tercFuncionarioById(d.trabalhadorId)?.nome||"—")} — ${E(d.tipo)} · venceu em ${E(fmtDate(d.dataVencimento))}</li>`).join("")}</ul>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${auto?`<button class="btn" data-tav="${e.id}" data-canal="auto" style="padding:6px 10px">📧 Enviar e-mail agora</button><button class="btn secondary" data-tav="${e.id}" data-canal="email" style="padding:6px 10px">Abrir no meu e-mail</button>`:`<button class="btn" data-tav="${e.id}" data-canal="email" style="padding:6px 10px">📧 Enviar por e-mail</button>`}<button class="btn secondary" data-tav="${e.id}" data-canal="whatsapp" style="padding:6px 10px">WhatsApp</button><button class="btn secondary" data-tav="${e.id}" data-canal="copiar" style="padding:6px 10px">🔗 Copiar link do portal</button></div>`:""}
           ${ult?`<small style="display:block;margin-top:6px;color:${ult.falhou?"var(--red)":"var(--ink-dim)"}">Último aviso: ${E(new Date(ult.em).toLocaleString("pt-BR"))} · ${E(ult.canal==="auto"?"e-mail automático":ult.canal)}${ult.falhou?` · FALHOU: ${E(ult.erro||"")}`:""}</small>`:""}</div>`; }).join(""):'<div class="empty">Nenhuma empresa com documentos vencidos.</div>'}
-      <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Fechar</button>${checkPermission("Administrador")?'<button type="button" class="btn secondary" id="tav-cfg">⚙️ Configurar envio automático</button>':""}</div>`,
-      ov => { ov.querySelectorAll("[data-tav]").forEach(b => b.addEventListener("click", () => tercEnviarAviso(b.dataset.tav, b.dataset.canal))); ov.querySelector("#tav-cfg")?.addEventListener("click", openTercEmailCfg); });
+      <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Fechar</button>${checkPermission("Administrador")?'<button type="button" class="btn secondary" id="tav-cfg">⚙️ Configurar envio automático</button>':""}${lista.some(x=>x.venc.length)?'<button type="button" class="btn" id="tav-todos">📨 Reenviar para todas as empresas com vencidos</button>':""}</div>`,
+      ov => { ov.querySelector("#tav-todos")?.addEventListener("click", tercReenviarTodos); ov.querySelectorAll("[data-tav]").forEach(b => b.addEventListener("click", () => tercEnviarAviso(b.dataset.tav, b.dataset.canal))); ov.querySelector("#tav-cfg")?.addEventListener("click", openTercEmailCfg); });
   }
   function openTercEmailCfg(){
     const c = tercCfg(), E = empEsc;
@@ -10978,7 +11009,7 @@ function renderPcmsoDash(root){
               <td>${d.tipo}${d.numero ? `<br><span style="font-size:11px;color:var(--ink-dim);">Nº ${d.numero}</span>` : ''}</td>
               <td>${fmtDate(d.dataEmissao)}</td>
               <td>${fmtDate(d.dataVencimento)}</td>
-              <td><span class="status-pill ${st}"><span class="dot"></span>${stLabel}</span>${tercDocEmAnalise(d)?`<br><button type="button" class="btn" data-terc-analise="${d.id}" style="padding:4px 8px;margin-top:4px;font-size:12px">📥 Atualização recebida · analisar</button>`:tercDocUltEnvio(d)?.status==="Recusado"?`<br><small style="color:var(--red)">Envio recusado · aguardando reenvio</small>`:""}${d.arquivo?`<br><button type="button" class="action-link" data-terc-arq="${d.id}">📎 ${empEsc(d.nomeArquivo||"Arquivo")}</button>`:""}</td>
+              <td><span class="status-pill ${st}"><span class="dot"></span>${stLabel}</span>${st==="bad"&&!tercDocEmAnalise(d)?(()=>{const av=tercDocUltAviso(d);return av?`<br><small style="color:var(--ink-dim)">📧 Avisado em ${new Date(av.em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} · ${av.canal==="auto"?"e-mail automático":av.canal==="whatsapp"?"WhatsApp":"e-mail"}</small>`:'<br><small style="color:var(--red);font-weight:700">📧 Empresa ainda não avisada</small>'})():""}${tercDocEmAnalise(d)?`<br><button type="button" class="btn" data-terc-analise="${d.id}" style="padding:4px 8px;margin-top:4px;font-size:12px">📥 Atualização recebida · analisar</button>`:tercDocUltEnvio(d)?.status==="Recusado"?`<br><small style="color:var(--red)">Envio recusado · aguardando reenvio</small>`:""}${d.arquivo?`<br><button type="button" class="action-link" data-terc-arq="${d.id}">📎 ${empEsc(d.nomeArquivo||"Arquivo")}</button>`:""}</td>
               ${allowActions ? `<td class="row-actions"><button class="action-link" data-edit-terc-doc="${d.id}">✏️ Editar</button><button class="action-link danger-link" data-del-terc-doc="${d.id}">🗑️ Remover</button></td>` : ''}
             </tr>`;
           }).join("")}
@@ -17644,6 +17675,7 @@ function renderPcmsoDash(root){
     root.querySelector("#btn-manage-terc-doc-types")?.addEventListener("click", openTercDocTypesModal);
     root.querySelector("#btn-new-terc-doc")?.addEventListener("click", openTercDocModal);
     root.querySelector("#btn-terc-avisos")?.addEventListener("click", openTercAvisos);
+    root.querySelector("#btn-terc-reenviar-todos")?.addEventListener("click", tercReenviarTodos);
     root.querySelectorAll("[data-terc-analise]").forEach(b => b.addEventListener("click", e => openTercAnalise(e.currentTarget.dataset.tercAnalise)));
     root.querySelectorAll("[data-terc-arq]").forEach(b => b.addEventListener("click", e => { const d = (state.tercDocumentos||[]).find(x => x.id === e.currentTarget.dataset.tercArq); tercAbrirArquivo(d?.arquivo, d?.nomeArquivo); }));
 
