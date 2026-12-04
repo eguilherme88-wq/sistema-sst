@@ -2852,6 +2852,47 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     }
   }catch(e){}
 
+  // ===== Link direto para uma tela (ex.: index.html#pagina=pte-list) =====
+  // Ao abrir o sistema com #pagina=<aba>, vai direto para essa tela após o login
+  // (se o usuário tiver permissão). O endereço da janela acompanha a navegação,
+  // então "Copiar link" sempre devolve o link da tela atual.
+  let deepLinkTab = null;
+  function readDeepLinkHash(){
+    const m = /^#pagina=([\w-]+)/.exec(location.hash || "");
+    return m ? m[1] : null;
+  }
+  deepLinkTab = readDeepLinkHash();
+  function moduleOfTab(tab){
+    for(const [mod, tabs] of Object.entries(MODULE_TABS)){
+      if((tabs || []).some(t => t.id === tab)) return mod;
+    }
+    return null;
+  }
+  function applyDeepLink(){
+    if(!deepLinkTab || !currentUser) return;
+    const tab = deepLinkTab; deepLinkTab = null;
+    const mod = moduleOfTab(tab);
+    if(!mod) return;
+    if(!getAvailableModules(currentUser).includes(mod)) return;
+    if(!getAvailableTabs(currentUser, mod).includes(tab)) return;
+    currentModule = mod;
+    currentTab = tab;
+  }
+  function syncNavHash(){
+    try{
+      const h = location.hash || "";
+      if(h && !h.startsWith("#pagina=")) return; // não mexe nos portais (#pte-portal etc.)
+      const want = (currentModule && moduleOfTab(currentTab) === currentModule) ? "#pagina=" + currentTab : "";
+      if(h === want) return;
+      history.replaceState(null, "", location.pathname + location.search + want);
+    }catch(e){}
+  }
+  window.addEventListener("hashchange", () => {
+    if(!loaded) return;
+    const tab = readDeepLinkHash();
+    if(tab && tab !== currentTab){ deepLinkTab = tab; render(); }
+  });
+
   document.documentElement.setAttribute("data-theme", currentTheme);
 
   const ALL_MODULES = [
@@ -17597,6 +17638,8 @@ function renderPcmsoDash(root){
       renderLoginOverlay();
       return;
     }
+    applyDeepLink();
+    syncNavHash();
 
     if(currentUser.role === "VotacaoCIPA"){
       renderVotoCipaTerminal();
