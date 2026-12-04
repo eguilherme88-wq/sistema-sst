@@ -5,14 +5,15 @@
 <title>Sistema Modular SST</title>
 
 <!-- PWA: permite instalar/abrir este sistema como app no celular -->
-<link rel="manifest" href="manifest.json?v=sst-modular-2">
+<link rel="manifest" href="manifest.json?v=partner-sst-3">
 <meta name="theme-color" content="#1B1D1B">
-<link rel="icon" href="icon-192.png?v=sst-modular-2" type="image/png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=sst-modular-2">
+<link rel="icon" href="icon-192.png?v=partner-sst-3" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=partner-sst-3">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="SST Modular">
+<meta name="apple-mobile-web-app-title" content="Partner SST">
+<meta name="application-name" content="Partner SST">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
@@ -2719,9 +2720,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
 
 <script>
   // ---- Câmera: escolha entre frontal (user) e traseira (environment) ----
-  function cameraModoSalvo(){ try{ return localStorage.getItem("cameraModo")==="environment" ? "environment" : "user"; }catch(e){ return "user"; } }
+  function cameraModoSalvo(){ try{ return (localStorage.getItem("sst-erp-camera-modo")||localStorage.getItem("cameraModo"))==="environment" ? "environment" : "user"; }catch(e){ return "user"; } }
   async function abrirCamera(modo){
-    try{ localStorage.setItem("cameraModo", modo); }catch(e){}
+    try{ localStorage.setItem("sst-erp-camera-modo", modo); }catch(e){}
     try{ return await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ exact:modo } }, audio:false }); }
     catch(err){
       if(err && (err.name==="NotAllowedError" || err.name==="SecurityError")) throw err;
@@ -21207,7 +21208,7 @@ window.partnerInstallPrompt=null;
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.partnerInstallPrompt=event;window.dispatchEvent(new Event('partner-install-change'));});
 window.addEventListener('appinstalled',()=>{window.partnerInstallPrompt=null;window.dispatchEvent(new Event('partner-install-change'));});
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{window.partnerInstallError=true;window.dispatchEvent(new Event('partner-install-change'));}));
+  window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js',{scope:'./'}).catch(()=>{window.partnerInstallError=true;window.dispatchEvent(new Event('partner-install-change'));}));
 }
 </script>
 

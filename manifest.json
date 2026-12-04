@@ -1,11 +1,18 @@
 {
-  "id": "./",
-  "name": "SST Modular",
-  "short_name": "SST Modular",
+  "id": "/sistema-sst/?app=partner-sst",
+  "name": "Partner · Sistema Modular SST",
+  "short_name": "Partner SST",
+  "description": "Partner · Sistema Modular de SST",
   "lang": "pt-BR",
-  "start_url": "./index.html",
-  "scope": "./",
+  "dir": "ltr",
+  "start_url": "/sistema-sst/?source=pwa",
+  "scope": "/sistema-sst/",
   "display": "standalone",
+  "display_override": [
+    "window-controls-overlay",
+    "standalone"
+  ],
+  "orientation": "any",
   "background_color": "#050505",
   "theme_color": "#050505",
   "icons": [
