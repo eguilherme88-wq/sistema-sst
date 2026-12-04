@@ -7160,6 +7160,57 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     procedureSeedPendingSave = true;
   }
   function procedureLabel(p){ return `${p.codigo} - ${p.titulo}`; }
+  // Conteúdo HTML publicado junto com o sistema (pasta procedimentos/). Vale quando o
+  // procedimento não tem link próprio no cadastro.
+  const PROC_HTML_PADRAO = { "MES": "procedimentos/MES-Modelo-de-Empresariamento-Solvi.html" };
+  function procLinkDe(p){ if(!p) return ""; return String(p.link||"").trim() || PROC_HTML_PADRAO[String(p.codigo||"").trim().toUpperCase()] || ""; }
+  function procLinkInterno(link){ try{ const u = new URL(link, window.location.href); return u.origin === window.location.origin && /\.html?$/i.test(u.pathname); }catch(e){ return false; } }
+  function procTesteValido(q){
+    if(!q || typeof q !== "object") return null;
+    const total = Math.round(Number(q.total)), acertos = Math.round(Number(q.acertos));
+    if(!(total >= 1 && total <= 200) || !(acertos >= 0 && acertos <= total)) return null;
+    return { acertos, total, pct: Math.round(acertos/total*100), em: String(q.em || new Date().toISOString()).slice(0,30) };
+  }
+  // Abre o procedimento. HTML do próprio sistema abre em tela cheia e conversa com a página:
+  // "Lido e compreendido" e o resultado do teste voltam para o calendário (opts.onLido / opts.onTeste).
+  function procAbrirDocumento(p, opts){
+    opts = opts || {};
+    const link = procLinkDe(p); if(!link) return;
+    if(!procLinkInterno(link)){ window.open(link, "_blank", "noopener"); return; }
+    document.getElementById("proc-doc-ov")?.remove();
+    const ov = document.createElement("div"); ov.id = "proc-doc-ov";
+    ov.style.cssText = "position:fixed;inset:0;z-index:100000;background:#0b1620;display:flex;flex-direction:column";
+    ov.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:#142b45;color:#fff;flex-wrap:wrap"><b style="flex:1;min-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📄 ${empEsc(procedureLabel(p))}</b><span id="proc-doc-st" style="font-size:12.5px;font-weight:700"></span><button type="button" class="btn secondary" id="proc-doc-x" style="padding:6px 14px">✕ Fechar</button></div><iframe title="Procedimento" allow="fullscreen" style="flex:1;border:0;width:100%;background:#fff"></iframe>`;
+    document.body.appendChild(ov);
+    const fr = ov.querySelector("iframe"), st = t => { ov.querySelector("#proc-doc-st").textContent = t; };
+    const fmtLido = v => !v ? null : v === "—" ? "—" : fmtDate(v);
+    const init = () => { try{ fr.contentWindow?.postMessage({ tipo: "sst-proc-init", lido: fmtLido(opts.lido), teste: opts.teste || null, registrar: !!opts.onLido }, "*"); }catch(e){} };
+    if(opts.lido) st(`✓ Lido em ${fmtLido(opts.lido)}${opts.teste ? ` · teste: ${opts.teste.pct}% de acertos` : ""}`);
+    else if(!opts.onLido) st("Modo consulta");
+    let ocupado = false;
+    const onMsg = async e => {
+      if(e.source !== fr.contentWindow || !e.data || typeof e.data !== "object") return;
+      const d = e.data;
+      if(d.tipo === "sst-proc-pronto"){ init(); return; }
+      if(ocupado) return;
+      if(d.tipo === "sst-proc-lido" && opts.onLido && !opts.lido){
+        ocupado = true; st("Registrando leitura...");
+        try{ await opts.onLido(); opts.lido = plHoje(); st(`✓ Lido em ${fmtDate(opts.lido)} · faça o teste`); }
+        catch(err){ st(""); alert("Não foi possível registrar a leitura: " + (err?.message||err)); }
+        ocupado = false; init();
+      } else if(d.tipo === "sst-proc-teste" && opts.onTeste){
+        const t = procTesteValido({ ...d, em: new Date().toISOString() }); if(!t) return;
+        ocupado = true; st("Registrando resultado...");
+        try{ await opts.onTeste(t); opts.teste = t; st(`✓ Lido em ${fmtLido(opts.lido) || "—"} · teste: ${t.pct}% de acertos`); }
+        catch(err){ st(""); alert("Não foi possível registrar o resultado do teste: " + (err?.message||err)); }
+        ocupado = false;
+      }
+    };
+    window.addEventListener("message", onMsg);
+    fr.addEventListener("load", init);
+    fr.src = link;
+    ov.querySelector("#proc-doc-x").onclick = () => { window.removeEventListener("message", onMsg); ov.remove(); try{ opts.onFechar && opts.onFechar(); }catch(e){} };
+  }
 
   // ===== Matriz de Procedimento por Função · importação da planilha =====
   // "Procedimento por função.xlsx": 40 cargos x ~340 procedimentos (13.422
@@ -7348,7 +7399,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       if(!r) return;
       if(!r.realizado && !r.dataRealizacao) return;
       const pos = posByMatrixId.get(r.matrixId);
-      if(!pos || !r.realizado || r.proximaRealizacao){ compFull.push(r); return; }
+      if(!pos || !r.realizado || r.proximaRealizacao || r.teste){ compFull.push(r); return; }
       const key = [r.employeeId, pos[0], r.dataRealizacao || '', pos[1]].join('\u0000');
       if(!compGroups.has(key)) compGroups.set(key, { e: r.employeeId, k: pos[0], d: r.dataRealizacao || '', s: pos[1], p: [] });
       compGroups.get(key).p.push(pos[2]);
@@ -7420,7 +7471,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <div class="panel">
         ${rows.length ? `<div style="overflow:auto"><table style="table-layout:auto"><thead><tr><th style="width:13%">Código</th><th style="width:47%">Título do procedimento</th><th style="width:8%">Tipo</th><th style="width:8%">Revisão</th><th style="width:9%">Situação</th>${canCreate||canDelete?'<th style="width:15%">Ações</th>':''}</tr></thead><tbody>${rows.map(p=>`<tr>
           <td><strong>${empEsc(p.codigo)}</strong></td>
-          <td>${empEsc(p.titulo)}${p.observacoes?`<br><small style="color:var(--ink-dim)">${empEsc(p.observacoes)}</small>`:''}</td>
+          <td>${empEsc(p.titulo)}${p.observacoes?`<br><small style="color:var(--ink-dim)">${empEsc(p.observacoes)}</small>`:''}${procLinkDe(p)?`<br><button class="action-link" data-open-procedure="${p.id}">📄 Abrir o procedimento</button>`:''}</td>
           <td>${empEsc(p.tipo || procedureTipoFromCode(p.codigo))}</td>
           <td>${empEsc(p.revisao||'—')}</td>
           <td><span class="status-pill ${p.ativo!==false?'ok':'bad'}"><span class="dot"></span>${p.ativo!==false?'Ativo':'Inativo'}</span></td>
@@ -7435,6 +7486,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     root.querySelector('#proc-clear')?.addEventListener('click', () => { root.dataset.procSearch = ''; root.dataset.procTipo = ''; root.dataset.procSit = ''; refresh(); });
     root.querySelector('#btn-new-procedure')?.addEventListener('click', () => openProcedureModal());
     root.querySelectorAll('[data-edit-procedure]').forEach(b => b.addEventListener('click', () => openProcedureModal(b.dataset.editProcedure)));
+    root.querySelectorAll('[data-open-procedure]').forEach(b => b.addEventListener('click', () => procAbrirDocumento(state.procedureCatalog.find(x => x.id === b.dataset.openProcedure))));
     root.querySelectorAll('[data-del-procedure]').forEach(b => b.addEventListener('click', async () => {
       const p = state.procedureCatalog.find(x => x.id === b.dataset.delProcedure);
       if(!p || !confirm(`Remover o procedimento "${procedureLabel(p)}" do cadastro? Os vínculos já existentes na Matriz por Função serão mantidos.`)) return;
@@ -7458,7 +7510,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <div class="field"><label>Tipo</label><input name="tipo" list="procedure-tipo-list" value="${empEsc(current?.tipo||'')}" placeholder="Definido pelo código se vazio"><datalist id="procedure-tipo-list">${[...new Set(state.procedureCatalog.map(p=>p.tipo).filter(Boolean))].map(t=>`<option value="${empEsc(t)}">`).join('')}</datalist></div>
           <div class="field"><label>Situação</label><select name="ativo"><option value="true" ${current?.ativo!==false?'selected':''}>Ativo</option><option value="false" ${current?.ativo===false?'selected':''}>Inativo</option></select></div>
         </div>
-        <div class="field"><label>Link do documento (intranet, SharePoint, Drive...)</label><input name="link" type="url" value="${empEsc(current?.link||'')}" placeholder="https://..."><small style="color:var(--ink-dim)">Aparece como "Abrir o procedimento" no calendário de leitura do funcionário.</small></div>
+        <div class="field"><label>Link do documento (intranet, SharePoint, Drive...)</label><input name="link" type="text" value="${empEsc(current?.link||'')}" placeholder="${empEsc((current && PROC_HTML_PADRAO[String(current.codigo||'').trim().toUpperCase()]) || 'https://...')}"><small style="color:var(--ink-dim)">Aparece como "Abrir o procedimento" no calendário de leitura do funcionário. Arquivos HTML da pasta <b>procedimentos/</b> do sistema (ex.: procedimentos/MES-Modelo-de-Empresariamento-Solvi.html) abrem dentro do sistema e registram a leitura e o resultado do teste.</small></div>
         <div class="field"><label>Observações</label><textarea name="observacoes" rows="2">${empEsc(current?.observacoes||'')}</textarea></div>
         <div class="modal-actions">
           <button type="button" class="btn secondary" onclick="window.closeModal()">Cancelar</button>
@@ -7801,9 +7853,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function plAplicarPendentes(){
     (state.procLeiturasPend||[]).forEach(p => {
       if(!Array.isArray(state.roleTrainingCompliance)) state.roleTrainingCompliance = [];
-      const r = roleComplianceRecord(p.e, p.m);
-      if(r){ if(!r.realizado){ r.realizado = true; r.dataRealizacao = p.d; } }
-      else state.roleTrainingCompliance.push({ id:`rtc_${p.e}_${p.m}`, employeeId:p.e, matrixId:p.m, realizado:true, dataRealizacao:p.d, proximaRealizacao:"" });
+      const r = roleComplianceRecord(p.e, p.m), q = procTesteValido(p.q);
+      if(r){ if(!r.realizado){ r.realizado = true; r.dataRealizacao = p.d; } if(q && (!r.teste || String(q.em) >= String(r.teste.em||""))) r.teste = q; }
+      else state.roleTrainingCompliance.push({ id:`rtc_${p.e}_${p.m}`, employeeId:p.e, matrixId:p.m, realizado:true, dataRealizacao:p.d, proximaRealizacao:"", ...(q ? { teste: q } : {}) });
       plAplicadas.add(plPendKey(p));
     });
     state.procLeiturasPend = [];
@@ -7826,7 +7878,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function plAgenda(pl){
     const procs = plProcsDoCargo(pl.cargo), lista = procs.filter((m,i) => plMaskHas(pl.mask, i)), por = Math.max(1, Number(pl.porDia)||2);
     const datas = plDatas(pl, Math.ceil(lista.length/por));
-    return lista.map((m,i) => ({ m, data: datas[Math.floor(i/por)] || "", lido: plLidoEm(pl.employeeId, m) }));
+    return lista.map((m,i) => ({ m, data: datas[Math.floor(i/por)] || "", lido: plLidoEm(pl.employeeId, m), teste: roleComplianceRecord(pl.employeeId, m.id)?.teste || null }));
   }
   function plResumo(pl){
     const ag = plAgenda(pl), hoje = plHoje(), lidos = ag.filter(x => x.lido).length, atras = ag.filter(x => !x.lido && x.data && x.data < hoje).length;
@@ -7979,16 +8031,21 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <div class="pl-cal">${PL_DIAS.map(x=>`<div class="pl-wd">${x}</div>`).join("")}${cel}</div>
       <div class="pl-leg"><span><i style="background:rgba(46,125,50,.35)"></i>Lido</span><span><i style="background:rgba(245,183,0,.5)"></i>Hoje</span><span><i style="background:rgba(220,38,38,.35)"></i>Atrasado</span><span><i style="background:var(--panel-2);border:1px solid var(--line)"></i>A ler</span></div>
       <h3 style="margin:14px 0 8px">📖 ${diaSel?`Leituras de ${E(fmtDate(diaSel))}${diaSel===hoje?" · hoje":""}`:"Escolha um dia"}</h3>
-      ${sel.length?sel.map(x => { const p = catalogo.get(normalizeText(x.m.procCodigo||String(x.m.procedimento||"").split(" - ")[0])), link = p?.link;
-        return `<div class="pl-item"><div><b>${E(x.m.procedimento||x.m.procCodigo)}</b>${p?.revisao?` <small style="color:var(--ink-dim)">${E(p.revisao)}</small>`:""}<br>${link?`<a href="${E(link)}" target="_blank" rel="noopener">📄 Abrir o procedimento</a>`:'<small style="color:var(--ink-dim)">Consulte o procedimento na intranet / com o seu líder.</small>'}</div>
-          <div>${x.lido?accPill("ok",`Lido em ${x.lido==="—"?"—":fmtDate(x.lido)}`):editavel?`<button type="button" class="btn" data-pl-ler="${E(x.m.id)}">✅ Li e compreendi</button>`:accPill(x.data<hoje?"bad":"warn", x.data<hoje?"Atrasado":"A ler")}</div></div>`; }).join(""):'<div class="sub">Nenhuma leitura neste dia.</div>'}`;
+      ${sel.length?sel.map(x => { const p = catalogo.get(normalizeText(x.m.procCodigo||String(x.m.procedimento||"").split(" - ")[0])), link = procLinkDe(p);
+        const tst = x.teste ? accPill(x.teste.pct >= 75 ? "ok" : x.teste.pct >= 50 ? "warn" : "bad", `Teste: ${x.teste.pct}% de acertos (${x.teste.acertos}/${x.teste.total})`) : "";
+        return `<div class="pl-item"><div><b>${E(x.m.procedimento||x.m.procCodigo)}</b>${p?.revisao?` <small style="color:var(--ink-dim)">${E(p.revisao)}</small>`:""}<br>${link?(procLinkInterno(link)?`<button type="button" class="action-link" data-pl-abrir="${E(x.m.id)}">📄 Abrir o procedimento</button>`:`<a href="${E(link)}" target="_blank" rel="noopener">📄 Abrir o procedimento</a>`):'<small style="color:var(--ink-dim)">Consulte o procedimento na intranet / com o seu líder.</small>'}</div>
+          <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">${x.lido?accPill("ok",`Lido em ${x.lido==="—"?"—":fmtDate(x.lido)}`):editavel?`<button type="button" class="btn" data-pl-ler="${E(x.m.id)}">✅ Li e compreendi</button>`:accPill(x.data<hoje?"bad":"warn", x.data<hoje?"Atrasado":"A ler")}${tst}</div></div>`; }).join(""):'<div class="sub">Nenhuma leitura neste dia.</div>'}`;
   }
   function plDiaInicial(pl){ const r = plResumo(pl), hoje = plHoje(); const datas = [...new Set(r.ag.map(x => x.data).filter(Boolean))]; return datas.find(d => d === hoje) || r.ag.find(x => !x.lido && x.data)?.data || datas[datas.length-1] || hoje; }
-  function plMontarCalendario(host, pl, editavel, onLer){
+  function plMontarCalendario(host, pl, editavel, onLer, onTeste){
     let dia = plDiaInicial(pl), mes = dia.slice(0,7);
     const draw = () => { host.innerHTML = plCalendarioHtml(pl, mes, dia, editavel);
       host.querySelectorAll("[data-pl-mes]").forEach(b => b.onclick = () => { const [y,m] = mes.split("-").map(Number), d = new Date(y, m-1+Number(b.dataset.plMes), 1); mes = plIso(d).slice(0,7); draw(); });
       host.querySelectorAll("[data-pl-dia]").forEach(b => b.onclick = () => { dia = b.dataset.plDia; draw(); });
+      host.querySelectorAll("[data-pl-abrir]").forEach(b => b.onclick = () => {
+        const mId = b.dataset.plAbrir, x = plAgenda(pl).find(y => y.m.id === mId); if(!x) return;
+        const p = (state.procedureCatalog||[]).find(c => normalizeText(c.codigo) === normalizeText(x.m.procCodigo||String(x.m.procedimento||"").split(" - ")[0]));
+        procAbrirDocumento(p, { lido: x.lido, teste: x.teste, onLido: editavel && onLer ? () => onLer(mId) : null, onTeste: editavel && onTeste ? t => onTeste(mId, t) : null, onFechar: draw }); });
       host.querySelectorAll("[data-pl-ler]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = "Registrando..."; try{ await onLer(b.dataset.plLer); }catch(err){ alert("Não foi possível registrar: " + (err?.message||err)); } draw(); }); };
     draw();
   }
@@ -8001,7 +8058,11 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function plApplyLeitura(st, act){
     const pl = (st.procLeituraPlanos||[]).find(p => p.token && p.token === act.token); if(!pl) throw new Error("Link inválido. Peça um novo link à Segurança do Trabalho.");
     if(!Array.isArray(st.procLeiturasPend)) st.procLeiturasPend = [];
-    if(!st.procLeiturasPend.some(p => p.e === pl.employeeId && p.m === act.m)) st.procLeiturasPend.push({ e: pl.employeeId, m: act.m, d: act.d, at: act.at });
+    if(act.q){
+      const q = procTesteValido(act.q); if(!q) throw new Error("Resultado do teste inválido.");
+      st.procLeiturasPend = st.procLeiturasPend.filter(p => !(p.e === pl.employeeId && p.m === act.m && p.q));
+      st.procLeiturasPend.push({ e: pl.employeeId, m: act.m, d: act.d, at: act.at, q });
+    } else if(!st.procLeiturasPend.some(p => p.e === pl.employeeId && p.m === act.m && !p.q)) st.procLeiturasPend.push({ e: pl.employeeId, m: act.m, d: act.d, at: act.at });
     return { ok: true };
   }
   window.plApplyLeitura = plApplyLeitura;
@@ -8014,13 +8075,15 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const head = () => { const r = plResumo(pl), pct = r.total ? Math.round(r.lidos/r.total*100) : 0; return `<div class="mobile-card" style="margin-bottom:12px"><img src="${FIXED_SYSTEM_LOGO}" alt="Partner" style="height:40px"><h2 style="margin:8px 0 2px">📅 Meu calendário de leitura</h2><div class="sub">Olá, <b>${E(emp.nome)}</b> · ${E(pl.cargo)}</div>
       <div style="margin-top:10px;height:10px;background:var(--panel-2);border-radius:99px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div><small>${r.lidos} de ${r.total} procedimentos lidos (${pct}%)${r.atras?` · <b style="color:var(--red)">${r.atras} atrasado(s)</b>`:""}</small></div>`; };
     tela(`<div id="pl-head">${head()}</div><div class="mobile-card" id="pl-host"></div><p class="sub" style="font-size:12px;text-align:center;margin-top:10px">Ao clicar em "Li e compreendi" você declara que leu o procedimento e compreendeu o seu conteúdo. A leitura fica registrada com data.</p>`);
-    plMontarCalendario(app.querySelector("#pl-host"), pl, true, async mId => {
-      const act = { token, m: mId, d: plHoje(), at: new Date().toISOString() };
-      state.procLeiturasPend = [{ e: pl.employeeId, m: act.m, d: act.d, at: act.at }];
+    const registrar = async act => {
+      state.procLeiturasPend = [{ e: pl.employeeId, m: act.m, d: act.d, at: act.at, ...(act.q ? { q: act.q } : {}) }];
       if(window.firestoreProcLeitura){ await window.firestoreProcLeitura(act); plAplicarPendentes(); }
       else { plAplicarPendentes(); await saveState(); }
       app.querySelector("#pl-head").innerHTML = head();
-    });
+    };
+    plMontarCalendario(app.querySelector("#pl-host"), pl, true,
+      mId => registrar({ token, m: mId, d: plHoje(), at: new Date().toISOString() }),
+      (mId, q) => registrar({ token, m: mId, d: plHoje(), at: new Date().toISOString(), q }));
   }
 
   // Gera o arquivo PDF direto (sem depender da janela de impressão). Roda dentro da
