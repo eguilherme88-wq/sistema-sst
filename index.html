@@ -17689,6 +17689,7 @@ function renderPcmsoDash(root){
 
       <div class="layout-body">
         <div class="sidebar">
+          <div class="sb-toggle-rail"><button type="button" class="sb-toggle" id="btn-sidebar-toggle" title="Recolher menu" aria-label="Recolher menu" aria-expanded="true"><span class="sb-toggle-ico" aria-hidden="true">‹</span></button></div>
           <nav>${navItems}</nav>
           ${MODULE_FLOWCHARTS[currentModule] ? `<div class="theme-toggle-container flow-btn-container">
             <button type="button" class="btn-theme-toggle btn-flowchart" id="btn-flowchart" title="Ver o fluxograma do módulo">🔀 Fluxograma</button>
@@ -21358,6 +21359,54 @@ if('serviceWorker' in navigator && (location.protocol==='https:' || location.hos
   document.addEventListener("fullscreenchange",atualizar);
   document.addEventListener("webkitfullscreenchange",atualizar);
   window.sstFsBind(); // caso o cabeçalho já tenha sido desenhado antes deste script
+})();
+</script>
+<style>
+/* ===== Menu lateral recolhível (desktop) — botão no meio da borda ===== */
+.sidebar{position:relative;transition:width .22s ease,padding .22s ease}
+.sb-toggle-rail{position:absolute;top:0;bottom:0;right:-14px;width:28px;z-index:30;pointer-events:none}
+.sb-toggle{
+  pointer-events:auto;position:sticky;top:calc(50vh - 14px);margin-top:8px;
+  width:28px;height:28px;border-radius:50%;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink-dim);cursor:pointer;padding:0;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 2px 6px rgba(0,0,0,.15);font-size:18px;line-height:1;
+  transition:background .15s,color .15s,transform .15s;
+}
+.sb-toggle:hover{background:var(--panel-2);color:var(--ink);transform:scale(1.08)}
+.sb-toggle:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+.sb-toggle-ico{display:inline-block;transform:translateY(-1px);transition:transform .22s}
+body.sst-sb-collapsed .sidebar{width:0;padding-left:0;padding-right:0}
+body.sst-sb-collapsed .sidebar > :not(.sb-toggle-rail){visibility:hidden;overflow:hidden}
+body.sst-sb-collapsed .sb-toggle-rail{right:-30px}
+body.sst-sb-collapsed .sb-toggle-ico{transform:translateY(-1px) rotate(180deg)}
+@media (max-width:900px){
+  .sb-toggle-rail{display:none}
+  body.sst-sb-collapsed .sidebar{width:100%}
+  body.sst-sb-collapsed .sidebar > :not(.sb-toggle-rail){visibility:visible;overflow:visible}
+}
+@media print{.sb-toggle-rail{display:none}}
+@media (prefers-reduced-motion:reduce){.sidebar,.sb-toggle,.sb-toggle-ico{transition:none}}
+</style>
+<script>
+(function(){
+  var KEY="sst-sidebar-collapsed";
+  function sync(){
+    var c=document.body.classList.contains("sst-sb-collapsed");
+    var b=document.getElementById("btn-sidebar-toggle");
+    if(b){var t=c?"Expandir menu":"Recolher menu";b.title=t;b.setAttribute("aria-label",t);b.setAttribute("aria-expanded",c?"false":"true");}
+  }
+  function apply(c){
+    document.body.classList.toggle("sst-sb-collapsed",c);
+    try{localStorage.setItem(KEY,c?"1":"0");}catch(e){}
+    sync();
+  }
+  try{if(localStorage.getItem(KEY)==="1")document.body.classList.add("sst-sb-collapsed");}catch(e){}
+  document.addEventListener("click",function(e){
+    if(e.target.closest&&e.target.closest("#btn-sidebar-toggle"))apply(!document.body.classList.contains("sst-sb-collapsed"));
+  });
+  new MutationObserver(function(){if(document.getElementById("btn-sidebar-toggle"))sync();}).observe(document.body,{childList:true,subtree:true});
+  sync();
 })();
 </script>
 </body></html>
