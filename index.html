@@ -1389,6 +1389,19 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
       }catch(e){ if(colecao) throw e; }
     }
   };
+  // A marca do Arquivo Morto vale a do banco (só o Arquivo Morto a altera): tira da gravação
+  // os registros já transferidos e mantém as marcas, inclusive as retiradas por uma restauração.
+  function sstAplicarArquivoMorto(fresh, merged){
+    const am = (fresh && fresh.arquivoMorto && typeof fresh.arquivoMorto === "object") ? fresh.arquivoMorto : null;
+    if(am) merged.arquivoMorto = am; else delete merged.arquivoMorto;
+    if(!am) return merged;
+    for(const [lista, ids] of Object.entries(am)){
+      if(!ids || typeof ids !== "object" || !Array.isArray(merged[lista])) continue;
+      merged[lista] = merged[lista].filter(x => !(x && Object.prototype.hasOwnProperty.call(ids, String(x.id))));
+    }
+    return merged;
+  }
+  window.sstAplicarArquivoMorto = sstAplicarArquivoMorto;
   window.firestoreSetDoc = async (jsonString) => {
     // Tenta conservar a versão anterior. Se as regras do Firebase ainda não
     // autorizarem a coleção de backups, isso NÃO pode impedir o salvamento.
@@ -1431,6 +1444,13 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
           if(!merged) merged = JSON.parse(jsonString);
           if(freshObj && typeof window.portalMergeStates === "function") merged = window.portalMergeStates(freshObj, merged);
         }catch(portalMergeError){ console.warn("Mescla dos portais não aplicada:", portalMergeError); }
+        // Arquivo Morto Digital: registros com retenção vencida são transferidos para o
+        // Arquivo Morto (app da Lista Mestra), que deixa a marca em "arquivoMorto".
+        // Uma sessão aberta com dados antigos não pode trazê-los de volta.
+        try{
+          if(!merged) merged = JSON.parse(jsonString);
+          if(freshObj) sstAplicarArquivoMorto(freshObj, merged);
+        }catch(amError){ console.warn("Marcas do Arquivo Morto não aplicadas:", amError); }
         if(merged) delete merged.__procAplicadas;
         if(merged) out = JSON.stringify(merged);
       }
