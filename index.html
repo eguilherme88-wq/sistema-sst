@@ -3606,7 +3606,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     `, (ov)=>{
       ov.querySelector("#first-access-form").addEventListener("submit", async (e)=>{
         e.preventDefault();
-        stopEmployeeCamera();
+        // (havia aqui uma chamada a stopEmployeeCamera(), que não existe neste
+        // ponto do código e travava a troca obrigatória de senha)
         const data = Object.fromEntries(new FormData(e.target));
         const errDiv = ov.querySelector("#pass-error");
 
