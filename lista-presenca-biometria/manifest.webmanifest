@@ -1,0 +1,54 @@
+{
+  "id": "./?app=partner-lista-presenca-biometria",
+  "name": "Partner · Lista de Presença Biométrica",
+  "short_name": "Presença SST",
+  "description": "Lista de presença com biometria para os treinamentos do Plano Anual - Partner Sistema Modular de SST.",
+  "lang": "pt-BR",
+  "start_url": "./index.html?origem=app",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "window-controls-overlay",
+    "standalone"
+  ],
+  "orientation": "any",
+  "background_color": "#f3f4f6",
+  "theme_color": "#22a447",
+  "categories": [
+    "business",
+    "productivity",
+    "education"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://eguilherme88-wq.github.io/sistema-sst/lista-presenca-biometria/manifest.webmanifest"
+    }
+  ]
+}
