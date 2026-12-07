@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#22a447">
+<meta name="description" content="Lista de presença com biometria para os treinamentos do Plano Anual - Partner Sistema Modular de SST">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Presença SST">
+<meta name="application-name" content="Presença SST">
+<title>Partner · Lista de Presença Biométrica</title>
+<style>
+:root{
+  --bg:#f3f4f6; --card:#fff; --ink:#1f2937; --ink2:#374151; --muted:#6b7280; --line:#e5e7eb; --soft:#f3f4f6; --soft2:#eceef1; --input:#fff; --inline:#d1d5db;
+  --brand:#22a447; --acc:#e8a200; --acc-h:#cf9000;
+  --ok:#15803d; --okbg:#e7f6ec; --okbd:#b7e2c5; --warn:#b45309; --warnbg:#fdf1e1; --warnbd:#f5d5a8; --err:#b91c1c; --errbg:#fdecec; --errbd:#f3c4c4;
+  --info:#2563eb; --infobg:#e8effd; --infobd:#c5d6fb; --purple:#7c3aed; --purbg:#f1eafe; --purbd:#d9c8fb; --hover:#fff8e6; --signbg:#f6fcf8; --r:10px;
+}
+body.dark{
+  --bg:#0f1419; --card:#1a2029; --ink:#e5e7eb; --ink2:#d1d5db; --muted:#9ca3af; --line:#2d3540; --soft:#232a35; --soft2:#232a35; --input:#12171e; --inline:#3a4350;
+  --ok:#4ade80; --okbg:#14301f; --okbd:#1f5133; --warn:#fbbf24; --warnbg:#33270f; --warnbd:#5a4314; --err:#f87171; --errbg:#3a1717; --errbd:#5c2424;
+  --info:#60a5fa; --infobg:#15243d; --infobd:#22406b; --purple:#c4b5fd; --purbg:#2a2140; --purbd:#43356a; --hover:#2a2516; --signbg:#13221a;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;display:flex;flex-direction:column;min-height:100vh;transition:background .2s}
+a{color:var(--info)}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:14px 24px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.brand{font-size:30px;font-weight:700;color:var(--brand);letter-spacing:-.5px;line-height:1}
+.brand small{display:block;font-size:10px;font-weight:500;color:var(--brand);letter-spacing:0}
+.mod{display:flex;flex-direction:column;gap:4px}
+.mod span{font-size:12px;font-weight:600;color:var(--ink2)}
+.mod div{background:var(--soft2);border:1px solid var(--inline);border-radius:8px;padding:10px 14px;font-weight:600;min-width:320px}
+.hdr-r{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.pill{background:var(--soft);border:1px solid var(--line);border-radius:30px;padding:7px 14px;font-weight:600;color:var(--ink2)}
+.ibtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--soft);cursor:pointer;font-size:17px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+.ibtn:hover{filter:brightness(.95)}
+.sair{border-radius:22px;padding:0 16px;height:40px;border:1px solid var(--line);background:var(--soft);cursor:pointer;font-weight:700;color:var(--ink);font-size:14px;font-family:inherit}
+.sair:hover{background:var(--errbg);color:var(--err)}
+.layout{display:flex;flex:1}
+aside{width:225px;background:var(--card);border-right:1px solid var(--line);padding:18px 6px;flex-shrink:0;position:relative;transition:width .2s}
+aside .nav-b{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:none;border:none;padding:11px 12px;margin-bottom:4px;font-size:14px;color:var(--ink2);cursor:pointer;border-radius:6px;border-left:3px solid transparent;font-family:inherit;white-space:nowrap;overflow:hidden}
+aside .nav-b i{font-style:normal;width:20px;text-align:center;flex-shrink:0}
+aside .nav-b span{white-space:normal}
+aside .nav-b:hover{background:var(--soft)}
+aside .nav-b.active{background:var(--soft2);border-left-color:var(--acc);font-weight:700;color:var(--ink)}
+.toggle{position:absolute;right:-15px;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;z-index:5;box-shadow:0 1px 4px rgba(0,0,0,.12);font-size:15px;color:var(--ink);display:flex;align-items:center;justify-content:center}
+body.collapsed aside{width:62px}
+body.collapsed aside .nav-b span{display:none}
+body.collapsed aside .nav-b{justify-content:center;padding:11px 0}
+main{flex:1;padding:26px 40px;min-width:0}
+footer{text-align:center;font-size:12px;color:var(--muted);padding:12px;border-top:1px solid var(--line);background:var(--card)}
+h1{font-size:24px;margin:0}
+.sub{color:var(--muted);margin:4px 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin-bottom:18px}
+.card-h{padding:15px 18px;border-bottom:1px solid var(--line);font-weight:700;font-size:15px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.card-b{padding:18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;gap:12px;align-items:center}
+.kpi .ic{width:42px;height:42px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.kpi b{font-size:24px;display:block;line-height:1.1}
+.kpi span{font-size:12px;color:var(--muted)}
+.grid{display:grid;gap:12px}.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:900px){.g2,.g3,.g4{grid-template-columns:1fr}main{padding:16px}.mod div{min-width:0}}
+label{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin-bottom:5px}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--inline);border-radius:7px;font-size:14px;font-family:inherit;background:var(--input);color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(232,162,0,.3);border-color:var(--acc)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 15px;border-radius:7px;border:1px solid var(--inline);background:var(--soft);cursor:pointer;font-size:14px;font-weight:600;color:var(--ink);font-family:inherit}
+.btn:hover{filter:brightness(.96)}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}.btn.acc:hover{background:var(--acc-h)}
+.btn.grn{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.danger{color:var(--err);background:var(--card);border-color:var(--errbd)}
+.btn.sm{padding:5px 10px;font-size:12px}
+.btn.big{padding:18px 30px;font-size:18px;border-radius:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.right{margin-left:auto}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:10px;border-bottom:1px solid var(--line);font-family:ui-monospace,Consolas,monospace}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tag{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700;border:1px solid transparent;white-space:nowrap}
+.tag.ok{background:var(--okbg);color:var(--ok);border-color:var(--okbd)}.tag.warn{background:var(--warnbg);color:var(--warn);border-color:var(--warnbd)}
+.tag.err{background:var(--errbg);color:var(--err);border-color:var(--errbd)}.tag.info{background:var(--infobg);color:var(--info);border-color:var(--infobd)}
+.tag.pur{background:var(--purbg);color:var(--purple);border-color:var(--purbd)}
+.av{width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;flex-shrink:0}
+.av.sm{width:32px;height:32px;font-size:12px}
+.who{display:flex;gap:10px;align-items:center}.who small{display:block;color:var(--muted);font-size:12px}
+.alert{padding:12px 14px;border-radius:8px;margin-bottom:16px;line-height:1.5}
+.alert.warn{background:var(--warnbg);color:var(--warn);border:1px solid var(--warnbd)}
+.alert.err{background:var(--errbg);color:var(--err);border:1px solid var(--errbd)}
+.alert.info{background:var(--infobg);color:var(--info);border:1px solid var(--infobd)}
+.alert.ok{background:var(--okbg);color:var(--ok);border:1px solid var(--okbd)}
+.hidden{display:none!important}.muted{color:var(--muted)}
+.sign{text-align:center;padding:24px;border:2px dashed var(--okbd);border-radius:14px;background:var(--signbg)}
+.sign .fp{font-size:58px;line-height:1}
+.slist{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px;text-align:left;background:var(--card)}
+.slist>div{padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.slist>div:hover{background:var(--hover)}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);padding:12px 20px;border-radius:8px;color:#fff;font-weight:600;z-index:999;display:none;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:90vw}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:500;padding:16px}
+.modal{background:var(--card);border-radius:12px;padding:22px;width:100%;max-width:660px;max-height:90vh;overflow:auto;border:1px solid var(--line)}
+.modal h2{margin-top:0}
+.map-row{display:grid;grid-template-columns:160px 1fr;gap:10px;align-items:center;margin-bottom:8px}
+.map-row label{margin:0}
+code{background:var(--soft);padding:1px 5px;border-radius:4px}
+.btn-instalar{background:var(--brand);border-color:var(--brand);color:#fff;border-radius:22px;height:40px}
+.upill{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--soft);border-radius:30px;padding:4px 14px 4px 4px;cursor:pointer;font-family:inherit;color:var(--ink);text-align:left}
+.upill b{display:block;font-size:13px}.upill small{display:block;font-size:11px;color:var(--muted)}
+body.deslogado header,body.deslogado .layout,body.deslogado footer{display:none!important}
+#login{display:none}
+body.deslogado #login{display:flex;min-height:100vh;align-items:center;justify-content:center;padding:20px;background:linear-gradient(135deg,var(--bg),var(--soft))}
+.lcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:32px;width:100%;max-width:420px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
+.lcard .brand{text-align:center;margin-bottom:18px}
+.lcard input{margin-bottom:12px}
+#loginMsg{color:var(--err);font-weight:600;min-height:20px;margin:4px 0 8px;font-size:13px}
+.perm-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(max-width:700px){.perm-grid{grid-template-columns:1fr}}
+.perm{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:400;margin:0}
+.perm input{width:auto;margin-top:3px}.perm small{display:block;color:var(--muted);font-size:12px}
+.perm.bloq{opacity:.5;cursor:not-allowed}
+#printArea{display:none}
+@media print{
+  body{background:#fff;display:block;color:#000}
+  header,.layout,footer,#toast,.modal-bg{display:none!important}
+  #printArea{display:block!important;font-size:12px;color:#000}
+  #printArea table{font-size:11px}#printArea th{background:#eee!important;color:#000;font-family:inherit;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea td,#printArea th{border:1px solid #999;padding:5px}
+  @page{margin:14mm}
+}
+.p-head{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px}
+.p-info{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 14px;margin-bottom:12px}
+.p-info b{display:block;font-size:10px;text-transform:uppercase;color:#444}
+.p-sign{display:flex;gap:60px;margin-top:50px}.p-sign div{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">Partner<small>sistema modular de SST</small></div>
+  <div class="mod"><span>Módulos do sistema</span><div>🎓 Treinamentos · Lista de Presença</div></div>
+  <div class="hdr-r">
+    <span id="hdrSrc"></span><span id="hdrSync" class="muted"></span><span class="pill" id="hdrBio"></span>
+    <button class="btn btn-instalar hidden" onclick="instalarApp()" title="Instalar no computador, celular ou tablet">📲 Instalar app</button>
+    <button class="upill" onclick="minhaConta()" title="Minha conta / alterar senha"><span class="av sm" id="uAv"></span><span><b id="uNome"></b><small id="uNivel"></small></span></button>
+    <button class="ibtn" id="btnTema" title="Alternar tema claro/escuro" onclick="alternarTema()">🌙</button>
+    <button class="ibtn" id="btnFull" title="Tela cheia" onclick="telaCheia()">⛶</button>
+    <button class="sair" title="Sair do sistema" onclick="sair()">🚪 Sair</button>
+  </div>
+</header>
+
+<div class="layout">
+<aside id="nav">
+  <button class="nav-b active" data-tab="painel" data-perm="painel" title="Dashboard de Presença"><i>📊</i><span>Dashboard de Presença</span></button>
+  <button class="nav-b" data-tab="presenca" data-perm="presenca" title="Registrar Presença"><i>🖐️</i><span>Registrar Presença</span></button>
+  <button class="nav-b" data-tab="extras" data-perm="extras" title="Treinamentos fora do plano"><i>➕</i><span>Treinamentos fora do Plano</span></button>
+  <button class="nav-b" data-tab="hist" data-perm="hist" title="Listas e Relatórios"><i>📋</i><span>Listas e Relatórios</span></button>
+  <button class="nav-b" data-tab="bio" data-perm="bio" title="Funcionários e Biometria"><i>👥</i><span>Funcionários e Biometria</span></button>
+  <button class="nav-b" data-tab="usuarios" data-perm="usuarios" title="Usuários e Acessos"><i>🔐</i><span>Usuários e Acessos</span></button>
+  <button class="nav-b" data-tab="integ" data-perm="integ" title="Integração com o SST"><i>🔗</i><span>Integração com o SST</span></button>
+  <button class="nav-b" data-tab="config" data-perm="config" title="Configurações"><i>⚙️</i><span>Configurações</span></button>
+  <button class="toggle" id="btnMenu" title="Recolher/expandir menu" onclick="alternarMenu()">‹</button>
+</aside>
+
+<main>
+  <div id="globalAlert"></div>
+
+  <!-- PAINEL -->
+  <section id="tab-painel">
+    <h1>Dashboard de Presença</h1>
+    <p class="sub">Execução do Plano Anual de Treinamento com base nas listas assinadas por biometria.</p>
+    <div class="kpis" id="kpis"></div>
+    <div class="card">
+      <div class="card-h">🔎 Plano Anual de Treinamento <span class="muted" style="font-weight:400">(dados do Sistema SST)</span>
+        <div class="right row" style="font-weight:400">
+          <input id="pnBusca" placeholder="Buscar treinamento…" style="width:240px" oninput="renderPainel()">
+          <select id="pnAno" style="width:100px"></select>
+          <select id="pnMes" style="width:140px" onchange="renderPainel()"></select>
+        </div>
+      </div>
+      <div id="pnLista"></div>
+    </div>
+  </section>
+
+  <!-- PRESENÇA -->
+  <section id="tab-presenca" class="hidden">
+    <div id="pAbrir">
+      <h1>Registrar Presença</h1>
+      <p class="sub">O responsável escolhe o treinamento (do Plano Anual ou fora do plano) e abre a lista. Os funcionários assinam com biometria.</p>
+      <div class="card"><div class="card-h">📝 Abrir lista de presença</div><div class="card-b">
+        <div class="grid g3">
+          <div style="grid-column:span 3"><label>Treinamento</label>
+            <div class="row" style="flex-wrap:nowrap"><select id="pTrein"></select>
+            <button class="btn" data-perm="extras" style="white-space:nowrap" onclick="formExtra(null,true)">➕ Treinamento fora do plano</button></div></div>
+          <div><label>Data</label><input type="date" id="pData"></div>
+          <div><label>Hora início</label><input type="time" id="pIni"></div>
+          <div><label>Hora término</label><input type="time" id="pFim"></div>
+          <div><label>Instrutor / Responsável</label><input id="pInstr"></div>
+          <div><label>Local</label><input id="pLocal" placeholder="Ex.: Sala de treinamento"></div>
+          <div><label>Turma / Observação</label><input id="pObs" placeholder="Opcional"></div>
+        </div>
+        <div class="row" style="margin-top:16px"><button class="btn acc" onclick="abrirSessao()">+ Abrir lista de presença</button></div>
+      </div></div>
+      <div id="sessoesAbertas"></div>
+    </div>
+
+    <div id="pAtiva" class="hidden">
+      <div class="card"><div class="card-b row">
+        <div><span class="tag warn">LISTA ABERTA</span><h1 style="margin:6px 0 2px" id="saTitulo"></h1><div class="muted" id="saInfo"></div></div>
+        <div class="right row">
+          <button class="btn" data-perm="exportar" onclick="imprimirSessao(sessaoAtiva)">🖨️ Imprimir</button>
+          <button class="btn" onclick="fecharVisao()">← Voltar</button>
+          <button class="btn danger" data-perm="encerrar" onclick="encerrarSessao()">Encerrar lista</button>
+        </div>
+      </div></div>
+      <div class="grid g2">
+        <div class="card"><div class="card-b"><div class="sign">
+          <div class="fp">🖐️</div>
+          <h2 style="margin:10px 0 4px">Assinar presença</h2>
+          <p class="muted" style="margin:0 0 18px">Clique no botão e posicione o dedo no leitor.</p>
+          <button class="btn grn big" onclick="assinarIdentificar()">Assinar com biometria</button>
+          <p class="muted" style="font-size:13px;margin:18px 0 6px">ou localize seu nome na lista e assine:</p>
+          <div class="row" style="flex-wrap:nowrap">
+            <input id="saBusca" placeholder="Filtrar por nome ou matrícula…" oninput="renderBuscaAssinar()">
+            <select id="saSetor" style="width:190px" onchange="renderBuscaAssinar()"></select>
+          </div>
+          <div class="row" style="margin-top:6px;font-size:12px"><span class="muted" id="saResInfo"></span>
+            <label class="right" style="display:flex;gap:6px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="saPend" style="width:auto" onchange="renderBuscaAssinar()"> Só quem ainda não assinou</label>
+            <label id="saPrevBox" style="display:flex;gap:6px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="saPrev" style="width:auto" onchange="renderBuscaAssinar()"> Só participantes previstos no plano</label></div>
+          <div class="slist" id="saRes"></div>
+        </div></div></div>
+        <div class="card"><div class="card-h">👥 Presentes <span class="right tag info" id="saCont"></span></div><div id="saLista"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HISTÓRICO -->
+  <section id="tab-hist" class="hidden">
+    <div class="row"><div><h1>Listas e Relatórios</h1><p class="sub">Listas de presença registradas, impressão e exportação.</p></div>
+      <div class="right row"><select id="hAno" style="width:100px" onchange="renderHist()"></select><button class="btn" data-perm="exportar" onclick="exportCSV()">⬇️ Exportar CSV</button></div></div>
+    <div class="card"><div class="card-h">📋 Listas de presença</div><div id="hLista"></div></div>
+    <div class="card"><div class="card-h">👤 Histórico por funcionário
+      <select id="hFunc" class="right" style="width:340px;font-weight:400" onchange="renderHistFunc()"></select></div>
+      <div class="card-b" id="hFuncLista"></div></div>
+  </section>
+
+  <!-- USUÁRIOS -->
+  <section id="tab-usuarios" class="hidden">
+    <div class="row"><div><h1>🔐 Usuários e Matriz de Acesso</h1><p class="sub" id="uRegra"></p></div>
+      <button class="btn acc right" onclick="formUsuario()">+ Novo usuário</button></div>
+    <div class="card"><div class="card-h">👥 Usuários</div><div id="uLista"></div></div>
+    <div class="card"><div class="card-h">🔐 Matriz de acesso</div><div id="uMatriz"></div></div>
+    <div class="card"><div class="card-h">ℹ️ Níveis de acesso</div><div class="card-b" style="line-height:1.7">
+      <span class="tag err">Administrador</span> acesso total; cria e define os acessos de Masters e Usuários.<br>
+      <span class="tag pur">Master</span> acessos definidos pelo Administrador; cria e define os acessos somente dos Usuários (apenas com permissões que ele possui).<br>
+      <span class="tag info">Usuário</span> acessos definidos pelo Administrador ou por um Master.</div></div>
+  </section>
+
+  <!-- FORA DO PLANO -->
+  <section id="tab-extras" class="hidden">
+    <div class="row"><div><h1>➕ Treinamentos fora do Plano</h1>
+      <p class="sub">Treinamentos não previstos no Plano Anual (emergenciais, por solicitação, mudança de função, exigência de cliente etc.).</p></div>
+      <button class="btn acc right" onclick="formExtra()">+ Novo treinamento</button></div>
+    <div class="card"><div class="card-h">📚 Treinamentos cadastrados
+      <div class="right row" style="font-weight:400"><input id="xBusca" placeholder="Buscar…" style="width:240px" oninput="renderExtras()"><select id="xAno" style="width:100px"></select></div></div>
+      <div id="xLista"></div></div>
+  </section>
+
+  <!-- BIOMETRIA -->
+  <section id="tab-bio" class="hidden">
+    <div class="row"><div><h1>👥 Funcionários e Biometria</h1>
+    <p class="sub">Todos os colaboradores de <b>Geral / Pessoas → Funcionários</b> do Partner. Quem já tem biometria digital no Cadastro Geral assina direto; para os demais, cadastre aqui.</p></div>
+    <button class="btn right" data-perm="exportar" onclick="exportFuncCSV()">⬇️ Exportar lista</button></div>
+    <div class="kpis" id="bioKpis"></div>
+    <div class="card">
+      <div class="card-h">🔎 Filtros de pesquisa
+        <div class="right row" style="font-weight:400">
+          <input id="bBusca" placeholder="Nome, matrícula, cargo…" style="width:260px" oninput="renderBio()">
+          <select id="bSetor" style="width:200px" onchange="renderBio()"></select>
+          <select id="bSit" style="width:170px" onchange="renderBio()"><option value="">Todas</option><option value="1">Com biometria</option><option value="0">Sem biometria</option></select>
+          <span class="muted" id="bInfo" style="font-size:13px"></span>
+        </div>
+      </div>
+      <div id="bLista"></div>
+    </div>
+  </section>
+
+  <!-- INTEGRAÇÃO -->
+  <section id="tab-integ" class="hidden">
+    <div class="row"><div><h1>🔗 Integração com o Partner</h1>
+      <p class="sub">Funcionários, Plano Anual de Treinamento, usuários e biometrias são lidos direto do banco do <b>Partner · Sistema Modular de SST</b>, sem cadastro duplicado.</p></div>
+      <button class="btn acc right" onclick="atualizarAgora()">🔄 Atualizar agora</button></div>
+    <div id="integStatus"></div>
+    <div class="card"><div class="card-h">📊 Dados lidos do Partner</div><div id="integDet"></div></div>
+    <div class="card"><div class="card-h">ℹ️ Como funciona</div><div class="card-b" style="line-height:1.7">
+      • <b>Somente leitura</b> do Partner: este módulo não altera o cadastro de funcionários, o Plano Anual nem os usuários.<br>
+      • As listas de presença, as biometrias cadastradas aqui, os treinamentos fora do plano e os acessos ficam em <b>documentos próprios</b> do mesmo banco, compartilhados entre todos os computadores, celulares e tablets.<br>
+      • Funcionários que já têm <b>biometria digital no Cadastro Geral</b> do Partner assinam sem novo cadastro.<br>
+      • Sem internet, o módulo continua funcionando com a última cópia e envia as assinaturas quando a conexão voltar.</div></div>
+    </section>
+
+  <!-- CONFIG -->
+  <section id="tab-config" class="hidden">
+    <h1>Configurações</h1><p class="sub">Dados do relatório, modo de teste e backup das listas.</p>
+    <div class="card"><div class="card-h">🏭 Empresa</div><div class="card-b">
+      <div class="grid g2"><div><label>Nome da empresa (cabeçalho da lista)</label><input id="cEmp"></div><div><label>Unidade / CNPJ</label><input id="cUni"></div></div>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:16px"><input type="checkbox" id="cDemo" style="width:auto"> Modo demonstração (biometria simulada – apenas para testes)</label>
+      <p class="muted" style="font-size:13px;margin:4px 0 14px">Assinaturas feitas neste modo ficam marcadas como <b>SIMULADA</b>.</p>
+      <div style="max-width:520px;margin-bottom:14px"><label>Encerrar sessão após inatividade (minutos)</label><input id="cTimeout" type="number" min="5" max="480" style="max-width:140px"></div>
+      <div style="max-width:520px;margin-bottom:14px"><label>Endereço ao clicar em "Sair" (tela de login / início do Sistema SST)</label><input id="cSair" placeholder="Ex.: index.html ou /login"></div>
+      <button class="btn acc" onclick="salvarConfig()">Salvar</button>
+    </div></div>
+    <div class="card"><div class="card-h">💾 Backup do módulo de presença</div><div class="card-b">
+      <p class="muted" style="margin-top:0">Os dados já ficam salvos no banco do Partner. O backup é uma cópia extra (listas, biometrias cadastradas aqui, fora do plano e acessos).</p>
+      <div class="row">
+        <button class="btn" onclick="exportBackup()">⬇️ Exportar backup</button>
+        <label class="btn" style="margin:0">⬆️ Importar backup<input type="file" accept=".json" style="display:none" onchange="importBackup(this)"></label>
+        <button class="btn danger right" onclick="limparTudo()">🧹 Limpar cópia local deste aparelho</button>
+      </div>
+    </div></div>
+  </section>
+</main>
+</div>
+
+<footer>© <span id="ano"></span> Partner · Sistema Modular de SST · Módulo Lista de Presença Biométrica</footer>
+<div id="login">
+  <div class="lcard">
+    <div class="brand">Partner<small>sistema modular de SST</small></div>
+    <h2 style="text-align:center;margin:0 0 4px">Lista de Presença Biométrica</h2>
+    <p class="muted" style="text-align:center;margin:0 0 20px">Módulo de Treinamentos · entre com seu usuário e senha do Partner</p>
+    <form id="loginForm" onsubmit="event.preventDefault();fazerLogin()">
+      <label>Usuário do Partner</label><input id="lLogin" autocomplete="username" autocapitalize="none">
+      <label>Senha</label><input id="lSenha" type="password" autocomplete="current-password">
+      <div id="loginMsg"></div>
+      <button class="btn acc" style="width:100%;justify-content:center;padding:12px" type="submit">Entrar</button>
+    </form>
+    <div style="text-align:center;margin-top:16px"><button class="btn btn-instalar hidden" onclick="instalarApp()">📲 Instalar app</button></div>
+    <div class="row" style="justify-content:center;margin-top:14px">
+      <button class="ibtn" onclick="alternarTema()" title="Tema claro/escuro">🌓</button><button class="ibtn" onclick="telaCheia()" title="Tela cheia">⛶</button></div>
+  </div>
+</div>
+<style id="permCSS"></style>
+<div id="printArea"></div><div id="toast"></div><div id="modalRoot"></div>
+
+<script>
+/* =====================================================================
+   DADOS
+   • Funcionários, Plano Anual de Treinamento e usuários vêm do banco do
+     Partner (Firebase · documento sst_erp_state/main) — SOMENTE LEITURA.
+   • Os dados deste módulo (listas de presença, biometrias cadastradas aqui,
+     treinamentos fora do plano, acessos e configurações) ficam em documentos
+     PRÓPRIOS no mesmo banco (sst_erp_state/lista_presenca_*), sem alterar o
+     documento principal do Partner. Há cópia local para funcionar sem internet;
+     as alterações são enviadas assim que a conexão voltar.
+   ===================================================================== */
+const KEY = 'partner_lista_presenca_biometria';
+const FIREBASE_VER = '10.13.2';
+const FIREBASE_CFG = {
+  apiKey: "AIzaSyCNBULMuGq6-QjnhKmyzeBRvKy1euFcmTQ",
+  authDomain: "modulo-sst.firebaseapp.com",
+  projectId: "modulo-sst",
+  storageBucket: "modulo-sst.firebasestorage.app",
+  messagingSenderId: "984922559634",
+  appId: "1:984922559634:web:80785c20a4add0526d424b"
+};
+const COL = 'sst_erp_state', DOC_SST = 'main', DOC_MOD = 'lista_presenca_main';
+const DOC_SES = m => `lista_presenca_sessoes_${m}`;
+const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const MES3 = MESES.map(m => m.slice(0,3));
+let db = load(), sst = null, sstUsers = [], sstAt = null, sessaoAtiva = null, cache = null, fb = null;
+let sync = {estado:'local', at:null, erro:''}, meses = [];
+
+function load(){
+  const base = {creds:{}, extras:[], perms:{}, config:{}, sessions:[], pend:{}, sstCache:null, meses:[]};
+  try{ const d = JSON.parse(localStorage.getItem(KEY)); if(d && d.sessions) return Object.assign(base, d); }catch(e){}
+  return base;
+}
+function salvarLocal(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ console.warn('Cópia local', e); } }
+function save(){ salvarLocal(); agendarSync(); atualizarStatusSync(); }
+const touch = (tipo, id, v = 1) => { (db.pend[tipo] = db.pend[tipo] || {})[id] = v; };
+const touchSes = s => touch('ses', s.id, s.data.slice(0,7) + '|' + Date.now() + Math.random().toString(36).slice(2,6));
+const mesDe = v => String(v).split('|')[0];
+const pendentes = () => Object.values(db.pend || {}).reduce((a,o) => a + Object.keys(o || {}).length, 0);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtData = d => d ? d.split('-').reverse().join('/') : '';
+const fmtDT = iso => { const d = new Date(iso); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR'); };
+const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+const iniciais = n => String(n||'?').trim().split(/\s+/).filter(Boolean).map((p,i,a) => i===0||i===a.length-1 ? p[0] : '').join('').toUpperCase().slice(0,2);
+const corAv = s => ['#3d7a8c','#5b3d8c','#8c3d5e','#3d5e8c','#6b4fa0','#2f7d5b','#a0553d'][[...String(s)].reduce((a,c)=>a+c.charCodeAt(0),0)%7];
+function toast(msg, tipo='ok'){ const t=$('toast'); t.textContent=msg; t.style.background={ok:'#15803d',err:'#b91c1c',info:'#2563eb'}[tipo]; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',3800); }
+
+/* ============================ BANCO DO PARTNER (Firebase) ============================ */
+async function fbInit(){
+  if(fb) return fb;
+  const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/`;
+  const A = await import(base + 'firebase-app.js'), F = await import(base + 'firebase-firestore.js');
+  const app = A.getApps().find(a => a.name === 'lista-presenca') || A.initializeApp(FIREBASE_CFG, 'lista-presenca');
+  const fdb = F.getFirestore(app);
+  return fb = {F, fdb, ref: id => F.doc(fdb, COL, id)};
+}
+function parseData(v){
+  const s = String(v ?? '').trim(); let m;
+  if((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) return `${m[1]}-${m[2]}-${m[3]}`;
+  if((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  return '';
+}
+function mapearSST(st){
+  const employees = (st.employees || []).map(e => ({
+    id:String(e.id), nome:e.nome || '(sem nome)', matricula:String(e.matricula || ''), setor:e.setor || '', cargo:e.cargo || e.funcao || '',
+    sstCred: e.biometricCredentialId && e.biometricType !== 'facial' ? e.biometricCredentialId : ''
+  }));
+  const trainings = (st.annualTrainingPlan || []).map(p => {
+    const data = parseData(p.dataPrevista || p.dataInicio || '');
+    return {id:String(p.id), titulo:p.treinamento || p.curso || p.titulo || '(sem título)', codigo:p.norma || '', tipo:p.modalidade || '',
+      data, mes:+p.mes || (data ? +data.slice(5,7) : null), ano:+p.ano || (data ? +data.slice(0,4) : new Date().getFullYear()),
+      carga:String(p.cargaHoraria ?? '').replace(/[^\d.,]/g,'').replace(',','.'), instrutor:p.responsavel || '', publico:p.publico || '',
+      situacao:p.status || 'Planejado', conteudo:p.observacoes || '', participantes:(p.participantes || p.participantIds || p.employeeIds || []).map(String)};
+  });
+  return {employees, trainings, empresa:st.company?.razaoSocial || ''};
+}
+async function lerSST(){
+  const {F, ref} = await fbInit();
+  const snap = await F.getDoc(ref(DOC_SST));
+  if(!snap.exists()) throw new Error('Banco de dados do Partner não encontrado.');
+  const st = JSON.parse(snap.data().json || '{}');
+  sstUsers = st.usersDb || [];
+  sst = mapearSST(st); sstAt = new Date().toISOString();
+  db.sstCache = sst; cache = null; salvarLocal();
+  return sst;
+}
+function dados(){
+  if(cache) return cache;
+  const base = sst || db.sstCache || {employees:[], trainings:[]};
+  const trainings = base.trainings.slice();
+  (db.extras || []).forEach(x => trainings.push({...x, foraPlano:true, participantes:[], mes:x.data ? +x.data.slice(5,7) : null, ano:x.data ? +x.data.slice(0,4) : new Date().getFullYear(), situacao:'Fora do plano'}));
+  return cache = {employees:base.employees, trainings};
+}
+const getE = id => dados().employees.find(e => e.id === id);
+const getT = id => dados().trainings.find(t => t.id === id);
+const temBio = e => !!(e && (db.creds[e.id] || e.sstCred));
+
+/* ============================ SINCRONIZAÇÃO ============================ */
+let syncTimer = null, sincronizando = false, deNovo = false;
+function agendarSync(){ clearTimeout(syncTimer); syncTimer = setTimeout(() => sincronizar(false), 700); }
+function mesclarSessao(r, l){
+  if(!r) return l; if(!l) return r;
+  const o = {...r, ...l};
+  const pres = new Map();
+  [...(r.presencas || []), ...(l.presencas || [])].forEach(p => { const a = pres.get(p.empId); if(!a || p.ts < a.ts) pres.set(p.empId, p); });
+  o.presencas = [...pres.values()].sort((a,b) => a.ts.localeCompare(b.ts));
+  const enc = [r, l].find(x => x.status === 'encerrada');
+  if(enc) Object.assign(o, {status:'encerrada', encerradaEm:enc.encerradaEm, encerradaPor:enc.encerradaPor});
+  return o;
+}
+async function sincronizar(completo){
+  if(!usuario) return;
+  if(sincronizando){ deNovo = true; return; }
+  sincronizando = true; sync.estado = 'sync'; atualizarStatusSync();
+  const snap = JSON.parse(JSON.stringify(db.pend || {}));
+  try{
+    const {F, fdb, ref} = await fbInit();
+    // 1) Documento principal do módulo (biometrias, fora do plano, acessos, configurações)
+    let principal = null;
+    await F.runTransaction(fdb, async tx => {
+      const s = await tx.get(ref(DOC_MOD));
+      const r = s.exists() ? JSON.parse(s.data().json || '{}') : {};
+      const out = {creds:r.creds || {}, extras:r.extras || [], perms:r.perms || {}, config:r.config || {}, meses:r.meses || []};
+      let mudou = !s.exists();
+      for(const id in (snap.creds || {})){ mudou = true; if(db.creds[id]) out.creds[id] = db.creds[id]; else delete out.creds[id]; }
+      for(const id in (snap.perms || {})){ mudou = true; if(db.perms[id]) out.perms[id] = db.perms[id]; else delete out.perms[id]; }
+      for(const id in (snap.extras || {})){ mudou = true; const l = db.extras.find(x => x.id === id); out.extras = out.extras.filter(x => x.id !== id); if(l) out.extras.push(l); }
+      if(snap.config?.cfg){ mudou = true; out.config = {...db.config}; }
+      const ms = new Set(out.meses); Object.values(snap.ses || {}).forEach(v => ms.add(mesDe(v))); db.sessions.forEach(x => ms.add(x.data.slice(0,7)));
+      if(ms.size !== out.meses.length){ mudou = true; out.meses = [...ms].sort(); }
+      if(mudou) tx.set(ref(DOC_MOD), {json:JSON.stringify(out), atualizadoPor:usuario.nome, updatedAt:F.serverTimestamp()});
+      principal = out;
+    });
+    const aindaPend = t => (db.pend[t] || {});
+    for(const id in principal.creds) if(!aindaPend('creds')[id] || snap.creds?.[id]) db.creds[id] = principal.creds[id];
+    for(const id in db.creds) if(!(id in principal.creds) && !aindaPend('creds')[id]) delete db.creds[id];
+    for(const id in principal.perms) if(!aindaPend('perms')[id] || snap.perms?.[id]) db.perms[id] = principal.perms[id];
+    for(const id in db.perms) if(!(id in principal.perms) && !aindaPend('perms')[id]) delete db.perms[id];
+    db.extras = [...principal.extras.filter(x => !aindaPend('extras')[x.id] || snap.extras?.[x.id]), ...db.extras.filter(x => aindaPend('extras')[x.id] && !snap.extras?.[x.id])];
+    if(!aindaPend('config').cfg || snap.config?.cfg) db.config = {...principal.config};
+    db.meses = principal.meses;
+    // 2) Listas de presença: um documento por mês (limite de 1 MB por documento do Firestore)
+    const mesAtual = hoje().slice(0,7);
+    const alvo = new Set(Object.values(snap.ses || {}).map(mesDe));
+    if(completo) principal.meses.forEach(m => alvo.add(m));
+    alvo.add(mesAtual); db.sessions.filter(x => x.status === 'aberta').forEach(x => alvo.add(x.data.slice(0,7)));
+    for(const m of alvo){
+      const ids = Object.keys(snap.ses || {}).filter(id => mesDe(snap.ses[id]) === m);
+      let lista;
+      if(ids.length){
+        await F.runTransaction(fdb, async tx => {
+          const s = await tx.get(ref(DOC_SES(m)));
+          const mapa = new Map((s.exists() ? JSON.parse(s.data().json || '[]') : []).map(x => [x.id, x]));
+          ids.forEach(id => { const l = db.sessions.find(x => x.id === id); if(l) mapa.set(id, mesclarSessao(mapa.get(id), l)); else mapa.delete(id); });
+          lista = [...mapa.values()];
+          const json = JSON.stringify(lista);
+          if(json.length > 950000) throw new Error(`O mês ${m} atingiu o limite de armazenamento.`);
+          tx.set(ref(DOC_SES(m)), {json, mes:m, updatedAt:F.serverTimestamp()});
+        });
+      } else {
+        const s = await F.getDoc(ref(DOC_SES(m)));
+        lista = s.exists() ? JSON.parse(s.data().json || '[]') : [];
+      }
+      // Junta o que veio do banco com o que existe neste aparelho (assinaturas nunca se perdem).
+      const locais = db.sessions.filter(x => x.data.slice(0,7) === m);
+      const remotos = new Set(lista.map(x => x.id));
+      const pendAgora = db.pend.ses || {};
+      db.sessions = [...db.sessions.filter(x => x.data.slice(0,7) !== m),
+        ...lista.map(x => mesclarSessao(x, locais.find(y => y.id === x.id))),
+        ...locais.filter(x => !remotos.has(x.id) && pendAgora[x.id] && !ids.includes(x.id))];
+    }
+    // 3) Limpa as pendências enviadas
+    for(const t in snap){ for(const id in snap[t]){ if(db.pend[t] && JSON.stringify(db.pend[t][id]) === JSON.stringify(snap[t][id])) delete db.pend[t][id]; } }
+    sync = {estado:'ok', at:new Date().toISOString(), erro:''};
+    cache = null; salvarLocal();
+  }catch(e){
+    console.warn('Sincronização', e);
+    sync = {estado:'erro', at:sync.at, erro:e.message || String(e)};
+  }finally{
+    sincronizando = false; atualizarStatusSync(); if(usuario) aplicarPerms();
+    const a = document.querySelector('#nav .nav-b.active');
+    if(a && !document.querySelector('.modal-bg') && !['presenca','config'].includes(a.dataset.tab)) abrirAba(a.dataset.tab, true);
+    else if(a && a.dataset.tab === 'presenca' && sessaoAtiva) mostrarSessao(true);
+    if(deNovo){ deNovo = false; agendarSync(); }
+  }
+}
+function atualizarStatusSync(){
+  const el = $('hdrSync'); if(!el) return;
+  const p = pendentes();
+  el.textContent = sync.estado === 'sync' ? '⏳ Sincronizando…'
+    : sync.estado === 'erro' ? `⚠️ Sem conexão${p ? ' · ' + p + ' pendente(s)' : ''}`
+    : sync.estado === 'ok' ? `☁️ Sincronizado ${new Date(sync.at).toLocaleTimeString('pt-BR').slice(0,5)}${p ? ' · ' + p + ' pendente(s)' : ''}`
+    : '💾 Cópia local';
+  el.title = sync.erro || 'Dados salvos no banco do Partner (Firebase)';
+}
+setInterval(() => { if(usuario && navigator.onLine) sincronizar(false); }, 60000);
+setInterval(() => { if(usuario && navigator.onLine) lerSST().then(() => { cache = null; checarAmbiente(); }).catch(() => {}); }, 300000);
+window.addEventListener('online', () => usuario && sincronizar(false));
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && usuario) sincronizar(false); });
+
+/* ============================ BIOMETRIA (WebAuthn/FIDO2) ============================ */
+const b64u = buf => { let s=''; new Uint8Array(buf).forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const fromB64u = s => { s = s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer; };
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+const bioOK = () => !!(window.isSecureContext && window.PublicKeyCredential && navigator.credentials);
+const demo = () => !!pref.demo;
+
+async function checarAmbiente(){
+  let h = '';
+  if(!sst && !db.sstCache) h += `<div class="alert err"><b>Sem conexão com o banco do Partner.</b> Funcionários e Plano Anual ainda não foram carregados. <a href="#" onclick="atualizarAgora();return false">Tentar novamente</a></div>`;
+  else if(!sst) h += `<div class="alert warn"><b>Sem conexão com o Partner.</b> Usando a última cópia salva neste aparelho; as assinaturas serão enviadas quando a internet voltar.</div>`;
+  if(demo()){ h += `<div class="alert warn"><b>Modo demonstração ativo.</b> A biometria está sendo simulada.</div>`; $('hdrBio').textContent = '⚠️ Biometria simulada'; }
+  else if(!bioOK()){ h += `<div class="alert err"><b>Biometria indisponível.</b> O navegador só libera o leitor biométrico quando o sistema é aberto por <b>https://</b> ou <b>http://localhost</b>.</div>`; $('hdrBio').textContent = '❌ Biometria indisponível'; }
+  else { let p = false; try{ p = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); }catch(e){} $('hdrBio').textContent = p ? '✅ Leitor biométrico detectado' : '🔑 Biometria via celular/chave FIDO2'; }
+  $('globalAlert').innerHTML = h;
+  const d = dados(); $('hdrSrc').textContent = `🔗 Partner: ${d.employees.length} funcionários · ${d.trainings.filter(t => !t.foraPlano).length} no plano`; atualizarStatusSync();
+}
+
+async function cadastrarBiometria(empId){ if(!exigir('bioCad')) return;
+  const e = getE(empId); if(!e) return;
+  if(demo()){
+    if(!confirm(`[SIMULAÇÃO] Cadastrar biometria simulada para ${e.nome}?`)) return;
+    db.creds[empId] = {id:'demo-' + uid(), demo:true, data:new Date().toISOString(), nome:e.nome, matricula:e.matricula};
+    touch('creds', empId); save(); renderBio(); return toast('Biometria simulada cadastrada');
+  }
+  if(!bioOK()) return toast('Biometria indisponível. Abra por https ou localhost.', 'err');
+  try{
+    const c = await navigator.credentials.create({publicKey:{
+      challenge:rnd(32), rp:{name:'Partner SST - Lista de Presença'},
+      user:{id:new TextEncoder().encode(empId).slice(0,64), name:e.matricula || e.nome, displayName:e.nome},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      authenticatorSelection:{userVerification:'required', residentKey:'preferred', requireResidentKey:false},
+      timeout:90000, attestation:'none'}});
+    let pk = null, alg = null;
+    try{ if(c.response.getPublicKey){ pk = b64u(c.response.getPublicKey()); alg = c.response.getPublicKeyAlgorithm(); } }catch(x){}
+    db.creds[empId] = {id:b64u(c.rawId), pk, alg, data:new Date().toISOString(), nome:e.nome, matricula:e.matricula};
+    touch('creds', empId); save(); renderBio(); toast(`Biometria cadastrada: ${e.nome}`);
+  }catch(x){ console.error(x); toast(x.name === 'NotAllowedError' ? 'Cadastro cancelado ou tempo esgotado.' : 'Falha: ' + x.message, 'err'); }
+}
+function removerBiometria(empId){ if(!exigir('bioCad')) return; if(!confirm('Remover a biometria cadastrada deste funcionário?')) return; delete db.creds[empId]; touch('creds', empId); save(); renderBio(); }
+
+function derToRaw(der){
+  const b = new Uint8Array(der); let i = 2; if(b[1] & 0x80) i = 2 + (b[1] & 0x7f);
+  const rd = () => { i++; const l = b[i++]; let v = b.slice(i, i+l); i += l; while(v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
+  const r = rd(), s = rd(), raw = new Uint8Array(64); raw.set(r, 0); raw.set(s, 32); return raw.buffer;
+}
+async function verificar(a, cred, challenge){
+  const r = a.response, auth = new Uint8Array(r.authenticatorData);
+  const cd = JSON.parse(new TextDecoder().decode(r.clientDataJSON));
+  if(cd.type !== 'webauthn.get' || cd.challenge !== b64u(challenge)) return {ok:false, motivo:'desafio inválido'};
+  if(!(auth[32] & 4)) return {ok:false, motivo:'o dispositivo não confirmou a biometria'};
+  let sigOk = null;
+  if(cred.pk){
+    try{
+      const h = await crypto.subtle.digest('SHA-256', r.clientDataJSON);
+      const data = new Uint8Array(auth.length + 32); data.set(auth); data.set(new Uint8Array(h), auth.length);
+      if(cred.alg === -7){
+        const k = await crypto.subtle.importKey('spki', fromB64u(cred.pk), {name:'ECDSA', namedCurve:'P-256'}, false, ['verify']);
+        sigOk = await crypto.subtle.verify({name:'ECDSA', hash:'SHA-256'}, k, derToRaw(r.signature), data);
+      } else {
+        const k = await crypto.subtle.importKey('spki', fromB64u(cred.pk), {name:'RSASSA-PKCS1-v1_5', hash:'SHA-256'}, false, ['verify']);
+        sigOk = await crypto.subtle.verify({name:'RSASSA-PKCS1-v1_5'}, k, r.signature, data);
+      }
+      if(!sigOk) return {ok:false, motivo:'assinatura criptográfica inválida'};
+    }catch(x){ console.warn(x); sigOk = null; }
+  }
+  return {ok:true, sigOk, sigHash:b64u(await crypto.subtle.digest('SHA-256', r.signature)).slice(0,16)};
+}
+const normId = v => String(v || '').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+// Credenciais aceitas: as cadastradas neste módulo e as do Cadastro Geral do Partner (biometria digital).
+function credenciais(empId){
+  const out = [];
+  dados().employees.forEach(e => {
+    if(empId && e.id !== empId) return;
+    const c = db.creds[e.id];
+    if(c && !c.demo) out.push({empId:e.id, id:normId(c.id), pk:c.pk, alg:c.alg, origem:'Módulo'});
+    if(e.sstCred && (!c || normId(c.id) !== normId(e.sstCred))) out.push({empId:e.id, id:normId(e.sstCred), pk:null, alg:null, origem:'Partner'});
+  });
+  return out;
+}
+async function autenticar(empId){
+  if(demo()){
+    if(!empId){ toast('No modo demonstração, localize o nome e clique em "Assinar".', 'info'); return null; }
+    const e = getE(empId); if(!confirm(`[SIMULAÇÃO] Confirmar biometria de ${e.nome}?`)) return null;
+    return {empId, metodo:'SIMULADA', credId:db.creds[empId]?.id || e.sstCred || '-', sigHash:'-', sigOk:null};
+  }
+  if(!bioOK()){ toast('Biometria indisponível. Abra por https ou localhost.', 'err'); return null; }
+  const lista = credenciais(empId);
+  if(!lista.length){ toast(empId ? 'Este funcionário não tem biometria cadastrada.' : 'Nenhum funcionário com biometria cadastrada.', 'err'); return null; }
+  const challenge = rnd(32);
+  try{
+    const a = await navigator.credentials.get({publicKey:{challenge, userVerification:'required', timeout:90000,
+      allowCredentials:lista.map(c => ({type:'public-key', id:fromB64u(c.id)}))}});
+    const cid = normId(b64u(a.rawId)), cred = lista.find(c => c.id === cid);
+    if(!cred){ toast('Biometria não reconhecida.', 'err'); return null; }
+    if(empId && cred.empId !== empId){ toast('A biometria não corresponde ao funcionário selecionado.', 'err'); return null; }
+    const v = await verificar(a, cred, challenge);
+    if(!v.ok){ toast('Falha na verificação: ' + v.motivo, 'err'); return null; }
+    return {empId:cred.empId, metodo:'BIOMETRIA', origem:cred.origem, credId:cid, sigHash:v.sigHash, sigOk:v.sigOk};
+  }catch(x){ console.error(x); toast(x.name === 'NotAllowedError' ? 'Leitura cancelada, não reconhecida ou tempo esgotado.' : 'Erro: ' + x.message, 'err'); return null; }
+}
+
+/* ============================ NAVEGAÇÃO ============================ */
+document.querySelectorAll('#nav .nav-b').forEach(b => b.onclick = () => abrirAba(b.dataset.tab));
+const ABA_PERM = {painel:'painel', presenca:'presenca', extras:'extras', hist:'hist', bio:'bio', integ:'integ', config:'config', usuarios:'usuarios'};
+function abrirAba(tab){
+  if(!usuario) return;
+  if(!pode(ABA_PERM[tab])){ const alt = Object.keys(ABA_PERM).find(t => pode(ABA_PERM[t])); if(!alt) return; tab = alt; }
+  cache = null;
+  document.querySelectorAll('#nav .nav-b').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + tab));
+  checarAmbiente();
+  ({painel:renderPainel, presenca:renderPresenca, extras:renderExtras, hist:renderHist, bio:renderBio, integ:renderInteg, config:renderConfig, usuarios:renderUsuarios})[tab]();
+}
+function anos(){ const s = new Set(dados().trainings.map(t => t.ano)); db.sessions.forEach(x => s.add(+x.data.slice(0,4))); s.add(new Date().getFullYear()); return [...s].filter(Boolean).sort((a,b) => b - a); }
+function selAnos(sel, cb){ const v = +sel.value || new Date().getFullYear(); sel.innerHTML = anos().map(a => `<option ${a===v?'selected':''}>${a}</option>`).join(''); sel.onchange = cb; }
+const kpi = (ic, bg, v, l) => `<div class="kpi"><div class="ic" style="background:${bg}">${ic}</div><div><b>${v}</b><span>${l}</span></div></div>`;
+
+/* ============================ PAINEL ============================ */
+function statusT(t){
+  const ss = db.sessions.filter(s => s.trainingId === t.id);
+  const pres = new Set(ss.flatMap(s => s.presencas.map(p => p.empId))).size;
+  const realizado = ss.some(s => s.presencas.length);
+  const agora = new Date();
+  const atrasado = !realizado && t.mes && (t.ano < agora.getFullYear() || (t.ano === agora.getFullYear() && t.mes < agora.getMonth() + 1));
+  return {ss, pres, realizado, atrasado};
+}
+function renderPainel(){
+  selAnos($('pnAno'), renderPainel);
+  if(!$('pnMes').options.length) $('pnMes').innerHTML = '<option value="">Todos os meses</option>' + MESES.map((m,i) => `<option value="${i+1}">${m}</option>`).join('');
+  const ano = +$('pnAno').value, mes = +$('pnMes').value, q = $('pnBusca').value.toLowerCase();
+  const todos = dados().trainings.filter(t => t.ano === ano), ts = todos.filter(t => !t.foraPlano), ex = todos.filter(t => t.foraPlano);
+  const st = new Map(todos.map(t => [t.id, statusT(t)]));
+  const real = ts.filter(t => st.get(t.id).realizado).length, atr = ts.filter(t => st.get(t.id).atrasado).length;
+  const part = ts.reduce((a,t) => a + st.get(t.id).pres, 0);
+  const hh = ts.reduce((a,t) => a + (parseFloat(t.carga) || 0) * st.get(t.id).pres, 0);
+  $('kpis').innerHTML = kpi('📅','var(--infobg)',ts.length,'Treinamentos no plano') + kpi('☑️','var(--purbg)',real,'Realizados (com lista)') +
+    kpi('📈','var(--okbg)',(ts.length ? Math.round(real/ts.length*100) : 0) + '%','Aderência ao plano') + kpi('⚠️','var(--errbg)',atr,'Atrasados') +
+    kpi('👥','var(--infobg)',part,'Participações') + kpi('🕒','var(--warnbg)',hh.toLocaleString('pt-BR'),'Horas-homem') +
+    kpi('➕','var(--purbg)',ex.filter(t => st.get(t.id).realizado).length + '/' + ex.length,'Fora do plano (realizados)') +
+    kpi('🖐️','var(--okbg)',dados().employees.filter(temBio).length + '/' + dados().employees.length,'Funcionários com biometria');
+  const lista = todos.filter(t => (!mes || t.mes === mes) && (t.titulo + ' ' + t.codigo + ' ' + t.instrutor).toLowerCase().includes(q))
+    .sort((a,b) => (a.mes||13) - (b.mes||13) || a.titulo.localeCompare(b.titulo));
+  $('pnLista').innerHTML = lista.length ? `<table><tr><th>Treinamento</th><th>Mês/Data</th><th>C.H.</th><th>Instrutor</th><th>Situação SST</th><th>Presença</th><th></th></tr>` +
+    lista.map(t => { const s = st.get(t.id);
+      return `<tr><td><b>${esc(t.titulo)}</b>${t.codigo ? `<br><span class="muted" style="font-size:12px">${esc(t.codigo)}</span>` : ''}</td>
+      <td>${t.data ? fmtData(t.data) : t.mes ? MESES[t.mes-1] : '-'}</td><td>${t.carga ? esc(t.carga) + 'h' : '-'}</td><td>${esc(t.instrutor) || '-'}</td>
+      <td>${t.foraPlano ? '<span class="tag pur">➕ Fora do plano</span>' : t.situacao ? `<span class="tag info">${esc(t.situacao)}</span>` : '-'}</td>
+      <td>${s.realizado ? `<span class="tag ok">✓ ${s.pres} presente(s)</span>` : s.atrasado ? '<span class="tag err">Atrasado</span>' : '<span class="tag warn">Sem lista</span>'}</td>
+      <td><button class="btn sm acc" data-perm="presenca" onclick="novaListaPara('${esc(t.id)}')">Abrir lista</button></td></tr>`; }).join('') + '</table>'
+    : `<div class="card-b muted" style="text-align:center">Nenhum treinamento encontrado em ${ano}.</div>`;
+}
+function novaListaPara(id){ if(!exigir('presenca')) return; abrirAba('presenca'); $('pTrein').value = id; $('pTrein').onchange(); }
+
+/* ============================ PRESENÇA ============================ */
+function renderPresenca(){
+  if(sessaoAtiva && db.sessions.find(s => s.id === sessaoAtiva)?.status === 'aberta') return mostrarSessao();
+  sessaoAtiva = null; $('pAbrir').classList.remove('hidden'); $('pAtiva').classList.add('hidden');
+  const ts = dados().trainings.slice().sort((a,b) => b.ano - a.ano || (a.mes||13) - (b.mes||13)), sel = $('pTrein').value;
+  const xs = ts.filter(t => t.foraPlano).sort((a,b) => (b.data||'').localeCompare(a.data||''));
+  $('pTrein').innerHTML = '<option value="">— Selecione o treinamento —</option>' +
+    (xs.length ? '<optgroup label="➕ Fora do Plano Anual">' + xs.map(t => `<option value="${esc(t.id)}">${t.data ? fmtData(t.data) + ' · ' : ''}${esc(t.codigo ? t.codigo + ' – ' : '')}${esc(t.titulo)}${t.carga ? ' (' + esc(t.carga) + 'h)' : ''}</option>`).join('') + '</optgroup>' : '') +
+    anos().map(a => {
+    const l = ts.filter(t => t.ano === a && !t.foraPlano);
+    return l.length ? `<optgroup label="Plano Anual ${a}">` + l.map(t => `<option value="${esc(t.id)}">${t.mes ? MES3[t.mes-1] + ' · ' : ''}${esc(t.codigo ? t.codigo + ' – ' : '')}${esc(t.titulo)}${t.carga ? ' (' + esc(t.carga) + 'h)' : ''}</option>`).join('') + '</optgroup>' : ''; }).join('');
+  $('pTrein').value = sel;
+  $('pTrein').onchange = () => { const t = getT($('pTrein').value); if(t){ $('pInstr').value = t.instrutor || $('pInstr').value; if(t.data) $('pData').value = t.data; } };
+  if(!$('pData').value) $('pData').value = hoje();
+  const ab = db.sessions.filter(s => s.status === 'aberta');
+  $('sessoesAbertas').innerHTML = ab.length ? `<div class="card"><div class="card-h">⏳ Listas em andamento</div><table><tr><th>Treinamento</th><th>Data</th><th>Presentes</th><th></th></tr>` +
+    ab.map(s => `<tr><td><b>${esc(s.t.titulo)}</b></td><td>${fmtData(s.data)}</td><td>${s.presencas.length}</td><td><button class="btn sm acc" onclick="sessaoAtiva='${s.id}';mostrarSessao()">Continuar</button></td></tr>`).join('') + '</table></div>' : '';
+}
+function abrirSessao(){ if(!exigir('presenca')) return;
+  const t = getT($('pTrein').value);
+  if(!t) return toast('Selecione o treinamento.', 'err');
+  if(!$('pData').value) return toast('Informe a data.', 'err');
+  const s = {id:uid(), trainingId:t.id, t:{foraPlano:!!t.foraPlano, motivo:t.motivo || '', titulo:t.titulo, codigo:t.codigo, tipo:t.tipo, carga:t.carga, mes:t.mes, ano:t.ano, publico:t.publico, conteudo:t.conteudo},
+    data:$('pData').value, ini:$('pIni').value, fim:$('pFim').value, instrutor:$('pInstr').value.trim(), local:$('pLocal').value.trim(), obs:$('pObs').value.trim(),
+    status:'aberta', abertaEm:new Date().toISOString(), abertaPor:usuario?.nome || '', previstos:(t.participantes || []).slice(), presencas:[]};
+  db.sessions.push(s); touchSes(s); save(); sessaoAtiva = s.id;
+  ['pIni','pFim','pInstr','pLocal','pObs'].forEach(i => $(i).value = '');
+  mostrarSessao(); toast('Lista de presença aberta');
+}
+function mostrarSessao(atualizacao){
+  const s = db.sessions.find(x => x.id === sessaoAtiva); if(!s) return;
+  $('pAbrir').classList.add('hidden'); $('pAtiva').classList.remove('hidden');
+  $('saTitulo').textContent = s.t.titulo;
+  $('saInfo').textContent = `${fmtData(s.data)}${s.ini ? ' · ' + s.ini + (s.fim ? '–' + s.fim : '') : ''}${s.t.carga ? ' · ' + s.t.carga + 'h' : ''} · Instrutor: ${s.instrutor || '-'} · Local: ${s.local || '-'}`;
+  $('saCont').textContent = s.presencas.length + ' presente(s)';
+  $('saLista').innerHTML = s.presencas.length ? '<table>' + s.presencas.slice().reverse().map(p =>
+    `<tr><td><div class="who"><span class="av" style="background:${corAv(p.nome)}">${iniciais(p.nome)}</span><div><b>${esc(p.nome)}</b><small>${esc(p.matricula)} · ${esc(p.setor)}</small></div></div></td>
+     <td>${new Date(p.ts).toLocaleTimeString('pt-BR').slice(0,5)}</td><td><span class="tag ${p.metodo==='BIOMETRIA'?'ok':'warn'}">${p.metodo==='BIOMETRIA'?'✓ Biometria':'Simulada'}</span></td></tr>`).join('') + '</table>'
+    : '<div class="card-b muted" style="text-align:center">Ninguém assinou ainda.</div>';
+  const prev = s.previstos || [];
+  if(!atualizacao){ $('saPrev').checked = prev.length > 0; }
+  $('saPrevBox').classList.toggle('hidden', !prev.length);
+  if(prev.length) $('saInfo').textContent += ` · Previstos no plano: ${prev.length} (${s.presencas.filter(p => prev.includes(p.empId)).length} assinaram)`;
+  const sv = $('saSetor').value;
+  $('saSetor').innerHTML = '<option value="">Todos os setores</option>' + [...new Set(dados().employees.map(e => e.setor).filter(Boolean))].sort().map(x => `<option ${x===sv?'selected':''}>${esc(x)}</option>`).join('');
+  renderBuscaAssinar();
+}
+function renderBuscaAssinar(){
+  const q = $('saBusca').value.toLowerCase().trim(), setor = $('saSetor').value, pend = $('saPend').checked;
+  const s = db.sessions.find(x => x.id === sessaoAtiva); if(!s) return;
+  const prev = s.previstos || [], soPrev = prev.length && $('saPrev').checked;
+  const todos = dados().employees;
+  const es = todos.filter(e => (e.nome + ' ' + e.matricula + ' ' + e.cargo).toLowerCase().includes(q) && (!setor || e.setor === setor) && (!pend || !s.presencas.some(p => p.empId === e.id)) && (!soPrev || prev.includes(e.id)))
+    .sort((a,b) => a.nome.localeCompare(b.nome));
+  $('saResInfo').textContent = `${es.length} de ${todos.length} funcionário(s)`;
+  $('saRes').innerHTML = es.length ? es.map(e => { const ja = s.presencas.some(p => p.empId === e.id), tem = temBio(e);
+    return `<div ${!ja && tem ? `onclick="assinarFunc('${esc(e.id)}')"` : 'style="cursor:default"'}>
+      <span class="who"><span class="av sm" style="background:${corAv(e.nome)}">${iniciais(e.nome)}</span><span><b>${esc(e.nome)}</b>${prev.includes(e.id) ? ' <span class="tag pur" style="font-size:10px">previsto</span>' : ''}<small>${esc(e.matricula)} · ${esc(e.cargo)} · ${esc(e.setor)}</small></span></span>
+      ${ja ? '<span class="tag ok">✓ Assinou</span>' : !tem ? `<button class="btn sm" data-perm="bioCad" onclick="event.stopPropagation();cadastrarBioNaLista('${esc(e.id)}')" title="Cadastrar biometria agora">🖐️ Cadastrar biometria</button>` : '<span class="tag info">Assinar 🖐️</span>'}</div>`; }).join('')
+    : '<div class="muted" style="cursor:default">Nenhum funcionário encontrado.</div>';
+}
+async function cadastrarBioNaLista(id){ await cadastrarBiometria(id); if(temBio(getE(id))) renderBuscaAssinar(); }
+async function assinarFunc(id){ registrar(await autenticar(id)); }
+async function assinarIdentificar(){ registrar(await autenticar(null)); }
+function registrar(r){
+  if(!r) return;
+  const s = db.sessions.find(x => x.id === sessaoAtiva), e = getE(r.empId);
+  if(!s || s.status !== 'aberta') return toast('Lista não está aberta.', 'err');
+  if(s.presencas.some(p => p.empId === r.empId)) return toast(`${e.nome} já assinou esta lista.`, 'info');
+  s.presencas.push({empId:r.empId, nome:e.nome, matricula:e.matricula, setor:e.setor, cargo:e.cargo, ts:new Date().toISOString(), metodo:r.metodo, origemBio:r.origem || '', credId:r.credId, sigHash:r.sigHash, sigOk:r.sigOk, registradoPor:usuario?.nome || ''});
+  touchSes(s); save(); mostrarSessao(); toast(`✓ Presença registrada: ${e.nome}`);
+}
+function encerrarSessao(){ if(!exigir('encerrar')) return;
+  const s = db.sessions.find(x => x.id === sessaoAtiva);
+  if(!confirm(`Encerrar a lista com ${s.presencas.length} presente(s)? Depois de encerrada não será possível incluir assinaturas.`)) return;
+  s.status = 'encerrada'; s.encerradaEm = new Date().toISOString(); s.encerradaPor = usuario?.nome || ''; touchSes(s); save();
+  const id = sessaoAtiva; sessaoAtiva = null; renderPresenca(); toast('Lista encerrada');
+  if(confirm('Imprimir a lista de presença agora?')) imprimirSessao(id);
+}
+function fecharVisao(){ sessaoAtiva = null; renderPresenca(); }
+
+/* ============================ HISTÓRICO ============================ */
+function renderHist(){
+  selAnos($('hAno'), renderHist);
+  const ss = db.sessions.filter(s => s.data.startsWith($('hAno').value)).sort((a,b) => b.data.localeCompare(a.data));
+  $('hLista').innerHTML = ss.length ? `<table><tr><th>Data</th><th>Treinamento</th><th>Instrutor</th><th>Local</th><th>Presentes</th><th>Status</th><th></th></tr>` +
+    ss.map(s => `<tr><td>${fmtData(s.data)}</td><td><b>${esc(s.t.titulo)}</b></td><td>${esc(s.instrutor)}</td><td>${esc(s.local)}</td><td>${s.presencas.length}</td>
+      <td>${s.status === 'aberta' ? '<span class="tag warn">Aberta</span>' : '<span class="tag ok">Encerrada</span>'}</td>
+      <td style="white-space:nowrap"><button class="btn sm" data-perm="exportar" onclick="imprimirSessao('${s.id}')">🖨️</button>
+      ${s.status === 'aberta' ? `<button class="btn sm acc" data-perm="presenca" onclick="sessaoAtiva='${s.id}';abrirAba('presenca')">Continuar</button>` : ''}
+      <button class="btn sm danger" data-perm="excluir" onclick="excluirSessao('${s.id}')">🗑️</button></td></tr>`).join('') + '</table>'
+    : '<div class="card-b muted" style="text-align:center">Nenhuma lista registrada neste ano.</div>';
+  const sel = $('hFunc'), v = sel.value;
+  sel.innerHTML = '<option value="">— Selecione um funcionário —</option>' + dados().employees.slice().sort((a,b) => a.nome.localeCompare(b.nome))
+    .map(e => `<option value="${esc(e.id)}" ${e.id===v?'selected':''}>${esc(e.nome)} (${esc(e.matricula)})</option>`).join('');
+  renderHistFunc();
+}
+function renderHistFunc(){
+  const id = $('hFunc').value; if(!id) return $('hFuncLista').innerHTML = '<span class="muted">Selecione um funcionário para ver os treinamentos realizados.</span>';
+  const rows = db.sessions.flatMap(s => s.presencas.filter(p => p.empId === id).map(p => ({s,p}))).sort((a,b) => b.s.data.localeCompare(a.s.data));
+  const h = rows.reduce((a,r) => a + (parseFloat(r.s.t.carga) || 0), 0);
+  $('hFuncLista').innerHTML = rows.length ? `<p style="margin-top:0"><b>${rows.length}</b> treinamento(s) · <b>${h}</b> horas</p><table><tr><th>Data</th><th>Treinamento</th><th>C.H.</th><th>Assinatura</th></tr>` +
+    rows.map(({s,p}) => `<tr><td>${fmtData(s.data)}</td><td>${esc(s.t.titulo)}</td><td>${esc(s.t.carga)}h</td><td>${fmtDT(p.ts)} · ${p.metodo}</td></tr>`).join('') + '</table>'
+    : '<span class="muted">Sem treinamentos registrados.</span>';
+}
+function excluirSessao(id){ if(!exigir('excluir')) return;
+  const s = db.sessions.find(x => x.id === id);
+  if(!confirm(`Excluir esta lista com ${s.presencas.length} assinatura(s)? Não é possível desfazer.`)) return;
+  touchSes(s); db.sessions = db.sessions.filter(x => x.id !== id); save(); renderHist();
+}
+function exportCSV(){ if(!exigir('exportar')) return;
+  const L = [['Data','Código','Treinamento','Tipo','Carga Horária','Instrutor','Local','Matrícula','Nome','Setor','Cargo','Data/Hora Assinatura','Método','ID Credencial','Hash Assinatura']];
+  db.sessions.forEach(s => s.presencas.forEach(p => L.push([fmtData(s.data), s.t.codigo, s.t.titulo, s.t.tipo, s.t.carga, s.instrutor, s.local, p.matricula, p.nome, p.setor, p.cargo, fmtDT(p.ts), p.metodo, p.credId, p.sigHash])));
+  baixar('﻿' + L.map(l => l.map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(';')).join('\r\n'), `presencas_treinamentos_${hoje()}.csv`, 'text/csv;charset=utf-8');
+}
+
+/* ============================ IMPRESSÃO ============================ */
+function imprimirSessao(id){ if(!exigir('exportar')) return;
+  const s = db.sessions.find(x => x.id === id), t = s.t;
+  $('printArea').innerHTML = `
+    <div class="p-head"><div><h2 style="margin:0">LISTA DE PRESENÇA – TREINAMENTO</h2><div>${esc(db.config.empresa)}${db.config.unidade ? ' · ' + esc(db.config.unidade) : ''}</div></div>
+      <div style="text-align:right;font-size:11px">Partner · Sistema Modular de SST<br>Emitido em ${fmtDT(new Date().toISOString())} · Lista ${s.status === 'aberta' ? 'ABERTA' : 'ENCERRADA'}</div></div>
+    <div class="p-info">
+      <div style="grid-column:span 2"><b>Treinamento</b>${esc(t.codigo ? t.codigo + ' – ' : '')}${esc(t.titulo)}</div><div><b>Tipo</b>${esc(t.tipo) || '-'}</div>
+      <div><b>Data</b>${fmtData(s.data)} ${s.ini ? s.ini + (s.fim ? ' às ' + s.fim : '') : ''}</div><div><b>Carga horária</b>${esc(t.carga) || '-'} h</div><div><b>Local</b>${esc(s.local) || '-'}</div>
+      <div><b>Instrutor</b>${esc(s.instrutor) || '-'}</div><div><b>Plano anual</b>${t.foraPlano ? 'FORA DO PLANO' + (t.motivo ? ' – ' + esc(t.motivo) : '') : (t.mes ? MESES[t.mes-1] + '/' : '') + esc(t.ano)}</div><div><b>Participantes</b>${s.presencas.length}</div><div><b>Lista aberta por</b>${esc(s.abertaPor) || '-'}</div><div><b>Encerrada por</b>${esc(s.encerradaPor) || '-'}</div><div><b>Turma / Obs.</b>${esc(s.obs) || '-'}</div>
+      ${t.conteudo ? `<div style="grid-column:span 3"><b>Conteúdo programático</b>${esc(t.conteudo)}</div>` : ''}
+    </div>
+    <table><tr><th>Nº</th><th>Matrícula</th><th>Nome</th><th>Setor</th><th>Cargo</th><th>Data/Hora</th><th>Assinatura</th></tr>
+    ${s.presencas.map((p,i) => `<tr><td>${i+1}</td><td>${esc(p.matricula)}</td><td>${esc(p.nome)}</td><td>${esc(p.setor)}</td><td>${esc(p.cargo)}</td><td>${fmtDT(p.ts)}</td>
+      <td>${p.metodo === 'BIOMETRIA' ? `✓ Biometria verificada<br><span style="font-size:9px">Cred. ${esc(p.credId.slice(0,10))}… · Hash ${esc(p.sigHash)}</span>` : 'SIMULADA (teste)'}</td></tr>`).join('')}
+    </table>
+    ${(s.previstos || []).filter(id => !s.presencas.some(p => p.empId === id)).length ? `<h3 style="margin:16px 0 6px;font-size:13px">Previstos no Plano Anual que não assinaram</h3>
+    <table><tr><th>Matrícula</th><th>Nome</th><th>Setor</th><th>Cargo</th></tr>${(s.previstos || []).filter(id => !s.presencas.some(p => p.empId === id)).map(id => { const e = getE(id) || {nome:'(funcionário não encontrado)'};
+      return `<tr><td>${esc(e.matricula)}</td><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td>${esc(e.cargo)}</td></tr>`; }).join('')}</table>` : ''}
+    <div class="p-sign"><div>${esc(s.instrutor) || '&nbsp;'}<br>Instrutor</div><div>&nbsp;<br>Responsável RH / SESMT</div></div>`;
+  setTimeout(() => window.print(), 100);
+}
+
+/* ============================ BIOMETRIA – TELA ============================ */
+function renderBio(){
+  const es = dados().employees;
+  const com = es.filter(temBio).length, doSST = es.filter(e => e.sstCred).length;
+  $('bioKpis').innerHTML = kpi('👥','var(--infobg)',es.length,'Colaboradores no Partner') + kpi('🖐️','var(--okbg)',com,'Com biometria') +
+    kpi('🔗','var(--purbg)',doSST,'Biometria do Cadastro Geral') + kpi('⏳','var(--errbg)',es.length - com,'Biometria pendente');
+  const sv = $('bSetor').value;
+  $('bSetor').innerHTML = '<option value="">Todos os setores</option>' + [...new Set(es.map(e => e.setor).filter(Boolean))].sort().map(s => `<option ${s===sv?'selected':''}>${esc(s)}</option>`).join('');
+  const q = $('bBusca').value.toLowerCase(), st = $('bSit').value;
+  const l = es.filter(e => (e.nome + ' ' + e.matricula + ' ' + e.cargo).toLowerCase().includes(q) && (!sv || e.setor === sv) && (st === '' || temBio(e) === (st === '1')))
+    .sort((a,b) => a.nome.localeCompare(b.nome));
+  $('bInfo').textContent = `Exibindo ${l.length} de ${es.length}`;
+  $('bLista').innerHTML = l.length ? `<table><tr><th>👤 Colaborador</th><th>💼 Cargo</th><th>🏢 Setor</th><th>🖐️ Biometria</th><th>⚙️ Ações</th></tr>` +
+    l.map(e => { const c = db.creds[e.id];
+      const sit = [e.sstCred ? '<span class="tag ok">✓ Cadastro Geral (Partner)</span>' : '', c ? `<span class="tag ${c.demo?'warn':'ok'}">${c.demo?'Simulada':'✓ Este módulo'}</span> <small class="muted">${new Date(c.data).toLocaleDateString('pt-BR')}</small>` : ''].filter(Boolean).join('<br>') || '<span class="tag err">Pendente</span>';
+      return `<tr><td><div class="who"><span class="av" style="background:${corAv(e.nome)}">${iniciais(e.nome)}</span><div><b>${esc(e.nome)}</b><small>ID ${esc(e.matricula || e.id)}</small></div></div></td>
+      <td>${esc(e.cargo)}</td><td>${e.setor ? `<span class="tag pur">🏢 ${esc(e.setor)}</span>` : ''}</td><td>${sit}</td>
+      <td style="white-space:nowrap">${!e.sstCred || c ? `<button class="btn sm ${temBio(e)?'':'acc'}" data-perm="bioCad" onclick="cadastrarBiometria('${esc(e.id)}')">🖐️ ${c ? 'Recadastrar' : 'Cadastrar'}</button>` : ''}
+        ${temBio(e) ? `<button class="btn sm" onclick="testarBio('${esc(e.id)}')">Testar</button>` : ''}${c ? `<button class="btn sm danger" data-perm="bioCad" onclick="removerBiometria('${esc(e.id)}')">🗑️</button>` : ''}</td></tr>`; }).join('') + '</table>'
+    : `<div class="card-b muted" style="text-align:center">${es.length ? 'Nenhum colaborador encontrado com esses filtros.' : 'Nenhum funcionário carregado do Partner. Verifique a conexão.'}</div>`;
+}
+async function testarBio(id){ const r = await autenticar(id); if(r) toast(`Biometria confirmada: ${getE(id).nome}${r.sigOk ? ' (assinatura verificada)' : ''}`); }
+
+/* ============================ INTEGRAÇÃO – TELA ============================ */
+function renderInteg(){
+  const d = dados(), base = sst || db.sstCache;
+  const comBioSST = d.employees.filter(e => e.sstCred).length;
+  $('integStatus').innerHTML = base
+    ? `<div class="alert ok">✅ Conectado ao banco do <b>Partner · Sistema Modular de SST</b> (Firebase · projeto <code>${FIREBASE_CFG.projectId}</code>).${sst ? '' : ' <b>Exibindo a última cópia salva</b> (sem conexão no momento).'}</div>`
+    : `<div class="alert err">Não foi possível ler o banco do Partner. Verifique a conexão com a internet.</div>`;
+  $('integDet').innerHTML = `<table>
+    <tr><td>👥 Funcionários (Geral / Pessoas → Funcionários)</td><td><b>${d.employees.length}</b></td></tr>
+    <tr><td>🖐️ Funcionários com biometria digital no Cadastro Geral do Partner</td><td><b>${comBioSST}</b></td></tr>
+    <tr><td>📅 Treinamentos no Plano Anual de Treinamento</td><td><b>${d.trainings.filter(t => !t.foraPlano).length}</b></td></tr>
+    <tr><td>🔐 Usuários do Partner com acesso (Administrador, Master, Usuário)</td><td><b>${usuariosSST().length}</b></td></tr>
+    <tr><td>🕒 Última leitura do Partner</td><td>${sstAt ? fmtDT(sstAt) : '-'}</td></tr>
+    <tr><td>☁️ Última sincronização das listas</td><td>${sync.at ? fmtDT(sync.at) : '-'} ${pendentes() ? `<span class="tag warn">${pendentes()} pendente(s)</span>` : ''}</td></tr>
+  </table>`;
+}
+async function atualizarAgora(){
+  try{ await lerSST(); await sincronizar(true); renderInteg(); checarAmbiente(); toast('Dados atualizados'); }
+  catch(e){ toast('Sem conexão com o banco do Partner.', 'err'); }
+}
+
+/* ============================ CONFIG / BACKUP ============================ */
+function renderConfig(){ $('cTimeout').value = db.config.timeout || 30; $('cSair').value = db.config.urlSair || ''; $('cEmp').value = db.config.empresa || (sst || db.sstCache)?.empresa || ''; $('cUni').value = db.config.unidade || ''; $('cDemo').checked = !!pref.demo; }
+function salvarConfig(){ if(!exigir('config')) return; db.config.timeout = $('cTimeout').value; db.config.urlSair = $('cSair').value.trim(); db.config.empresa = $('cEmp').value.trim(); db.config.unidade = $('cUni').value.trim(); pref.demo = $('cDemo').checked; salvarPref(); touch('config','cfg'); save(); checarAmbiente(); toast('Configurações salvas'); }
+function baixar(c, n, t){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([c], {type:t})); a.download = n; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+function exportBackup(){ if(!exigir('config')) return; baixar(JSON.stringify({creds:db.creds, extras:db.extras, perms:db.perms, config:db.config, sessions:db.sessions, exportadoEm:new Date().toISOString()}, null, 2), `backup_lista_presenca_${hoje()}.json`, 'application/json'); }
+function importBackup(inp){ if(!exigir('config')) return;
+  const f = inp.files[0]; if(!f) return; const r = new FileReader();
+  r.onload = () => { try{ const d = JSON.parse(r.result); if(!d.sessions || !d.creds) throw 0; 
+    if(!confirm('Os dados do backup serão MESCLADOS aos dados atuais e enviados ao banco. Continuar?')) return;
+    Object.entries(d.creds || {}).forEach(([k,v]) => { db.creds[k] = v; touch('creds', k); });
+    Object.entries(d.perms || {}).forEach(([k,v]) => { db.perms[k] = v; touch('perms', k); });
+    (d.extras || []).forEach(x => { db.extras = db.extras.filter(y => y.id !== x.id).concat(x); touch('extras', x.id); });
+    (d.sessions || []).forEach(x => { db.sessions = db.sessions.filter(y => y.id !== x.id).concat(x); touchSes(x); });
+    cache = null; save(); abrirAba('config'); toast('Backup importado e enviado para sincronização'); }catch(e){ toast('Backup inválido.', 'err'); } };
+  r.readAsText(f); inp.value = '';
+}
+function limparTudo(){ if(!exigir('config')) return;
+  if(pendentes()) return toast(`Há ${pendentes()} alteração(ões) ainda não enviadas ao banco. Conecte-se à internet antes de limpar.`, 'err');
+  if(!confirm('Limpar a cópia local deste aparelho? Os dados no banco do Partner NÃO são apagados e serão baixados de novo.')) return;
+  localStorage.removeItem(KEY); db = load(); cache = null; sincronizar(true); abrirAba('config'); toast('Cópia local limpa');
+}
+
+/* ============================ MODAL / INÍCIO ============================ */
+function modal(html, fixo){ $('modalRoot').innerHTML = `<div class="modal-bg" ${fixo ? '' : 'onclick="if(event.target===this)fecharModal()"'}><div class="modal">${html}</div></div>`; }
+function fecharModal(){ $('modalRoot').innerHTML = ''; }
+
+/* ============================ TREINAMENTOS FORA DO PLANO ============================ */
+function renderExtras(){
+  const xa = $('xAno'), v = +xa.value || new Date().getFullYear();
+  const as = [...new Set([new Date().getFullYear(), ...db.extras.map(x => +(x.data || '').slice(0,4)).filter(Boolean)])].sort((a,b) => b - a);
+  xa.innerHTML = as.map(a => `<option ${a===v?'selected':''}>${a}</option>`).join(''); xa.onchange = renderExtras;
+  const q = $('xBusca').value.toLowerCase();
+  const l = db.extras.filter(x => (x.data || '').startsWith(xa.value) && (x.titulo + ' ' + x.codigo + ' ' + x.instrutor + ' ' + x.motivo).toLowerCase().includes(q))
+    .sort((a,b) => (b.data || '').localeCompare(a.data || ''));
+  $('xLista').innerHTML = l.length ? `<table><tr><th>Treinamento</th><th>Data</th><th>C.H.</th><th>Instrutor</th><th>Motivo</th><th>Presença</th><th>Ações</th></tr>` +
+    l.map(x => { const st = statusT(x);
+      return `<tr><td><b>${esc(x.titulo)}</b>${x.codigo ? `<br><small class="muted">${esc(x.codigo)}</small>` : ''}${x.tipo ? ` <span class="tag pur">${esc(x.tipo)}</span>` : ''}</td>
+      <td>${fmtData(x.data)}</td><td>${x.carga ? esc(x.carga) + 'h' : '-'}</td><td>${esc(x.instrutor) || '-'}</td><td>${esc(x.motivo) || '-'}</td>
+      <td>${st.realizado ? `<span class="tag ok">✓ ${st.pres} presente(s)</span>` : '<span class="tag warn">Sem lista</span>'}</td>
+      <td style="white-space:nowrap"><button class="btn sm acc" data-perm="presenca" onclick="novaListaPara('${x.id}')">Abrir lista</button>
+        <button class="btn sm" onclick="formExtra('${x.id}')">✏️</button><button class="btn sm danger" data-perm="excluir" onclick="excluirExtra('${x.id}')">🗑️</button></td></tr>`; }).join('') + '</table>'
+    : `<div class="card-b muted" style="text-align:center">Nenhum treinamento fora do plano em ${xa.value}. Clique em "+ Novo treinamento".</div>`;
+}
+function formExtra(id, depoisAbrir){ if(!exigir('extras')) return;
+  const x = id ? db.extras.find(e => e.id === id) : {titulo:'', codigo:'', tipo:'Interno', data:$('pData')?.value || hoje(), carga:'', instrutor:'', publico:'', motivo:'', conteudo:''};
+  const tipos = ['Interno','Externo','NR (Norma Regulamentadora)','Integração','Reciclagem','Online','DDS / Diálogo de Segurança','Procedimento / POP'];
+  const motivos = ['Treinamento emergencial','Solicitação da gestão','Mudança de função','Novo equipamento / processo','Exigência de cliente','Investigação de acidente / incidente','Auditoria / Não conformidade','Outro'];
+  modal(`<h2>${id ? 'Editar' : 'Novo'} treinamento fora do plano</h2>
+    <div class="grid g3">
+      <div style="grid-column:span 2"><label>Título do treinamento *</label><input id="xTit" value="${esc(x.titulo)}"></div>
+      <div><label>Código / Norma</label><input id="xCod" value="${esc(x.codigo)}" placeholder="Ex.: NR-06"></div>
+      <div><label>Tipo</label><select id="xTipo">${tipos.map(o => `<option ${o===x.tipo?'selected':''}>${o}</option>`).join('')}</select></div>
+      <div><label>Data *</label><input id="xData" type="date" value="${esc(x.data)}"></div>
+      <div><label>Carga horária (h)</label><input id="xCH" type="number" step="0.5" min="0" value="${esc(x.carga)}"></div>
+      <div style="grid-column:span 2"><label>Instrutor / Responsável</label><input id="xIns" value="${esc(x.instrutor)}"></div>
+      <div><label>Motivo</label><select id="xMot">${motivos.map(o => `<option ${o===x.motivo?'selected':''}>${o}</option>`).join('')}</select></div>
+      <div style="grid-column:span 3"><label>Público-alvo</label><input id="xPub" value="${esc(x.publico)}"></div>
+      <div style="grid-column:span 3"><label>Conteúdo programático / justificativa</label><textarea id="xCont" rows="3">${esc(x.conteudo)}</textarea></div>
+    </div>
+    <div class="row" style="margin-top:16px"><button class="btn" onclick="fecharModal()">Cancelar</button>
+      <button class="btn acc right" onclick="salvarExtra('${id || ''}', ${!!depoisAbrir})">${depoisAbrir ? 'Salvar e selecionar' : 'Salvar'}</button></div>`);
+  setTimeout(() => $('xTit')?.focus(), 50);
+}
+function salvarExtra(id, depoisAbrir){
+  const d = {titulo:$('xTit').value.trim(), codigo:$('xCod').value.trim(), tipo:$('xTipo').value, data:$('xData').value, carga:$('xCH').value,
+    instrutor:$('xIns').value.trim(), motivo:$('xMot').value, publico:$('xPub').value.trim(), conteudo:$('xCont').value.trim()};
+  if(!d.titulo) return toast('Informe o título do treinamento.', 'err');
+  if(!d.data) return toast('Informe a data.', 'err');
+  if(id) Object.assign(db.extras.find(e => e.id === id), d); else { id = 'ext_' + uid(); db.extras.push({id, ...d, criadoPor:usuario?.nome || ''}); }
+  touch('extras', id);
+  save(); cache = null; fecharModal(); toast('Treinamento salvo');
+  if(depoisAbrir){ renderPresenca(); $('pTrein').value = id; $('pTrein').onchange(); }
+  else renderExtras();
+}
+function excluirExtra(id){ if(!exigir('extras')) return;
+  if(db.sessions.some(s => s.trainingId === id)) return toast('Este treinamento já tem lista de presença. Não é possível excluir.', 'err');
+  if(!confirm('Excluir este treinamento?')) return;
+  db.extras = db.extras.filter(e => e.id !== id); touch('extras', id); save(); cache = null; renderExtras();
+}
+function exportFuncCSV(){ if(!exigir('exportar')) return;
+  const L = [['Matrícula','Nome','Cargo','Setor','Biometria','Data cadastro biometria']];
+  dados().employees.slice().sort((a,b) => a.nome.localeCompare(b.nome)).forEach(e => { const c = db.creds[e.id];
+    L.push([e.matricula, e.nome, e.cargo, e.setor, e.sstCred ? 'Cadastro Geral (Partner)' : c ? (c.demo ? 'Simulada' : 'Cadastrada no módulo') : 'Pendente', c ? new Date(c.data).toLocaleDateString('pt-BR') : '']); });
+  baixar('﻿' + L.map(l => l.map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(';')).join('\r\n'), `funcionarios_biometria_${hoje()}.csv`, 'text/csv;charset=utf-8');
+}
+
+/* ============================ TEMA / TELA CHEIA / MENU / SAIR ============================ */
+const PREF = 'partner_lp_pref';
+const pref = (() => { try{ return JSON.parse(localStorage.getItem(PREF)) || {}; }catch(e){ return {}; } })();
+const salvarPref = () => localStorage.setItem(PREF, JSON.stringify(pref));
+function aplicarTema(){ document.body.classList.toggle('dark', pref.tema === 'dark'); $('btnTema').textContent = pref.tema === 'dark' ? '☀️' : '🌙'; $('btnTema').title = pref.tema === 'dark' ? 'Tema claro' : 'Tema escuro'; }
+function alternarTema(){ pref.tema = pref.tema === 'dark' ? 'light' : 'dark'; salvarPref(); aplicarTema(); }
+function aplicarMenu(){ document.body.classList.toggle('collapsed', !!pref.menu); $('btnMenu').textContent = pref.menu ? '›' : '‹'; }
+function alternarMenu(){ pref.menu = !pref.menu; salvarPref(); aplicarMenu(); }
+function telaCheia(){
+  const el = document.documentElement;
+  if(!document.fullscreenElement && !document.webkitFullscreenElement) (el.requestFullscreen || el.webkitRequestFullscreen).call(el)?.catch?.(() => toast('Tela cheia não permitida neste navegador.', 'err'));
+  else (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+}
+document.addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; $('btnFull').textContent = on ? '🗗' : '⛶'; $('btnFull').title = on ? 'Sair da tela cheia' : 'Tela cheia'; });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && !usuario?.trocarSenha) fecharModal(); });
+
+/* ============================ USUÁRIOS DO PARTNER E MATRIZ DE ACESSO ============================ */
+// O login usa os MESMOS usuários e senhas do Partner (Geral → Usuários).
+// Nível vem do Partner: Administrador, Master ou Usuário. A matriz de acesso deste módulo:
+//  • Administrador: acesso total; define os acessos de Masters e Usuários.
+//  • Master: acessos definidos pelo Administrador; define os acessos somente dos Usuários,
+//    e só pode liberar o que ele próprio possui.
+//  • Usuário: acessos definidos pelo Administrador ou por um Master.
+const SESS = 'partner_lp_sessao';
+const NIVEIS = {admin:'Administrador', master:'Master', usuario:'Usuário'};
+const NIVEL_DE = {Administrador:'admin', Master:'master', Usuario:'usuario'};
+const PERMS = [
+  ['painel','Dashboard','Ver o dashboard de presença'],
+  ['presenca','Registrar presença','Abrir listas e conduzir as assinaturas'],
+  ['encerrar','Encerrar listas','Encerrar listas de presença abertas'],
+  ['extras','Fora do plano','Cadastrar/editar treinamentos fora do plano'],
+  ['hist','Relatórios','Ver listas e histórico'],
+  ['exportar','Imprimir/Exportar','Imprimir listas e exportar CSV'],
+  ['excluir','Excluir listas','Excluir listas de presença'],
+  ['bio','Funcionários','Ver funcionários e situação da biometria'],
+  ['bioCad','Cadastrar biometria','Cadastrar, recadastrar e remover biometrias'],
+  ['integ','Integração SST','Ver a integração com o Partner'],
+  ['config','Configurações','Configurações e backup'],
+  ['usuarios','Usuários','Definir acessos dos usuários']
+];
+const PADRAO = {
+  master:  Object.fromEntries(PERMS.map(([k]) => [k, !['config'].includes(k)])),
+  usuario: Object.fromEntries(PERMS.map(([k]) => [k, ['painel','presenca','hist','bio'].includes(k)]))
+};
+let usuario = null, tentativas = 0, bloqueioAte = 0;
+
+const vencido = u => !!(u.trialExpires && hoje() > u.trialExpires);
+function usuariosSST(){
+  return sstUsers.filter(u => NIVEL_DE[u.role]).map(u => ({id:String(u.id), nome:u.name || u.username, login:u.username, nivel:NIVEL_DE[u.role],
+    ativo:!vencido(u), validade:u.trialExpires || '', trocarSenha:!!u.mustChangePassword}));
+}
+function permsDe(u){
+  if(!u) return {};
+  if(u.nivel === 'admin') return Object.fromEntries(PERMS.map(([k]) => [k, true]));
+  const p = {...PADRAO[u.nivel], ...(db.perms[u.id] || {})};
+  if(u.nivel === 'usuario') p.usuarios = false;
+  return p;
+}
+const pode = k => !!permsDe(usuario)[k];
+function exigir(k){ if(pode(k)) return true; toast('Você não tem permissão para esta ação.', 'err'); return false; }
+function aplicarPerms(){
+  let css = '';
+  PERMS.forEach(([k]) => { if(!pode(k)) css += `[data-perm~="${k}"]{display:none!important}`; });
+  $('permCSS').textContent = css;
+  $('uNome').textContent = usuario.nome; $('uNivel').textContent = NIVEIS[usuario.nivel];
+  $('uAv').textContent = iniciais(usuario.nome); $('uAv').style.background = corAv(usuario.nome);
+}
+const msgLogin = (t, tipo) => { $('loginMsg').textContent = t; $('loginMsg').style.color = tipo === 'info' ? 'var(--muted)' : 'var(--err)'; };
+async function mostrarLogin(){
+  usuario = null;
+  document.body.classList.add('deslogado');
+  $('lSenha').value = ''; msgLogin('');
+  setTimeout(() => $('lLogin').focus(), 50);
+  atualizarBotaoInstalar();
+  if(!sst){
+    msgLogin('Conectando ao Partner…', 'info');
+    try{ await lerSST(); msgLogin(''); }
+    catch(e){ console.warn(e); msgLogin('Sem conexão com o banco do Partner. Verifique a internet e tente novamente.'); }
+  }
+}
+async function fazerLogin(){
+  if(Date.now() < bloqueioAte) return msgLogin(`Muitas tentativas. Aguarde ${Math.ceil((bloqueioAte - Date.now())/1000)}s.`);
+  if(!sst){ msgLogin('Conectando ao Partner…', 'info'); try{ await lerSST(); }catch(e){ return msgLogin('Sem conexão com o banco do Partner. O login precisa de internet.'); } }
+  const login = $('lLogin').value.trim().toLowerCase(), senha = $('lSenha').value;
+  const u = sstUsers.find(x => String(x.username || '').toLowerCase() === login && x.pass === senha);
+  if(!u){ if(++tentativas >= 5){ bloqueioAte = Date.now() + 30000; tentativas = 0; } $('lSenha').value = ''; return msgLogin('Usuário ou senha incorretos!'); }
+  if(!NIVEL_DE[u.role]) return msgLogin('Este usuário não tem acesso ao módulo de Lista de Presença.');
+  if(vencido(u)) return msgLogin(`Acesso negado: o período de teste expirou em ${fmtData(u.trialExpires)}. Contate o administrador.`);
+  if(u.mustChangePassword) return msgLogin('Troque sua senha provisória no Partner antes de acessar este módulo.');
+  tentativas = 0;
+  entrar(usuariosSST().find(x => x.id === String(u.id)));
+}
+function entrar(u){
+  usuario = u;
+  sessionStorage.setItem(SESS, JSON.stringify({u, t:Date.now()}));
+  document.body.classList.remove('deslogado');
+  aplicarPerms();
+  const prim = ['painel','presenca','hist','bio','extras','usuarios','integ','config'].find(t => pode(ABA_PERM[t]));
+  if(prim) abrirAba(prim); else $('globalAlert').innerHTML = '<div class="alert warn">Seu usuário não tem acesso a nenhuma tela deste módulo. Procure o administrador.</div>';
+  sincronizar(true);
+}
+function restaurarSessao(){
+  try{
+    const s = JSON.parse(sessionStorage.getItem(SESS));
+    if(s && s.u && Date.now() - s.t < tempoLimite()){ entrar(s.u); lerSST().then(() => { cache = null; checarAmbiente(); }).catch(() => {}); return true; }
+  }catch(e){}
+  return false;
+}
+const tempoLimite = () => (parseInt(db.config.timeout, 10) || 30) * 60000;
+['click','keydown','touchstart'].forEach(ev => document.addEventListener(ev, () => {
+  if(usuario) sessionStorage.setItem(SESS, JSON.stringify({u:usuario, t:Date.now()}));
+}, {passive:true}));
+setInterval(() => {
+  if(!usuario) return;
+  try{ const s = JSON.parse(sessionStorage.getItem(SESS)); if(!s || Date.now() - s.t > tempoLimite()){ logout(); toast('Sessão encerrada por inatividade.', 'info'); } }catch(e){}
+}, 30000);
+function logout(){ sessionStorage.removeItem(SESS); sessaoAtiva = null; fecharModal(); mostrarLogin(); }
+function sair(){
+  const ab = db.sessions.filter(s => s.status === 'aberta').length;
+  if(!confirm(ab ? `Há ${ab} lista(s) de presença em aberto (ficam salvas). Deseja sair do sistema?` : 'Deseja sair do sistema?')) return;
+  if(document.fullscreenElement) document.exitFullscreen();
+  logout();
+  if(db.config.urlSair) location.href = db.config.urlSair;
+}
+function minhaConta(){
+  modal(`<h2>👤 Minha conta</h2>
+    <div class="who" style="margin-bottom:14px"><span class="av" style="background:${corAv(usuario.nome)}">${iniciais(usuario.nome)}</span><div><b>${esc(usuario.nome)}</b><small>login <b>${esc(usuario.login)}</b> · ${NIVEIS[usuario.nivel]}</small></div></div>
+    <div class="alert info">O login e a senha são os mesmos do <b>Partner</b>. Para trocar a senha, use o Partner (Geral → Usuários / Alterar senha).</div>
+    <h3 style="margin:14px 0 6px">Seus acessos neste módulo</h3>
+    <div class="row">${PERMS.filter(([k]) => pode(k)).map(([,l]) => `<span class="tag ok">✓ ${l}</span>`).join('')}</div>
+    <div class="row" style="margin-top:16px"><button class="btn" onclick="fecharModal()">Fechar</button><button class="btn danger right" onclick="sair()">🚪 Sair</button></div>`);
+}
+function podeGerenciar(u){
+  if(!usuario || !pode('usuarios') || u.id === usuario.id) return false;
+  if(usuario.nivel === 'admin') return u.nivel !== 'admin';
+  return usuario.nivel === 'master' && u.nivel === 'usuario';
+}
+function usuariosVisiveis(){ return usuariosSST().filter(u => usuario.nivel === 'admin' || u.nivel === 'usuario' || u.id === usuario.id); }
+function renderUsuarios(){
+  const ord = ['admin','master','usuario'];
+  const us = usuariosVisiveis().sort((a,b) => ord.indexOf(a.nivel) - ord.indexOf(b.nivel) || a.nome.localeCompare(b.nome));
+  $('uRegra').innerHTML = (usuario.nivel === 'admin'
+    ? 'Como <b>Administrador</b>, você tem acesso total e define os acessos de <b>Masters</b> e <b>Usuários</b>.'
+    : 'Como <b>Master</b>, você define os acessos somente dos <b>Usuários</b>, dentro das permissões que você possui.')
+    + ' Os usuários, senhas e níveis são os do <b>Partner</b> (Geral → Usuários).';
+  const tagN = n => `<span class="tag ${n==='admin'?'err':n==='master'?'pur':'info'}">${NIVEIS[n]}</span>`;
+  $('uLista').innerHTML = us.length ? `<table><tr><th>👤 Usuário</th><th>Login</th><th>Nível</th><th>Situação</th><th>⚙️ Ações</th></tr>` +
+    us.map(u => `<tr><td><div class="who"><span class="av sm" style="background:${corAv(u.nome)}">${iniciais(u.nome)}</span><b>${esc(u.nome)}</b>${u.id === usuario.id ? ' <span class="tag ok">você</span>' : ''}</div></td>
+      <td>${esc(u.login)}</td><td>${tagN(u.nivel)}</td>
+      <td>${!u.ativo ? `<span class="tag err">Teste expirado</span>` : u.validade ? `<span class="tag warn">Teste até ${fmtData(u.validade)}</span>` : '<span class="tag ok">Ativo</span>'}${db.perms[u.id] && u.nivel !== 'admin' ? ' <span class="tag info">personalizado</span>' : ''}</td>
+      <td>${podeGerenciar(u) ? `<button class="btn sm acc" onclick="formUsuario('${esc(u.id)}')">🔐 Definir acessos</button>` : u.nivel === 'admin' ? '<span class="muted">acesso total</span>' : '<span class="muted">—</span>'}</td></tr>`).join('') + '</table>'
+    : '<div class="card-b muted">Nenhum usuário encontrado no Partner.</div>';
+  $('uMatriz').innerHTML = `<div style="overflow:auto"><table><tr><th>Usuário</th>${PERMS.map(([k,l]) => `<th style="text-align:center;font-size:11px">${l}</th>`).join('')}</tr>` +
+    us.map(u => { const p = permsDe(u); return `<tr><td><b>${esc(u.nome)}</b><br>${tagN(u.nivel)}</td>${PERMS.map(([k]) => `<td style="text-align:center">${p[k] ? '<span style="color:var(--ok);font-weight:700">✓</span>' : '<span class="muted">—</span>'}</td>`).join('')}</tr>`; }).join('') + '</table></div>';
+}
+function formUsuario(id){
+  if(!exigir('usuarios')) return;
+  const u = usuariosSST().find(x => x.id === id);
+  if(!u || !podeGerenciar(u)) return toast('Você não pode alterar os acessos deste usuário.', 'err');
+  modal(`<h2>🔐 Acessos de ${esc(u.nome)}</h2>
+    <p class="muted" style="margin-top:-6px">Login <b>${esc(u.login)}</b> · nível <b>${NIVEIS[u.nivel]}</b> (definido no Partner)</p>
+    <div id="fuPerms"></div>
+    <div class="row" style="margin-top:16px"><button class="btn" onclick="fecharModal()">Cancelar</button>
+      <button class="btn" onclick="renderPermsForm('${u.nivel}', PADRAO['${u.nivel}'])">↺ Padrão do nível</button>
+      <button class="btn acc right" onclick="salvarPerms('${esc(u.id)}')">Salvar acessos</button></div>`);
+  renderPermsForm(u.nivel, permsDe(u));
+}
+function renderPermsForm(nivel, p){
+  const meu = permsDe(usuario);
+  $('fuPerms').innerHTML = '<div class="perm-grid">' + PERMS.map(([k,l,d]) => {
+    const bloq = (nivel === 'usuario' && k === 'usuarios') || !meu[k];
+    return `<label class="perm ${bloq?'bloq':''}" title="${esc(d)}"><input type="checkbox" data-pk="${k}" ${p[k] && !bloq ? 'checked' : ''} ${bloq ? 'disabled' : ''}><span><b>${l}</b><small>${d}${bloq ? (k === 'usuarios' && nivel === 'usuario' ? ' · não disponível para Usuário' : ' · você não possui') : ''}</small></span></label>`; }).join('') + '</div>';
+}
+function salvarPerms(id){
+  const u = usuariosSST().find(x => x.id === id); if(!u || !podeGerenciar(u)) return;
+  const perms = {}; document.querySelectorAll('#fuPerms [data-pk]').forEach(c => perms[c.dataset.pk] = c.checked && !c.disabled);
+  db.perms[id] = perms; touch('perms', id); save(); fecharModal(); renderUsuarios(); toast('Acessos salvos');
+}
+
+/* ============================ APP INSTALÁVEL (PWA) ============================ */
+const INST = 'partner_lp_instalado';
+let promptInstalar = null;
+const ua = navigator.userAgent;
+const ehIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ehChromium = 'onbeforeinstallprompt' in window;
+const ehStandalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+function atualizarBotaoInstalar(){
+  const instalado = ehStandalone() || localStorage.getItem(INST) === '1';
+  // Chromium (Chrome/Edge/Opera/Brave/Samsung): só mostra quando o navegador oferece a instalação.
+  // iOS/iPadOS, Safari (Mac) e Firefox: mostra com instruções manuais.
+  const mostrar = !instalado && location.protocol !== 'file:' && (promptInstalar || !ehChromium);
+  document.querySelectorAll('.btn-instalar').forEach(b => b.classList.toggle('hidden', !mostrar));
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptInstalar = e; localStorage.removeItem(INST); atualizarBotaoInstalar(); });
+window.addEventListener('appinstalled', () => { localStorage.setItem(INST, '1'); promptInstalar = null; atualizarBotaoInstalar(); toast('App instalado com sucesso!'); });
+async function instalarApp(){
+  if(promptInstalar){
+    promptInstalar.prompt();
+    const r = await promptInstalar.userChoice; promptInstalar = null;
+    if(r.outcome === 'accepted'){ localStorage.setItem(INST, '1'); }
+    atualizarBotaoInstalar(); return;
+  }
+  let passos;
+  if(ehIOS) passos = `<ol><li>Abra este endereço no <b>Safari</b> (no iOS 16.4+ também funciona no Chrome).</li><li>Toque em <b>Compartilhar</b> <span style="font-size:18px">⎋</span> (quadrado com seta para cima).</li><li>Escolha <b>“Adicionar à Tela de Início”</b> e toque em <b>Adicionar</b>.</li></ol>`;
+  else if(/Firefox/.test(ua)) passos = `<p>O Firefox não instala aplicativos web. Abra este endereço no <b>Google Chrome</b> ou no <b>Microsoft Edge</b> (Windows, Linux, Android) e clique em <b>Instalar app</b>.</p>`;
+  else if(/Safari/.test(ua) && /Macintosh/.test(ua)) passos = `<ol><li>No Safari (macOS Sonoma ou mais recente), abra o menu <b>Arquivo</b>.</li><li>Clique em <b>“Adicionar ao Dock…”</b> e confirme.</li></ol>`;
+  else passos = `<ol><li>Abra o menu do navegador (<b>⋮</b> ou <b>…</b>).</li><li>Escolha <b>“Instalar app”</b> ou <b>“Adicionar à tela inicial”</b>.</li></ol>`;
+  modal(`<h2>📲 Instalar o app</h2>${passos}
+    <p class="muted" style="font-size:13px">Depois de instalado, o app abre em janela própria, com ícone na área de trabalho / tela inicial, e este botão deixa de aparecer.</p>
+    <div class="row"><button class="btn" onclick="fecharModal()">Fechar</button><button class="btn acc right" onclick="localStorage.setItem(INST,'1');fecharModal();atualizarBotaoInstalar()">Já instalei</button></div>`);
+}
+if(ehStandalone()) localStorage.setItem(INST, '1');
+matchMedia('(display-mode: standalone)').addEventListener?.('change', atualizarBotaoInstalar);
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js', {scope:'./'}).catch(e => console.warn('SW', e)));
+if(navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(l => { if(l.length){ localStorage.setItem(INST, '1'); atualizarBotaoInstalar(); } }).catch(() => {});
+
+$('ano').textContent = new Date().getFullYear();
+aplicarTema(); aplicarMenu();
+if(db.sstCache) cache = null;
+if(!restaurarSessao()) mostrarLogin();
+atualizarBotaoInstalar();
+</script>
+</body>
+</html>
