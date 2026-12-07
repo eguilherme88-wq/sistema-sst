@@ -2940,7 +2940,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       { id: "train-list", name: "🎓 Matriz de Cursos" },
       { id: "annual-plan", name: "📅 Plano Anual de Treinamento" },
       { id: "train-integracao", name: "🤝 Integração de Funcionários" },
-      { id: "proc-leitura", name: "📅 Calendário de Leitura" }
+      { id: "proc-leitura", name: "📅 Calendário de Leitura" },
+      { id: "lista-presenca", name: "🖐️ Lista de Presença (Biometria)" }
     ],
     ec: [
       { id: "ec-dash", name: "📊 Dashboard NR-33" },
@@ -8005,6 +8006,36 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     });
   }
   setInterval(() => { if(loaded && currentUser && getAvailableModules(currentUser).includes("trainings")) plSincronizarETelas(true); }, 120000);
+
+  // ---------- Atalho: módulo Lista de Presença Biométrica (pasta lista-presenca-biometria/) ----------
+  // O módulo roda em janela própria (mesmo login do Partner) para que as
+  // atualizações periódicas desta tela não interrompam uma lista em andamento.
+  function renderListaPresencaBiometria(root){
+    const url = "./lista-presenca-biometria/";
+    const ano = new Date().getFullYear();
+    const plano = (state.annualTrainingPlan || []).filter(p => Number(p.ano) === ano);
+    const emps = state.employees || [];
+    const comBio = emps.filter(e => e.biometricCredentialId && e.biometricType !== "facial").length;
+    const card = (ic, v, l) => `<div class="card" style="padding:16px;display:flex;gap:12px;align-items:center"><div style="font-size:26px">${ic}</div><div><div style="font-size:24px;font-weight:700">${v}</div><div class="sub">${l}</div></div></div>`;
+    root.innerHTML = `<div class="page-head"><div><h2>🖐️ Lista de Presença (Biometria)</h2>
+        <div class="sub">Listas de presença dos treinamentos do Plano Anual (e fora do plano) com assinatura por biometria. Entre com o mesmo usuário e senha do Partner.</div></div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px">
+        ${card("📅", plano.length, "Treinamentos no Plano Anual " + ano)}
+        ${card("👥", emps.length, "Funcionários cadastrados")}
+        ${card("🖐️", comBio, "Com biometria digital no Cadastro Geral")}
+      </div>
+      <div class="card" style="padding:22px;text-align:center">
+        <div style="font-size:54px;line-height:1">🖐️</div>
+        <h3 style="margin:10px 0 6px">Abrir o módulo de Lista de Presença</h3>
+        <div class="sub" style="margin-bottom:16px">Abre em uma janela própria. No celular, tablet ou computador, use o botão <b>“📲 Instalar app”</b> dentro do módulo para ter um ícone separado.</div>
+        <button class="btn" type="button" id="btn-abrir-lista-presenca" style="font-size:16px;padding:12px 22px">↗️ Abrir Lista de Presença</button>
+        <div class="sub" style="margin-top:12px">Endereço: <a href="${url}" target="partner-lista-presenca" rel="noopener" style="color:inherit">${location.origin}${location.pathname.replace(/[^/]*$/, "")}lista-presenca-biometria/</a></div>
+      </div>`;
+    root.querySelector("#btn-abrir-lista-presenca").addEventListener("click", () => {
+      const w = window.open(url, "partner-lista-presenca");
+      if(!w) location.href = url;
+    });
+  }
 
   // ---------- Tela no módulo Treinamentos ----------
   function renderProcLeitura(root){
@@ -17886,6 +17917,7 @@ function renderPcmsoDash(root){
       else if(currentTab === "annual-plan") renderAnnualTrainingPlan(main);
       else if(currentTab === "train-integracao") renderIntegracaoFuncionarios(main);
       else if(currentTab === "proc-leitura") renderProcLeitura(main);
+      else if(currentTab === "lista-presenca") renderListaPresencaBiometria(main);
     } else if(currentModule === "ec"){
       if(currentTab === "ec-dash") renderEcDash(main);
       else if(currentTab === "ec-inventory") renderEcInventory(main);
