@@ -392,13 +392,15 @@ const corAv = s => ['#3d7a8c','#5b3d8c','#8c3d5e','#3d5e8c','#6b4fa0','#2f7d5b',
 function toast(msg, tipo='ok'){ const t=$('toast'); t.textContent=msg; t.style.background={ok:'#15803d',err:'#b91c1c',info:'#2563eb'}[tipo]; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',3800); }
 
 /* ============================ BANCO DO PARTNER (Firebase) ============================ */
+// Login seguro do Partner (../partner-auth.js): o mesmo login do Sistema SST.
+// As leituras e gravações usam o app do Firebase do login, então levam o
+// usuário conectado (necessário quando o banco for fechado nas regras).
 async function fbInit(){
   if(fb) return fb;
-  const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/`;
-  const A = await import(base + 'firebase-app.js'), F = await import(base + 'firebase-firestore.js');
-  const app = A.getApps().find(a => a.name === 'lista-presenca') || A.initializeApp(FIREBASE_CFG, 'lista-presenca');
-  const fdb = F.getFirestore(app);
-  return fb = {F, fdb, ref: id => F.doc(fdb, COL, id)};
+  const mod = await import('../partner-auth.js?v=1');
+  const PA = mod.default;
+  const {F, db: fdb} = await PA.banco();
+  return fb = {F, fdb, ref: id => F.doc(fdb, COL, id), PA};
 }
 function parseData(v){
   const s = String(v ?? '').trim(); let m;
@@ -1044,13 +1046,31 @@ async function mostrarLogin(){
   if(!sst){
     msgLogin('Conectando ao Partner…', 'info');
     try{ await lerSST(); msgLogin(''); }
-    catch(e){ console.warn(e); msgLogin('Sem conexão com o banco do Partner. Verifique a internet e tente novamente.'); }
+    catch(e){ console.warn(e); msgLogin(/permission|insufficient/i.test(String(e?.code || e?.message)) ? '' : 'Sem conexão com o banco do Partner. Verifique a internet e tente novamente.'); }
   }
 }
 async function fazerLogin(){
   if(Date.now() < bloqueioAte) return msgLogin(`Muitas tentativas. Aguarde ${Math.ceil((bloqueioAte - Date.now())/1000)}s.`);
-  if(!sst){ msgLogin('Conectando ao Partner…', 'info'); try{ await lerSST(); }catch(e){ return msgLogin('Sem conexão com o banco do Partner. O login precisa de internet.'); } }
   const login = $('lLogin').value.trim().toLowerCase(), senha = $('lSenha').value;
+  // Login seguro (Firebase Authentication) depois que o Administrador o ativa no Partner.
+  let PA = null, seguro = false;
+  try{ PA = (await fbInit()).PA; seguro = await PA.loginSeguroAtivo(); }
+  catch(e){ console.warn(e); return msgLogin('Sem conexão com o banco do Partner. O login precisa de internet.'); }
+  if(seguro){
+    let perfil;
+    msgLogin('Entrando…', 'info');
+    try{ perfil = await PA.entrar(login, senha); }
+    catch(e){ if(++tentativas >= 5){ bloqueioAte = Date.now() + 30000; tentativas = 0; } $('lSenha').value = ''; return msgLogin(PA.mensagemErro(e)); }
+    if(!NIVEL_DE[perfil.role]){ await PA.sair(); return msgLogin('Este usuário não tem acesso ao módulo de Lista de Presença.'); }
+    if(perfil.mustChangePassword){ await PA.sair(); return msgLogin('Troque sua senha provisória no Partner antes de acessar este módulo.'); }
+    try{ await lerSST(); }catch(e){ console.warn(e); }
+    tentativas = 0; msgLogin('');
+    const id = String(perfil.legacyId || perfil.uid);
+    const base = usuariosSST().find(x => x.id === id) || {id, nome:perfil.name, login:perfil.login, ativo:true, validade:perfil.trialExpires || '', trocarSenha:false};
+    entrar({...base, nome:perfil.name || base.nome, nivel:NIVEL_DE[perfil.role], validade:perfil.trialExpires || ''});
+    return;
+  }
+  if(!sst){ msgLogin('Conectando ao Partner…', 'info'); try{ await lerSST(); }catch(e){ return msgLogin('Sem conexão com o banco do Partner. O login precisa de internet.'); } }
   const u = sstUsers.find(x => String(x.username || '').toLowerCase() === login && x.pass === senha);
   if(!u){ if(++tentativas >= 5){ bloqueioAte = Date.now() + 30000; tentativas = 0; } $('lSenha').value = ''; return msgLogin('Usuário ou senha incorretos!'); }
   if(!NIVEL_DE[u.role]) return msgLogin('Este usuário não tem acesso ao módulo de Lista de Presença.');
@@ -1071,7 +1091,17 @@ function entrar(u){
 function restaurarSessao(){
   try{
     const s = JSON.parse(sessionStorage.getItem(SESS));
-    if(s && s.u && Date.now() - s.t < tempoLimite()){ entrar(s.u); lerSST().then(() => { cache = null; checarAmbiente(); }).catch(() => {}); return true; }
+    if(s && s.u && Date.now() - s.t < tempoLimite()){
+      entrar(s.u);
+      lerSST().then(() => { cache = null; checarAmbiente(); }).catch(() => {});
+      // Com o login seguro ativo, a sessão do Firebase também precisa estar valendo.
+      fbInit().then(async ({PA}) => {
+        if(!(await PA.loginSeguroAtivo())) return;
+        const p = await PA.sessaoAtual();
+        if(!p || String(p.legacyId || p.uid) !== String(s.u.id)){ logout(); toast('Sua sessão expirou. Entre novamente.', 'info'); }
+      }).catch(() => {});
+      return true;
+    }
   }catch(e){}
   return false;
 }
@@ -1083,7 +1113,11 @@ setInterval(() => {
   if(!usuario) return;
   try{ const s = JSON.parse(sessionStorage.getItem(SESS)); if(!s || Date.now() - s.t > tempoLimite()){ logout(); toast('Sessão encerrada por inatividade.', 'info'); } }catch(e){}
 }, 30000);
-function logout(){ sessionStorage.removeItem(SESS); sessaoAtiva = null; fecharModal(); mostrarLogin(); }
+function logout(){
+  sessionStorage.removeItem(SESS); sessaoAtiva = null; fecharModal(); mostrarLogin();
+  // Encerra também a sessão do login seguro (vale para os outros apps do Partner neste navegador).
+  if(fb && fb.PA) fb.PA.sair().catch(() => {});
+}
 function sair(){
   const ab = db.sessions.filter(s => s.status === 'aberta').length;
   if(!confirm(ab ? `Há ${ab} lista(s) de presença em aberto (ficam salvas). Deseja sair do sistema?` : 'Deseja sair do sistema?')) return;

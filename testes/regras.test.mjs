@@ -1,5 +1,5 @@
 // Testes das regras do Firestore (rodam no emulador do Firebase).
-//   cd testes-regras && npm ci && npm test
+//   cd testes && npm ci && npm test
 // O GitHub Actions roda estes testes a cada alteração (.github/workflows/regras.yml).
 import { test, before, after, beforeEach } from "node:test";
 import { readFileSync } from "node:fs";

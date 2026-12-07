@@ -1132,21 +1132,20 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
 }
 </style>
 <script type="module">
-  // Configuração do Firebase (projeto: modulo-sst)
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
+  // Configuração do Firebase (projeto: modulo-sst) e login seguro.
+  // A configuração e o login ficam em partner-auth.js, compartilhado com a
+  // Lista de Presença e o Acesso de Terceiros (mesmo login para todos).
+  import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
+  import "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
   import { getFirestore, doc, getDoc, getDocFromServer, setDoc, deleteDoc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+  import partnerAuth, { SST_FIREBASE_CONFIG, APP_NAME } from "./partner-auth.js?v=1";
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyCNBULMuGq6-QjnhKmyzeBRvKy1euFcmTQ",
-    authDomain: "modulo-sst.firebaseapp.com",
-    projectId: "modulo-sst",
-    storageBucket: "modulo-sst.firebasestorage.app",
-    messagingSenderId: "984922559634",
-    appId: "1:984922559634:web:80785c20a4add0526d424b"
-  };
-
-  const firebaseApp = initializeApp(firebaseConfig);
+  // Mesmo app ("partner-sst") usado pelo login: as leituras e gravações
+  // vão com o usuário conectado, o que permite fechar o banco nas regras.
+  const firebaseApp = getApps().find(a => a.name === APP_NAME) || initializeApp(SST_FIREBASE_CONFIG, APP_NAME);
   const db = getFirestore(firebaseApp);
+  window.partnerAuth = partnerAuth;
+  window.partnerAuthPronto = partnerAuth.iniciar();
 
   // Exposto globalmente para o script principal (IIFE clássico) usar, já que
   // ele não é um módulo ES e não pode dar "import" diretamente.
@@ -2800,6 +2799,13 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   let currentUser = JSON.parse(sessionStorage.getItem(SESSION_KEY)) || null;
   let brigadistaSession = JSON.parse(sessionStorage.getItem("sst-brigadista-session") || "null");
   let cipaPollInterval = null;
+  // ---- LOGIN SEGURO (Firebase Authentication · partner-auth.js) ----------
+  // modoSeguro: true depois que o Administrador ativa o login seguro. Aí a
+  // senha deixa de existir no banco e o login é conferido pelo Firebase.
+  // false: banco ainda no modo antigo (senha em usersDb) até a ativação.
+  let modoSeguro = false;
+  let aguardandoLogin = false;     // modo seguro, ninguém conectado ainda
+  const BLOQUEIO_KEY = "sst-erp-bloqueado"; // saiu, mas manteve a sessão para a biometria
 
   let state = {
     usersDb: [
@@ -3093,11 +3099,27 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     return false;
   }
 
-  function handleLogin(e) {
+  async function handleLogin(e) {
     e.preventDefault();
     const userInp = document.getElementById("login-username").value.trim().toLowerCase();
     const passInp = document.getElementById("login-password").value;
     const errDiv = document.getElementById("login-error");
+
+    if(modoSeguro) {
+      const btn = e.target.querySelector('button[type="submit"]');
+      if(btn){ btn.disabled = true; btn.textContent = "Entrando…"; }
+      errDiv.style.display = "none";
+      try {
+        const perfil = await window.partnerAuth.entrar(userInp, passInp);
+        const ok = await entrarComPerfil(perfil, false);
+        if(ok && !perfil.mustChangePassword) setTimeout(() => maybeOfferBiometricLogin(currentUser.id), 400);
+      } catch(err) {
+        const e2 = document.getElementById("login-error");
+        if(e2){ e2.style.display = "block"; e2.innerText = window.partnerAuth.mensagemErro(err); }
+        if(btn){ btn.disabled = false; btn.textContent = "Entrar"; }
+      }
+      return;
+    }
 
     const usersList = state.usersDb || [];
     const found = usersList.find(u => u.username.toLowerCase() === userInp && u.pass === passInp);
@@ -3105,12 +3127,212 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     if(found) {
       if(completeLogin(found, errDiv)) {
         const userInDb = (state.usersDb || []).find(u => u.id === found.id);
-        if(!(userInDb && userInDb.mustChangePassword)) setTimeout(() => maybeOfferBiometricLogin(found.id), 400);
+        if(found.role === "Administrador") setTimeout(() => oferecerAtivacaoLoginSeguro(), 500);
+        else if(!(userInDb && userInDb.mustChangePassword)) setTimeout(() => maybeOfferBiometricLogin(found.id), 400);
       }
     } else {
       errDiv.style.display = "block";
       errDiv.innerText = "Usuário ou senha incorretos!";
     }
+  }
+
+  // ---- LOGIN SEGURO: entrada, sessão e ativação --------------------------
+  const PORTAL_MODES = () => [isPlacaPortalMode, isFdsPortalMode, isPtePortalMode, isEcPortalMode, isBrigadistaPortalMode,
+    isProcLeituraPortalMode, isTercDocsPortalMode, isAccSignMode, isRemoteVoteMode].some(f => { try { return f(); } catch(_) { return false; } });
+
+  // Primeira coisa ao abrir a página: descobre se o login seguro está ativo
+  // e, se estiver, só carrega os dados depois de o usuário entrar.
+  async function boot(){
+    // Portais sem login (votação CIPA, terceiros, PET...) seguem como antes.
+    if(PORTAL_MODES()) { try { await window.partnerAuthPronto; } catch(_) {} loadState(); return; }
+    try {
+      await window.partnerAuthPronto;
+      modoSeguro = await window.partnerAuth.loginSeguroAtivo();
+    } catch(e) {
+      console.warn("Não foi possível verificar o login seguro:", e);
+      modoSeguro = false;
+    }
+    if(!modoSeguro) { loadState(); return; }
+    // Modo seguro: a sessão do navegador não vale sozinha; quem diz quem
+    // está conectado é o Firebase.
+    let perfil = null;
+    try { perfil = await window.partnerAuth.sessaoAtual(); } catch(e) { console.warn(e); }
+    let bloqueado = null;
+    try { bloqueado = localStorage.getItem(BLOQUEIO_KEY); } catch(_) {}
+    if(perfil && bloqueado && bloqueado === perfil.uid) perfil = null; // saiu: pede biometria ou senha
+    if(!perfil) {
+      currentUser = null;
+      sessionStorage.removeItem(SESSION_KEY);
+      aguardandoLogin = true;
+      renderLoginOverlay();
+      return;
+    }
+    await entrarComPerfil(perfil, true);
+  }
+
+  // Carrega os dados (já com o usuário conectado) e monta a sessão a partir
+  // do perfil guardado no servidor (sst_usuarios), que é quem manda no nível.
+  async function entrarComPerfil(perfil, restaurando){
+    aguardandoLogin = false;
+    try { localStorage.removeItem(BLOQUEIO_KEY); } catch(_) {}
+    if(!loaded) {
+      const ok = await loadState({ semRender: true });
+      if(!ok) return false;
+    }
+    const lista = state.usersDb || [];
+    const found = lista.find(u => perfil.legacyId && u.id === perfil.legacyId)
+      || lista.find(u => u.authUid === perfil.uid)
+      || lista.find(u => String(u.username || "").toLowerCase() === perfil.login);
+    const user = {
+      ...(found || {}),
+      id: found ? found.id : perfil.uid,
+      username: found ? found.username : perfil.login,
+      name: perfil.name,
+      role: perfil.role,
+      employeeId: perfil.employeeId,
+      mustChangePassword: perfil.mustChangePassword,
+      trialExpires: perfil.trialExpires,
+      createdBy: null,
+      authUid: perfil.uid
+    };
+    if(found && found.authUid !== perfil.uid) found.authUid = perfil.uid;
+    if(found) found.mustChangePassword = perfil.mustChangePassword;
+    const anterior = restaurando ? currentUser : null;
+    if(anterior && anterior.id === user.id) {
+      currentUser = { ...anterior, role: user.role, name: user.name, employeeId: user.employeeId || null,
+        mustChangePassword: user.mustChangePassword, trialExpires: user.trialExpires, authUid: perfil.uid };
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+      render();
+      return true;
+    }
+    const errDiv = document.getElementById("login-error");
+    if(!completeLogin(user, errDiv)) { await window.partnerAuth.sair(); return false; }
+    currentUser.authUid = perfil.uid;
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+    return true;
+  }
+
+  // Oferece ao Administrador (ainda no modo antigo) a ativação do login
+  // seguro: cria as contas no Firebase Authentication para todos os
+  // usuários e apaga as senhas do banco.
+  function oferecerAtivacaoLoginSeguro(){
+    if(modoSeguro || !currentUser || currentUser.role !== "Administrador") return;
+    if(document.querySelector(".modal-overlay")) return;
+    const outros = (state.usersDb || []).filter(u => u.id !== currentUser.id);
+    const minimo = window.partnerAuth ? window.partnerAuth.SENHA_MIN : 8;
+    openModal(`
+      <h3>🔒 Ativar o login seguro</h3>
+      <div style="font-size:13px; color:var(--ink-dim); line-height:1.55; margin-bottom:14px;">
+        Hoje as senhas ficam gravadas no banco de dados, e quem tiver acesso ao banco consegue vê-las.
+        Ao ativar, as senhas passam a ser guardadas e conferidas pelo <strong>Firebase Authentication</strong> (Google)
+        e são <strong>apagadas do banco</strong>.
+        <ul style="margin:10px 0 0 18px; padding:0;">
+          <li>Os <strong>${outros.length}</strong> outros usuários continuam com o mesmo login e terão que <strong>trocar a senha</strong> no próximo acesso.</li>
+          <li>Senhas padrão do sistema (ex.: <code>master123</code>) e senhas com menos de 6 caracteres sempre recebem uma senha provisória, mostrada ao final para você repassar.</li>
+          <li>Vale para o Sistema SST, a Lista de Presença e o Acesso de Terceiros.</li>
+          <li>Não dá para desfazer pelo sistema.</li>
+        </ul>
+      </div>
+      <form id="ativar-seguro-form">
+        <div class="field-row">
+          <div class="field"><label>Sua nova senha (${currentUser.username})</label><input type="password" name="nova" required minlength="${minimo}" autocomplete="new-password" placeholder="Mínimo ${minimo} caracteres, letras e números"></div>
+          <div class="field"><label>Confirmar nova senha</label><input type="password" name="conf" required autocomplete="new-password"></div>
+        </div>
+        <label style="display:flex; gap:8px; align-items:flex-start; font-size:12.5px; line-height:1.45; margin:6px 0 10px; cursor:pointer;">
+          <input type="checkbox" name="todasProvisorias" value="1" checked style="width:auto; margin:2px 0 0;">
+          <span><strong>Gerar senha provisória nova para todos os usuários</strong> (recomendado). Como o banco esteve aberto, as senhas atuais podem ser conhecidas por terceiros. Você recebe a lista no final para repassar a cada um.</span>
+        </label>
+        <div id="ativar-seguro-msg" style="font-size:12px; margin:6px 0 12px; display:none;"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn secondary" id="ativar-seguro-depois">Lembrar depois</button>
+          <button type="submit" class="btn" id="ativar-seguro-ok">Ativar login seguro</button>
+        </div>
+      </form>
+    `, (ov) => {
+      ov.querySelector("#ativar-seguro-depois").addEventListener("click", () => window.closeModal());
+      ov.querySelector("#ativar-seguro-form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const d = Object.fromEntries(new FormData(ev.target));
+        const msg = ov.querySelector("#ativar-seguro-msg");
+        const show = (t, cor) => { msg.style.display = "block"; msg.style.color = cor || "var(--red)"; msg.innerText = t; };
+        if(d.nova !== d.conf) return show("As senhas não coincidem!");
+        const fraca = window.partnerAuth.validarSenha(d.nova);
+        if(fraca) return show(fraca);
+        ov.querySelectorAll("button").forEach(b => b.disabled = true);
+        try {
+          const relatorio = await ativarLoginSeguro(d.nova, !!d.todasProvisorias, (i, n) => show(`Criando contas de acesso… ${i} de ${n}`, "var(--ink-dim)"));
+          window.closeModal();
+          mostrarRelatorioAtivacao(relatorio);
+        } catch(err) {
+          console.error(err);
+          ov.querySelectorAll("button").forEach(b => b.disabled = false);
+          const c = String(err?.code || "");
+          show(/operation-not-allowed|configuration-not-found/.test(c)
+            ? "O login por e-mail/senha não está habilitado no Firebase. Console do Firebase › Authentication › Método de login › E-mail/senha › Ativar. Depois tente de novo."
+            : window.partnerAuth.mensagemErro(err));
+        }
+      });
+    });
+  }
+
+  // Senhas padrão que aparecem no código público: nunca são reaproveitadas.
+  const SENHAS_PADRAO = { admin: "admin123", master: "master123", usuario: "Usuario", voto_cipa: "cipa2026" };
+  async function ativarLoginSeguro(novaSenha, todasProvisorias, aoProgredir){
+    const pa = window.partnerAuth;
+    const eu = (state.usersDb || []).find(u => u.id === currentUser.id);
+    if(!eu) throw new Error("Seu usuário não foi encontrado no cadastro.");
+    // 1) Conta do administrador + selo (a partir daqui, o banco está no modo seguro)
+    const minha = await pa.ativarLoginSeguro(eu.username, novaSenha, { name: eu.name, legacyId: eu.id, employeeId: eu.employeeId || null });
+    modoSeguro = true;
+    eu.authUid = minha.uid; eu.mustChangePassword = false; delete eu.pass;
+    currentUser.authUid = minha.uid; currentUser.mustChangePassword = false;
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+    // 2) Demais usuários (com a senha antiga, troca obrigatória no próximo acesso)
+    const outros = (state.usersDb || []).filter(u => u.id !== eu.id);
+    const lista = outros.map(u => ({
+      login: u.username,
+      // senha vazia = o módulo gera uma senha provisória
+      senha: todasProvisorias || u.role === "VotacaoCIPA" || SENHAS_PADRAO[String(u.username).toLowerCase()] === u.pass ? "" : (u.pass || ""),
+      perfil: { name: u.name, role: u.role, legacyId: u.id, employeeId: u.employeeId || null, trialExpires: trialEfetivo(u) || null, mustChangePassword: u.role !== "VotacaoCIPA" }
+    }));
+    const res = await pa.migrarUsuarios(lista, aoProgredir);
+    // 3) Apaga as senhas do banco
+    res.forEach(r => {
+      const u = (state.usersDb || []).find(x => x.id === r.legacyId);
+      if(!u) return;
+      if(r.uid) { u.authUid = r.uid; u.mustChangePassword = u.role !== "VotacaoCIPA"; }
+    });
+    (state.usersDb || []).forEach(u => { delete u.pass; });
+    await saveState();
+    return res.map(r => ({ ...r, nome: ((state.usersDb || []).find(u => u.id === r.legacyId) || {}).name || r.login }));
+  }
+
+  function mostrarRelatorioAtivacao(res){
+    const provisorias = res.filter(r => r.senhaProvisoria);
+    const erros = res.filter(r => r.erro);
+    openModal(`
+      <h3>✅ Login seguro ativado</h3>
+      <div style="font-size:13px; color:var(--ink-dim); line-height:1.55; margin-bottom:12px;">
+        As senhas foram apagadas do banco. ${res.length - erros.length} usuário(s) migrado(s); todos vão trocar a senha no próximo acesso.
+        Use sua <strong>nova senha</strong> nos próximos acessos.
+      </div>
+      ${provisorias.length ? `<div class="panel" style="padding:12px; margin-bottom:12px;">
+        <strong>Senhas provisórias</strong>
+        <div class="muted" style="font-size:12px; margin:4px 0 8px;">Anote e repasse a cada usuário. Elas não aparecem de novo.</div>
+        <table class="users-admin-table"><thead><tr><th>Usuário</th><th>Login</th><th>Senha provisória</th></tr></thead><tbody>
+        ${provisorias.map(r => `<tr><td>${empEsc(r.nome)}</td><td><code>${empEsc(r.login)}</code></td><td><code>${empEsc(r.senhaProvisoria)}</code></td></tr>`).join("")}
+        </tbody></table></div>` : ""}
+      ${erros.length ? `<div class="panel" style="padding:12px; margin-bottom:12px; border-color:var(--red);">
+        <strong>Não foi possível migrar</strong>
+        <div class="muted" style="font-size:12px; margin:4px 0 8px;">Em Gerenciar Usuários, use <strong>🔑 Senha</strong> para criar uma senha nova para cada um.</div>
+        <ul style="margin:0 0 0 18px;">${erros.map(r => `<li><code>${empEsc(r.login)}</code>: ${empEsc(r.erro)}</li>`).join("")}</ul></div>` : ""}
+      <div class="modal-actions">
+        ${provisorias.length ? `<button type="button" class="btn secondary" id="ativ-print">🖨️ Imprimir</button>` : ""}
+        <button type="button" class="btn" onclick="window.closeModal()">Concluir</button>
+      </div>
+    `, (ov) => {
+      ov.querySelector("#ativ-print")?.addEventListener("click", () => window.print());
+    });
   }
 
   // ---- ENTRADA POR BIOMETRIA (celular/tablet) ----------------------------
@@ -3217,6 +3439,26 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       showErr(e && e.name === "NotAllowedError" ? "Biometria cancelada ou não reconhecida. Tente novamente ou use usuário e senha." : "Não foi possível confirmar a biometria. Use usuário e senha.");
       return;
     }
+    if(modoSeguro) {
+      // A biometria libera a sessão do Firebase que ficou guardada neste
+      // aparelho. Se ela venceu (12 h) ou foi encerrada, é preciso a senha.
+      let perfil = null;
+      try { perfil = await window.partnerAuth.sessaoAtual(); } catch(_) {}
+      if(!perfil || perfil.legacyId !== binding.userId) {
+        showErr("Sua sessão expirou. Entre com usuário e senha (a biometria continua ativa para os próximos acessos).");
+        return;
+      }
+      const ok = await entrarComPerfil(perfil, false);
+      if(!ok) return;
+      const u = (state.usersDb || []).find(x => x.id === binding.userId);
+      if(!u || !(u.biometricLogins || []).some(b => b.id === binding.credentialId)) {
+        clearBiometricBinding();
+        await handleLogout(true);
+        const e2 = document.getElementById("login-error");
+        if(e2){ e2.style.display = "block"; e2.innerText = "A biometria deste aparelho foi desativada. Entre com usuário e senha para ativá-la novamente."; }
+      }
+      return;
+    }
     const user = (state.usersDb || []).find(u => u.id === binding.userId);
     if(!user || !(user.biometricLogins || []).some(b => b.id === binding.credentialId)) {
       clearBiometricBinding();
@@ -3268,10 +3510,26 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       return true;
   }
 
-  function handleLogout() {
+  // encerrar = true força o fim da sessão no Firebase mesmo com biometria.
+  async function handleLogout(encerrar) {
     stopCipaPoll();
+    const saindo = currentUser;
     currentUser = null;
     sessionStorage.removeItem(SESSION_KEY);
+    if(modoSeguro) {
+      // Com a biometria ativa neste aparelho, a sessão fica guardada e só é
+      // liberada de novo pela digital/rosto (ou senha). Sem biometria, encerra.
+      const bio = getBiometricBinding();
+      const manter = encerrar !== true && saindo && bio && bio.userId === saindo.id && saindo.authUid;
+      if(manter) { try { localStorage.setItem(BLOQUEIO_KEY, saindo.authUid); } catch(_) {} }
+      else await window.partnerAuth.sair();
+      // Os dados ficam fora da memória até o próximo login.
+      loaded = false;
+      state = Object.assign({}, DEFAULT_STATE_SHAPE);
+      aguardandoLogin = true;
+      renderLoginOverlay();
+      return;
+    }
     render();
   }
 
@@ -3359,7 +3617,20 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         }
 
         const userInDb = state.usersDb.find(u => u.id === currentUser.id);
-        if(userInDb) {
+        if(modoSeguro) {
+          const btn = e.target.querySelector('button[type="submit"]');
+          if(btn) btn.disabled = true;
+          try {
+            await window.partnerAuth.trocarMinhaSenha(data.newPass);
+          } catch(err) {
+            if(btn) btn.disabled = false;
+            errDiv.style.display = "block";
+            errDiv.innerText = window.partnerAuth.mensagemErro(err);
+            if(/requires-recent-login/.test(String(err?.code))) setTimeout(() => { window.closeModal(); handleLogout(true); }, 2500);
+            return;
+          }
+          if(userInDb) { userInDb.mustChangePassword = false; delete userInDb.pass; }
+        } else if(userInDb) {
           userInDb.pass = data.newPass;
           userInDb.mustChangePassword = false;
         }
@@ -3815,7 +4086,11 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     } else if(!state.usersDb.some(u=>u.username.toLowerCase()===VOTACAO_CIPA_USERNAME)){
       // Atualiza bases já existentes (salvas antes desta versão) para
       // incluir automaticamente o usuário fixo do terminal de votação.
-      state.usersDb.push({ id: uid("usr"), username: "voto_cipa", pass: "cipa2026", role: "VotacaoCIPA", name: "Terminal de Votação CIPA", trialExpires: null, mustChangePassword: false, employeeId: null });
+      // No modo seguro a conta é criada sem senha: o Administrador define a
+      // senha em Gerenciar Usuários (🔑) antes de usar o terminal.
+      const cipaUser = { id: uid("usr"), username: "voto_cipa", role: "VotacaoCIPA", name: "Terminal de Votação CIPA", trialExpires: null, mustChangePassword: false, employeeId: null };
+      if(!modoSeguro) cipaUser.pass = "cipa2026";
+      state.usersDb.push(cipaUser);
     }
     if(!state.modulePermissions) {
       state.modulePermissions = { master: ALL_MODULES.map(m => m.id), usuario: ["trainings", "epi"] };
@@ -3899,7 +4174,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     return null;
   }
 
-  async function loadState(){
+  async function loadState(opts){
+    opts = opts || {};
     try{
       let parsed = null;
       let firestoreDocumentExists = false;
@@ -3938,6 +4214,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         seedIfEmpty();
         applyStateMigrations();
       }
+      // Modo seguro: nenhuma senha volta para o banco (nem as das contas padrão).
+      if(modoSeguro) (state.usersDb || []).forEach(u => { delete u.pass; });
       // Nunca grava automaticamente ao abrir um banco já existente.
       if(!firestoreDocumentExists){
         await saveState();
@@ -3951,7 +4229,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     }
     (state.cipaElections || []).forEach(ensureElectionVotingFields);
     loaded = true;
-    render();
+    if(!opts.semRender) render();
+    return true;
   }
 
   function ensureElectionVotingFields(el){
@@ -4053,6 +4332,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   // Retorna true/false conforme o salvamento teve sucesso.
   async function saveState(){
     let savedToFirestore = false;
+    // Modo seguro: a senha nunca é gravada no banco.
+    if(modoSeguro) (state.usersDb || []).forEach(u => { if(u && "pass" in u) delete u.pass; });
     try{
       if(window.firestoreSetDoc){
         window.__lastSaveError = null;
@@ -4431,6 +4712,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         </div>
       </div>
 
+      ${!modoSeguro && currentUser.role === "Administrador" ? `
+      <div class="panel" style="border-color:var(--red); padding:14px 16px; display:flex; gap:14px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+        <div><strong>⚠️ Login seguro desativado</strong><div class="muted" style="font-size:12px; margin-top:3px;">As senhas ainda estão gravadas no banco de dados. Ative o login seguro para que elas sejam guardadas pelo Firebase Authentication e apagadas do banco.</div></div>
+        <button class="btn" id="btn-ativar-seguro">🔒 Ativar login seguro</button>
+      </div>` : ''}
+
       ${terminalUser ? `
       <div class="panel terminal-user-panel">
         <div class="panel-head">
@@ -4456,7 +4743,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
               <th>Perfil / Nível</th>
               <th>Funcionário Vinculado</th>
               <th>Período de Teste</th>
-              <th>Senha Definida</th>
+              <th>Acesso</th>
               <th>Ações</th>
             </tr>
           </thead>
@@ -4468,7 +4755,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
                 <td><span class="role-badge role-${String(u.role).toLowerCase()}">${roleIcon(u.role)} ${roleLabel(u.role)}</span></td>
                 <td>${u.employeeId ? employeeName(u.employeeId) : '<span class="muted">—</span>'}</td>
                 <td>${trialEfetivo(u) ? `<span class="status-pill ${daysUntil(trialEfetivo(u))<0?'bad':'warn'}"><span class="dot"></span>Até ${fmtDate(trialEfetivo(u))}</span>${masterCriadorEmTeste(u)&&trialEfetivo(u)===masterCriadorEmTeste(u).trialExpires?`<br><small class="muted">Herdado do Master ${empEsc(masterCriadorEmTeste(u)?.name||'')}</small>`:''}` : '<span class="muted">Indeterminado</span>'}</td>
-                <td><code class="password-chip">${u.pass}</code></td>
+                <td>${modoSeguro
+                  ? (u.authUid ? `<span class="status-pill ok"><span class="dot"></span>🔒 Login seguro</span>${u.mustChangePassword ? '<br><small class="muted">Troca de senha pendente</small>' : ''}` : '<span class="status-pill bad"><span class="dot"></span>Sem conta</span><br><small class="muted">Use 🔑 Senha para criar</small>')
+                  : '<span class="muted">••••••</span>'}</td>
                 <td class="row-actions user-actions">
                   <button class="action-link" data-edit-user="${u.id}">✏️ Editar</button>
                   <button class="action-link" data-edit-pass="${u.id}">🔑 Senha</button>
@@ -4484,6 +4773,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     `;
 
     root.querySelector("#btn-new-user")?.addEventListener("click", openUserModal);
+    root.querySelector("#btn-ativar-seguro")?.addEventListener("click", oferecerAtivacaoLoginSeguro);
 
     const applyUserFilters = () => {
       const q = (root.querySelector('#user-search')?.value || '').trim().toLowerCase();
@@ -4522,7 +4812,15 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           alert("Erro de permissão: você não pode gerenciar esta conta.");
           return;
         }
+        if(targetUser && targetUser.id === currentUser.id) {
+          alert("Você não pode remover a sua própria conta.");
+          return;
+        }
         if(confirm("Tem certeza que deseja remover este usuário?")) {
+          if(modoSeguro && targetUser) {
+            try { await window.partnerAuth.removerConta(targetUser.authUid || null, targetUser.username); }
+            catch(err) { alert("Não foi possível remover o acesso: " + window.partnerAuth.mensagemErro(err)); return; }
+          }
           state.usersDb = state.usersDb.filter(u => u.id !== id);
           await saveState();
           render();
@@ -4552,7 +4850,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <div class="field"><label>Nome de Usuário (Login)</label><input required name="username" value="${String(user.username||'').replace(/"/g,'&quot;')}"></div>
           <div class="field"><label>Nível de Permissão</label><select name="role" required>
             <option value="Usuario" ${user.role==='Usuario'?'selected':''}>👤 Usuário</option>
-            <option value="Master" ${user.role==='Master'?'selected':''}>👑 Master</option>
+            ${isAdmin || !modoSeguro || user.role==='Master' ? `<option value="Master" ${user.role==='Master'?'selected':''}>👑 Master</option>` : ''}
             ${isAdmin ? `<option value="Administrador" ${user.role==='Administrador'?'selected':''}>🛡️ Administrador</option>` : ''}
           </select></div>
         </div>
@@ -4572,14 +4870,29 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         const newUsername=data.username.trim();
         const duplicate=state.usersDb.some(u=>u.id!==user.id && u.username.toLowerCase()===newUsername.toLowerCase());
         if(duplicate){ alert('Já existe outro usuário cadastrado com este login.'); return; }
+        if(user.id===currentUser.id && user.role!==data.role){ alert('Você não pode alterar o seu próprio nível de acesso.'); return; }
+        const loginAntigo=user.username, copia=JSON.parse(JSON.stringify(state.usersDb));
         user.name=data.name.trim(); user.username=newUsername; user.role=data.role; user.employeeId=data.employeeId||null; user.mustChangePassword=!!data.mustChangePassword;
+        const afetados=[user];
         if(isAdmin){
           const anterior=user.trialExpires||null;
           if(data.trialDate) user.trialExpires=data.trialDate;
           else if(data.trialDays) user.trialExpires=addDays(new Date().toISOString().slice(0,10),Number(data.trialDays));
           else user.trialExpires=null;
           if(user.role==="Master"&&anterior!==user.trialExpires){
-            (state.usersDb||[]).forEach(x=>{ if(x.createdBy===user.id&&x.id!==user.id&&(x.trialExpires||null)===anterior) x.trialExpires=user.trialExpires; });
+            (state.usersDb||[]).forEach(x=>{ if(x.createdBy===user.id&&x.id!==user.id&&(x.trialExpires||null)===anterior){ x.trialExpires=user.trialExpires; afetados.push(x); } });
+          }
+        }
+        if(modoSeguro){
+          const btn=e.target.querySelector('button[type="submit"]'); if(btn) btn.disabled=true;
+          try{
+            for(const x of afetados){
+              if(!x.authUid) continue;
+              await window.partnerAuth.atualizarConta(x.authUid, x===user?loginAntigo:x.username, {username:x.username, name:x.name, role:x.role, employeeId:x.employeeId||null, mustChangePassword:!!x.mustChangePassword, trialExpires:trialEfetivo(x)||null});
+            }
+          }catch(err){
+            state.usersDb=copia; if(btn) btn.disabled=false;
+            alert('Não foi possível salvar: '+window.partnerAuth.mensagemErro(err)); return;
           }
         }
         await saveState(); window.closeModal(); render();
@@ -4614,7 +4927,26 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       ov.querySelector("#admin-pass-form").addEventListener("submit", async (e)=>{
         e.preventDefault();
         const data = Object.fromEntries(new FormData(e.target));
-        user.pass = data.newPass;
+        if(modoSeguro) {
+          if(user.id === currentUser.id) { alert("Para a sua própria senha, use Alterar Minha Senha."); return; }
+          const fraca = window.partnerAuth.validarSenha(data.newPass);
+          if(fraca) { alert(fraca); return; }
+          const btn = e.target.querySelector('button[type="submit"]'); if(btn) btn.disabled = true;
+          try {
+            const novoUid = await window.partnerAuth.redefinirSenha(user.authUid || null, user.username, data.newPass, {
+              name: user.name, role: user.role, legacyId: user.id, employeeId: user.employeeId || null,
+              trialExpires: trialEfetivo(user) || null, mustChangePassword: user.role !== "VotacaoCIPA"
+            });
+            user.authUid = novoUid;
+            user.mustChangePassword = user.role !== "VotacaoCIPA";
+          } catch(err) {
+            if(btn) btn.disabled = false;
+            alert("Não foi possível alterar a senha: " + window.partnerAuth.mensagemErro(err));
+            return;
+          }
+        } else {
+          user.pass = data.newPass;
+        }
         user.biometricLogins = []; // senha redefinida: revoga a biometria em todos os aparelhos
         await saveState();
         window.closeModal();
@@ -4678,7 +5010,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <label>Nível de Permissão (Role)</label>
           <select name="role" required>
             <option value="Usuario">Usuario (Operador padrão)</option>
-            <option value="Master">Master (Diretoria / Gestor de Módulos)</option>
+            ${isAdmin || !modoSeguro ? `<option value="Master">Master (Diretoria / Gestor de Módulos)</option>` : ''}
             ${isAdmin ? `<option value="Administrador">Administrador (Acesso Total)</option>` : ''}
           </select>
         </div>
@@ -4750,7 +5082,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           }
         }
 
-        state.usersDb.push({
+        const novo = {
           id: uid("usr"),
           username: formData.username.trim(),
           pass: formData.pass,
@@ -4762,7 +5094,25 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           createdBy: currentUser ? currentUser.id : null,
           createdByRole: currentUser ? currentUser.role : null,
           createdAt: new Date().toISOString()
-        });
+        };
+        if(modoSeguro) {
+          const fraca = window.partnerAuth.validarSenha(formData.pass);
+          if(fraca) { alert(fraca); return; }
+          const btn = e.target.querySelector('button[type="submit"]'); if(btn) btn.disabled = true;
+          try {
+            const conta = await window.partnerAuth.criarConta(novo.username, formData.pass, {
+              name: novo.name, role: novo.role, legacyId: novo.id, employeeId: novo.employeeId,
+              trialExpires: novo.trialExpires, mustChangePassword: novo.mustChangePassword
+            });
+            novo.authUid = conta.uid;
+          } catch(err) {
+            if(btn) btn.disabled = false;
+            alert("Não foi possível criar o usuário: " + window.partnerAuth.mensagemErro(err));
+            return;
+          }
+          delete novo.pass;
+        }
+        state.usersDb.push(novo);
 
         await saveState();
         window.closeModal();
@@ -6479,15 +6829,31 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       const errDiv = root.querySelector("#my-pass-error");
 
       const userInDb = state.usersDb.find(u => u.id === currentUser.id);
-      if(!userInDb || userInDb.pass !== data.currentPass) {
-        errDiv.style.display = "block";
-        errDiv.innerText = "A senha atual está incorreta!";
-        return;
-      }
-
       if(data.newPass !== data.confirmPass) {
         errDiv.style.display = "block";
         errDiv.innerText = "As novas senhas não coincidem!";
+        return;
+      }
+      if(modoSeguro) {
+        const btn = e.target.querySelector('button[type="submit"]'); if(btn) btn.disabled = true;
+        try { await window.partnerAuth.trocarMinhaSenha(data.newPass, data.currentPass); }
+        catch(err) {
+          if(btn) btn.disabled = false;
+          errDiv.style.display = "block";
+          errDiv.innerText = window.partnerAuth.mensagemErro(err);
+          return;
+        }
+        if(btn) btn.disabled = false;
+        if(userInDb) userInDb.mustChangePassword = false;
+        errDiv.style.display = "none";
+        e.target.reset();
+        await saveState();
+        alert("Sua senha foi alterada com sucesso!");
+        return;
+      }
+      if(!userInDb || userInDb.pass !== data.currentPass) {
+        errDiv.style.display = "block";
+        errDiv.innerText = "A senha atual está incorreta!";
         return;
       }
 
@@ -21242,6 +21608,7 @@ function renderPcmsoDash(root){
 
   function render(){
     if(!loaded) {
+      if(aguardandoLogin) { renderLoginOverlay(); return; }
       loadState();
       return;
     }
@@ -21292,7 +21659,7 @@ function renderPcmsoDash(root){
   }
 
   window.addEventListener("DOMContentLoaded", () => {
-    loadState();
+    boot();
   });
 
 })();
