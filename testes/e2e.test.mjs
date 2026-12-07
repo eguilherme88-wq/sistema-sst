@@ -103,9 +103,9 @@ before(async () => {
 
   browser = await chromium.launch();
   ctx = await browser.newContext({ locale: "pt-BR" });
-  await ctx.addInitScript(([fs, auth]) => {
+  await ctx.addInitScript(([auth]) => {
     localStorage.setItem("partner-emulador", JSON.stringify({ host: "127.0.0.1", port: 8080, auth }));
-  }, [FS, AUTH]);
+  }, [AUTH]);
   page = await novaAba();
 });
 after(async () => {
@@ -171,7 +171,7 @@ test("4. recarregar a página mantém a sessão; sair encerra", async () => {
 test("5. administrador: nova senha vale, cria usuário e redefine senha pela tela", async () => {
   await entrarSST(page, "admin", NOVA_ADMIN);
   await page.waitForSelector("#btn-logout", { timeout: 30000 });
-  await page.evaluate(() => { location.hash = "#pagina=admin-users-tab"; });
+  await page.evaluate(() => document.querySelector('[data-mod="admin-perms"]').click());
   await page.waitForSelector("#btn-new-user", { timeout: 20000 });
   assert.equal(await page.locator(".password-chip").count(), 0, "a senha ainda aparece na tabela");
   // novo usuário
@@ -219,11 +219,17 @@ test("7. ETAPA 2 (banco fechado): anônimo não lê nada; o sistema continua fun
   await regras(RULES_ETAPA2);
   const anon = await fetch(`${FS}/v1/projects/${PROJ}/databases/(default)/documents/sst_erp_state/main`);
   assert.equal(anon.status, 403, "anônimo ainda consegue ler o banco");
-  const p = await novaAba();
+  // contexto novo, sem sessão guardada
+  const ctx2 = await browser.newContext({ locale: "pt-BR" });
+  await ctx2.addInitScript(([auth]) => {
+    localStorage.setItem("partner-emulador", JSON.stringify({ host: "127.0.0.1", port: 8080, auth }));
+  }, [AUTH]);
+  const p = await ctx2.newPage();
+  p.on("pageerror", e => erros.push(String(e)));
   await p.goto(URL_SST);
   await entrarSST(p, "maria", NOVA_MARIA);
   await p.waitForSelector("#btn-logout", { timeout: 30000 });
-  await p.close();
+  await ctx2.close();
   await regras(RULES);
 });
 
