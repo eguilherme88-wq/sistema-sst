@@ -5,8 +5,9 @@ rules_version = '2';
 // Publicar: Console do Firebase > Firestore Database > Regras > colar
 // este arquivo inteiro > Publicar. (Ou: firebase deploy --only firestore:rules)
 //
-// ETAPA 1 (agora): contas, logins e o selo de ativação ficam protegidos;
-//   os dados do sistema continuam abertos porque os portais sem login
+// ETAPA 1 (agora): contas, logins, o selo de ativação, backups e FDS
+//   ficam protegidos; o documento principal (sst_erp_state) continua
+//   aberto, como nas regras antigas, porque os portais sem login
 //   (votação CIPA, terceiros, brigadistas, PET, PTE, FDS...) ainda leem
 //   e gravam direto no banco.
 // ETAPA 2 (depois de adaptar os portais): troque "return true" por
@@ -122,11 +123,12 @@ service cloud.firestore {
     match /sst_erp_state/{id} {
       allow read, write: if portaisAbertos() || ativo();
     }
+    // Backups e FDS já eram fechados nas regras antigas: só usuário logado.
     match /sst_erp_backups/{id} {
-      allow read, write: if portaisAbertos() || ativo();
+      allow read, write: if ativo();
     }
     match /sst_fds_files/{id} {
-      allow read, write: if portaisAbertos() || ativo();
+      allow read, write: if ativo();
     }
 
     // Qualquer outra coleção fica fechada.

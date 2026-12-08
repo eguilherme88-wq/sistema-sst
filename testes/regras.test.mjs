@@ -171,6 +171,9 @@ test("ETAPA 1: dados do sistema continuam abertos (portais)", async () => {
   await assertSucceeds(getDoc(doc(anonimo(), "sst_erp_state/main")));
   await assertSucceeds(setDoc(doc(anonimo(), "sst_erp_state/main"), { json: "{}" }));
   await assertFails(getDoc(doc(anonimo(), "outra_colecao/x")));
+  await assertFails(getDoc(doc(anonimo(), "sst_erp_backups/x")));
+  await assertFails(getDoc(doc(anonimo(), "sst_fds_files/x")));
+  await assertSucceeds(getDoc(doc(como("user1"), "sst_erp_backups/x")));
 });
 
 test("ETAPA 2: só usuário logado, ativo e no prazo acessa os dados", async () => {
