@@ -1055,7 +1055,12 @@ async function fazerLogin(){
   // Login seguro (Firebase Authentication) depois que o Administrador o ativa no Partner.
   let PA = null, seguro = false;
   try{ PA = (await fbInit()).PA; seguro = await PA.loginSeguroAtivo(); }
-  catch(e){ console.warn(e); return msgLogin('Sem conexão com o banco do Partner. O login precisa de internet.'); }
+  catch(e){
+    console.warn(e);
+    // Regras antigas ainda publicadas (sem acesso a sst_config): segue no modo antigo.
+    if(!/permission|insufficient/i.test(String(e?.code || e?.message))) return msgLogin('Sem conexão com o banco do Partner. O login precisa de internet.');
+    seguro = false;
+  }
   if(seguro){
     let perfil;
     msgLogin('Entrando…', 'info');
