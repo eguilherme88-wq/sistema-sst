@@ -1,0 +1,136 @@
+rules_version = '2';
+// =====================================================================
+// Regras do Firestore · projeto modulo-sst (Partner · Sistema SST)
+// ---------------------------------------------------------------------
+// Publicar: Console do Firebase > Firestore Database > Regras > colar
+// este arquivo inteiro > Publicar. (Ou: firebase deploy --only firestore:rules)
+//
+// ETAPA 1 (agora): contas, logins, o selo de ativação, backups e FDS
+//   ficam protegidos; o documento principal (sst_erp_state) continua
+//   aberto, como nas regras antigas, porque os portais sem login
+//   (votação CIPA, terceiros, brigadistas, PET, PTE, FDS...) ainda leem
+//   e gravam direto no banco.
+// ETAPA 2 (depois de adaptar os portais): troque "return true" por
+//   "return false" na função portaisAbertos() abaixo e publique de novo.
+//   A partir daí só usuários logados e ativos acessam os dados.
+// =====================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function portaisAbertos() { return true; }
+
+    // ------------------------------------------------------------- base
+    function logado() { return request.auth != null; }
+    function caminhoPerfil(uid) { return /databases/$(database)/documents/sst_usuarios/$(uid); }
+    function caminhoSelo() { return /databases/$(database)/documents/sst_config/seguranca; }
+    function eu() { return get(caminhoPerfil(request.auth.uid)).data; }
+
+    // Usuário logado, com perfil ativo e dentro do período de teste.
+    function ativo() {
+      return logado()
+        && exists(caminhoPerfil(request.auth.uid))
+        && eu().ativo == true
+        && (eu().get('acessoAte', null) == null || request.time < eu().acessoAte);
+    }
+    function admin() { return ativo() && eu().role == 'Administrador'; }
+    function master() { return ativo() && eu().role == 'Master'; }
+
+    // Master só cuida de contas de Usuário e do Terminal de Votação CIPA.
+    function papelDeMaster(papel) { return papel in ['Usuario', 'VotacaoCIPA']; }
+    function podeGerenciar(papel) { return admin() || (master() && papelDeMaster(papel)); }
+
+    // Ativação do login seguro: o primeiro administrador cria o próprio
+    // perfil junto com o selo, na mesma gravação. Só funciona uma vez.
+    function ativacao() { return logado() && !exists(caminhoSelo()) && existsAfter(caminhoSelo()); }
+
+    function perfilValido(d) {
+      return d.keys().hasAll(['login', 'nome', 'role', 'ativo', 'email'])
+        && d.login is string && d.login.size() > 0 && d.login.size() <= 120
+        && d.nome is string && d.nome.size() <= 200
+        && d.role in ['Administrador', 'Master', 'Usuario', 'VotacaoCIPA']
+        && d.ativo is bool
+        && d.email is string
+        && (d.get('acessoAte', null) == null || d.acessoAte is timestamp)
+        && d.get('mustChangePassword', false) is bool;
+    }
+
+    // ------------------------------------------- selo de ativação
+    match /sst_config/seguranca {
+      allow get: if true;
+      allow create: if logado()
+        && !exists(caminhoSelo())
+        && request.resource.data.ativadoPor == request.auth.uid
+        && getAfter(caminhoPerfil(request.auth.uid)).data.role == 'Administrador';
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------- perfis de acesso
+    match /sst_usuarios/{uid} {
+      allow get: if logado() && (request.auth.uid == uid || admin() || master());
+      allow list: if admin() || master();
+
+      allow create: if perfilValido(request.resource.data) && (
+        podeGerenciar(request.resource.data.role)
+        || (ativacao() && uid == request.auth.uid && request.resource.data.role == 'Administrador')
+      );
+
+      allow update: if perfilValido(request.resource.data) && (
+        (podeGerenciar(resource.data.role) && podeGerenciar(request.resource.data.role))
+        // o próprio usuário só pode marcar que já trocou a senha
+        || (uid == request.auth.uid && ativo()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChangePassword', 'senhaAlteradaEm'])
+            && request.resource.data.mustChangePassword == false)
+      );
+
+      allow delete: if podeGerenciar(resource.data.role);
+    }
+
+    // ------------------------------------------- login → e-mail interno
+    // Leitura de um login específico é pública (a tela de login precisa
+    // dela antes de saber quem é o usuário). Listar todos é proibido.
+    match /sst_logins/{id} {
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if loginValido(request.resource.data) && (
+        podeGerenciar(getAfter(caminhoPerfil(request.resource.data.uid)).data.role)
+        || (ativacao() && request.resource.data.uid == request.auth.uid)
+      );
+      allow update: if loginValido(request.resource.data)
+        && podeGerenciar(getAfter(caminhoPerfil(request.resource.data.uid)).data.role)
+        && donoAntigoGerenciavel();
+      allow delete: if donoAntigoGerenciavel();
+    }
+    function loginValido(d) {
+      return d.keys().hasAll(['email', 'uid'])
+        && d.uid is string && d.email is string
+        && getAfter(caminhoPerfil(d.uid)).data.email == d.email;
+    }
+    // Quem mexe em um login precisa poder gerenciar a conta que ele
+    // apontava (ou a conta já não existe mais).
+    function donoAntigoGerenciavel() {
+      return admin() || (master() && (
+        !exists(caminhoPerfil(resource.data.uid))
+        || papelDeMaster(get(caminhoPerfil(resource.data.uid)).data.role)
+      ));
+    }
+
+    // ------------------------------------------- dados do sistema
+    // sst_erp_state: documento principal (main), imagens (sstblob_*),
+    //   Lista de Presença (lista_presenca_*), Portaria (portaria_*).
+    // sst_erp_backups: cópias automáticas do documento principal.
+    // sst_fds_files: PDFs das FDS.
+    match /sst_erp_state/{id} {
+      allow read, write: if portaisAbertos() || ativo();
+    }
+    // Backups e FDS já eram fechados nas regras antigas: só usuário logado.
+    match /sst_erp_backups/{id} {
+      allow read, write: if ativo();
+    }
+    match /sst_fds_files/{id} {
+      allow read, write: if ativo();
+    }
+
+    // Qualquer outra coleção fica fechada.
+  }
+}
