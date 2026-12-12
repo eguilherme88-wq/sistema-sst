@@ -791,12 +791,30 @@
   .psi-mx{font-weight:800;cursor:pointer}.psi-mx small{font-weight:600;color:var(--ink-dim);margin-left:3px;font-size:10px}
   .psi-mx.none{color:var(--ink-dim);font-weight:400;cursor:default}
   /* Questionário psicossocial online */
-  .psq-res{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:start}
-  @media(max-width:900px){.psq-res{grid-template-columns:minmax(0,1fr)}}
   .psi-mx.psq-sel{outline:3px solid var(--ink);outline-offset:-3px}
   .psq-pxs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
   .psq-pxs div{background:var(--panel-2);border-radius:8px;padding:8px;text-align:center}.psq-pxs b{display:block;font-size:22px}.psq-pxs span{font-size:11.5px;color:var(--ink-dim)}
   .psq-qbar{font-size:12.5px;margin:0 0 10px}.psq-qbar div{height:7px;background:var(--panel-2);border-radius:4px;margin-top:4px;overflow:hidden}.psq-qbar i{display:block;height:100%;background:var(--yellow)}
+  .psq-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px}
+  .psq-mx{width:100%;border-collapse:collapse;font-size:13px;font-family:var(--font-body)}
+  .psq-mx th,.psq-mx td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:center;font-family:var(--font-body)}
+  .psq-mx th{font-size:12.5px;font-weight:700;vertical-align:bottom;min-width:120px}.psq-mx th small{display:block;font-weight:500;color:var(--ink-dim);font-size:11.5px}
+  .psq-mx .f{text-align:left;white-space:normal;min-width:220px;width:45%}
+  .psq-cel{cursor:pointer;border-radius:6px;line-height:1.15}.psq-cel b{display:block;font-size:15px}.psq-cel small{font-size:11px;color:var(--ink-dim)}
+  .psq-cel.none{color:var(--ink-dim);cursor:default}
+  .psq-det-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:18px;padding:12px 16px 16px}
+  @media(max-width:760px){.psq-det-body{grid-template-columns:minmax(0,1fr)}}
+  .psq-aguarda{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,240px);gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  .psq-aguarda:last-child{border-bottom:0}.psq-aguarda small{display:block;margin-top:2px}
+  .psq-aguarda-bar{height:8px;background:var(--panel-2);border-radius:4px;overflow:hidden}.psq-aguarda-bar i{display:block;height:100%;background:var(--yellow)}
+  @media(max-width:640px){.psq-aguarda{grid-template-columns:minmax(0,1fr)}}
+  .psq-como{margin-top:14px}.psq-como summary{cursor:pointer;font-weight:600;font-size:13px;margin-bottom:6px}
+  .psq-pessoa{display:grid;grid-template-columns:minmax(0,1.1fr) auto minmax(0,1.6fr);gap:8px 16px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+  .psq-p-info strong{display:block}.psq-p-info small{display:block;overflow-wrap:anywhere}
+  .psq-p-acts{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:flex-end;align-items:center}
+  .psq-novo summary{list-style:none;cursor:pointer}.psq-novo summary::-webkit-details-marker{display:none}
+  .psq-novo[open]>div{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;padding:8px 10px;background:var(--panel-2);border-radius:8px}
+  @media(max-width:820px){.psq-pessoa{grid-template-columns:minmax(0,1fr)}.psq-p-acts{justify-content:flex-start}}
   .psq-alerta{border-left:4px solid var(--red);background:var(--panel-2);padding:8px 12px;margin:0 0 8px;border-radius:0 8px 8px 0;font-size:13px}
   .psq-portal{min-height:100vh;background:var(--base);padding:16px}.psq-wrap{max-width:720px;margin:0 auto}
   .psq-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:var(--shadow)}
@@ -9547,26 +9565,30 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     });
   }
 
+  const PSICO_CANAL_ST = { whatsapp: "WhatsApp aberto", email: "E-mail preparado", auto: "E-mail enviado", copiar: "Link copiado" };
   function openPsicoEnvio(root, campId){
     const camp = psicoCampanhas().find(c => c.id === campId); if(!camp) return;
     const auto = (() => { const c = tercCfg(); return !!(c.serviceId && c.templateId && c.publicKey); })();
     const ultimo = (empId, gheId) => (camp.convites||[]).filter(v => v.e === empId && v.g === gheId).sort((a,b) => String(b.em).localeCompare(String(a.em)))[0];
+    const botoes = (attr, p, gid) => `<button class="action-link" ${attr}="whatsapp" data-e="${p.id}" data-g="${gid}">📱 WhatsApp</button><button class="action-link" ${attr}="email" data-e="${p.id}" data-g="${gid}">✉️ E-mail</button>${auto ? `<button class="action-link" ${attr}="auto" data-e="${p.id}" data-g="${gid}">⚡ E-mail automático</button>` : ""}<button class="action-link" ${attr}="copiar" data-e="${p.id}" data-g="${gid}">🔗 Copiar link</button>`;
     const blocos = (camp.ghes||[]).map(gid => {
       const g = psicoGhe(gid), pessoas = g ? pgrGheEmployees(g) : [];
       return `<div class="panel" style="margin-bottom:12px"><div class="panel-head"><h3>👥 ${empEsc(psicoGheNome(gid))}</h3><span>${psicoConvidados(camp, gid)} de ${pessoas.length} convidado(s)</span></div>
-        ${pessoas.length ? `<div style="overflow:auto"><table class="psi-table"><tbody>${pessoas.map(p => { const u = ultimo(p.id, gid); return `<tr>
-          <td><strong>${empEsc(p.nome)}</strong><br><small class="muted">${empEsc(p.telefone||"sem telefone")} · ${empEsc(p.email||"sem e-mail")}</small></td>
-          <td>${u ? `<span class="status-pill ok"><span class="dot"></span>Enviado ${fmtDate(String(u.em).slice(0,10))}</span>` : `<span class="status-pill"><span class="dot"></span>Não enviado</span>`}</td>
-          <td class="row-actions" style="white-space:nowrap">${u
-            ? `<button class="action-link" data-psq-lem="whatsapp" data-e="${p.id}" data-g="${gid}">📱 Lembrete</button> <button class="action-link" data-psq-lem="email" data-e="${p.id}" data-g="${gid}">✉️ Lembrete</button> <button class="action-link" data-psq-novo="${p.id}" data-g="${gid}">Novo link</button>`
-            : `<button class="action-link" data-psq-send="whatsapp" data-e="${p.id}" data-g="${gid}">📱 WhatsApp</button> <button class="action-link" data-psq-send="email" data-e="${p.id}" data-g="${gid}">✉️ E-mail</button>${auto ? ` <button class="action-link" data-psq-send="auto" data-e="${p.id}" data-g="${gid}">⚡ E-mail automático</button>` : ""} <button class="action-link" data-psq-send="copiar" data-e="${p.id}" data-g="${gid}">🔗 Copiar link</button>`}</td></tr>`; }).join("")}</tbody></table></div>`
+        ${pessoas.length ? pessoas.map(p => { const u = ultimo(p.id, gid); return `<div class="psq-pessoa">
+          <div class="psq-p-info"><strong>${empEsc(p.nome)}</strong><small class="muted">📱 ${empEsc(p.telefone||"sem telefone")} · ✉️ ${empEsc(p.email||"sem e-mail")}</small></div>
+          <div class="psq-p-st">${u ? `<span class="status-pill ${u.canal === "auto" ? "ok" : "warn"}" title="${u.canal === "auto" ? "Enviado pelo sistema" : "Confira se a mensagem foi enviada"}"><span class="dot"></span>${PSICO_CANAL_ST[u.canal] || "Enviado"} · ${fmtDate(String(u.em).slice(0,10))}</span>` : `<span class="status-pill"><span class="dot"></span>Não enviado</span>`}</div>
+          <div class="psq-p-acts">${u
+            ? `<button class="action-link" data-psq-lem="whatsapp" data-e="${p.id}" data-g="${gid}">📱 Lembrete</button><button class="action-link" data-psq-lem="email" data-e="${p.id}" data-g="${gid}">✉️ Lembrete</button><details class="psq-novo"><summary class="action-link">🔁 Novo link</summary><div>${botoes("data-psq-novo", p, gid)}</div></details>`
+            : botoes("data-psq-send", p, gid)}</div></div>`; }).join("")
         : `<div class="empty-state" style="padding:16px">Nenhum funcionário encontrado neste GHE (setor + cargo).</div>`}</div>`;
     }).join("");
     openModal(`<h3>📨 Enviar convites · ${empEsc(camp.nome)}</h3>
-      <div class="pgr-hint" style="margin-bottom:12px">Cada clique gera um link novo, que vale para uma única resposta. O sistema guarda só que a pessoa foi convidada; o link não fica registrado junto do nome. Como não dá para saber quem já respondeu, o lembrete vai sem link e pede para usar o link recebido.</div>
+      <div class="pgr-hint" style="margin-bottom:12px">Cada envio gera um link que vale para uma única resposta; o sistema guarda só que a pessoa foi convidada, nunca o link.
+        <b>⚡ E-mail automático</b> envia direto. <b>✉️ E-mail</b> e <b>📱 WhatsApp</b> só abrem a mensagem pronta: é preciso clicar em Enviar no Outlook ou no WhatsApp.
+        O lembrete vai sem link e pede para usar o link recebido.</div>
       ${blocos}
       <div class="modal-actions"><button class="btn secondary" type="button" id="psq-voltar">Voltar</button></div>`, ov => {
-      ov.querySelector(".modal").style.maxWidth = "980px";
+      ov.querySelector(".modal").style.maxWidth = "1040px";
       ov.querySelector("#psq-voltar").onclick = () => openPsicoCampanhas(root);
       const emp = id => (state.employees||[]).find(e => e.id === id);
       ov.querySelectorAll("[data-psq-send]").forEach(b => b.onclick = async () => {
@@ -9576,10 +9598,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       });
       ov.querySelectorAll("[data-psq-lem]").forEach(b => b.onclick = () => { const p = emp(b.dataset.e), u = p && ultimo(p.id, b.dataset.g); if(p && u) psicoEnviarLembrete(camp, p, b.dataset.psqLem, u.em); });
       ov.querySelectorAll("[data-psq-novo]").forEach(b => b.onclick = async () => {
-        const p = emp(b.dataset.psqNovo); if(!p) return;
+        const p = emp(b.dataset.e); if(!p) return;
         if(!confirm(`Gerar um link NOVO para ${p.nome}? Use só se a pessoa perdeu o link. O link antigo continua valendo, então a pessoa poderia responder duas vezes.`)) return;
-        const canal = p.telefone ? "whatsapp" : p.email ? "email" : "copiar";
-        b.disabled = true; const ok = await psicoEnviar(camp, p, b.dataset.g, canal); if(ok) openPsicoEnvio(root, campId); else b.disabled = false;
+        b.disabled = true; const ok = await psicoEnviar(camp, p, b.dataset.g, b.dataset.psqNovo); if(ok) openPsicoEnvio(root, campId); else b.disabled = false;
       });
     });
   }
@@ -9601,39 +9622,42 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const altos = todos.filter(x => x.v.info.class === "bad").length, medios = todos.filter(x => x.v.info.class === "warn").length;
     const convTot = ghes.reduce((a,g) => a + psicoConvidados(camp, g), 0);
     const detalhe = () => {
-      if(!sel) return `<div class="empty-state" style="padding:18px">Nenhum GHE atingiu o mínimo de ${camp.min} respondentes.</div>`;
+      if(!sel) return `<div class="empty-state" style="padding:18px">Nenhum fator com respostas suficientes.</div>`;
       const [g, fid] = sel.split("|"), r = res[sel], f = psicoFator(fid);
-      return `<h4 style="margin:0 0 4px">${f.icon} ${empEsc(f.nome)}</h4><div class="sub">${empEsc(psicoGheNome(g))} · ${r.n} respondentes</div>
+      return `<div class="panel-head"><h3>${f.icon} ${empEsc(f.nome)}</h3><span>${empEsc(psicoGheNome(g))} · ${r.n} respondentes</span></div><div class="psq-det-body"><div>
         <div class="psq-pxs"><div><b>${r.P}</b><span>Probabilidade<br>${Math.round(r.pct*100)}% desfavoráveis</span></div><div><b>${r.S}</b><span>Severidade<br>média ${psicoNum(r.media)} de 5${r.S > r.S0 ? " · piso do fator" : ""}</span></div><div><b>${r.info.score}</b><span>${psicoLevelChip(r.info)}</span></div></div>
-        ${r.qs.map((q,i) => r.qm[i] == null ? "" : `<div class="psq-qbar"><span>${empEsc(q.t.charAt(0).toUpperCase() + q.t.slice(1))} <b>${psicoNum(r.qm[i])}</b></span><div><i style="width:${(r.qm[i]-1)/4*100}%"></i></div></div>`).join("")}
-        ${canEdit ? `<button class="btn" id="psq-gerar" style="width:100%;margin-top:10px">🧠 Gerar avaliação com este resultado</button>` : ""}`;
+        ${canEdit ? `<button class="btn" id="psq-gerar" style="display:block;width:100%;box-sizing:border-box">🧠 Gerar avaliação com este resultado</button>` : ""}</div><div>
+        ${r.qs.map((q,i) => r.qm[i] == null ? "" : `<div class="psq-qbar"><span>${empEsc(q.t.charAt(0).toUpperCase() + q.t.slice(1))} <b>${psicoNum(r.qm[i])}</b></span><div><i style="width:${(r.qm[i]-1)/4*100}%"></i></div></div>`).join("")}</div></div>`;
     };
+    const ghesVis = ghes.filter(visivel), ghesOcultos = ghes.filter(g => !visivel(g));
     const celula = (g, f) => {
-      if(!visivel(g)) return `<td class="psi-mx none" title="Menos de ${camp.min} respondentes">oculto</td>`;
       const k = g + "|" + f.id, r = res[k];
-      if(!r) return `<td class="psi-mx none" title="Menos de ${camp.min} respostas válidas neste fator">—</td>`;
-      return `<td class="psi-mx ${r.info.class}${k === sel ? " psq-sel" : ""}" role="button" tabindex="0" data-psq-cell="${k}" title="${r.info.label} · P${r.P} × S${r.S}">${r.info.score}</td>`;
+      if(!r) return `<td class="psq-cel none" title="Menos de ${camp.min} respostas válidas neste fator">—</td>`;
+      return `<td class="psq-cel psi-mx ${r.info.class}${k === sel ? " psq-sel" : ""}" role="button" tabindex="0" data-psq-cell="${k}" title="${empEsc(r.info.label)} · P${r.P} × S${r.S}"><b>${r.info.score}</b><small>${empEsc(r.info.label)}</small></td>`;
     };
     let alertasHtml = "";
     if(veAlertas){
       const linhas = [];
-      ghes.filter(visivel).forEach(g => fatores.filter(f => PSICO_SENTINELA.has(f.id)).forEach(f => { const r = res[g + "|" + f.id]; if(r) r.uns.forEach((u,i) => { if(u) linhas.push(`<div class="psq-alerta"><b>${empEsc(psicoGheNome(g))} · ${empEsc(f.nome)}</b><br>${u} resposta${u>1?"s":""} com nota 1 em “${empEsc(r.qs[i].t)}”</div>`); }); }));
+      ghesVis.forEach(g => fatores.filter(f => PSICO_SENTINELA.has(f.id)).forEach(f => { const r = res[g + "|" + f.id]; if(r) r.uns.forEach((u,i) => { if(u) linhas.push(`<div class="psq-alerta"><b>${empEsc(psicoGheNome(g))} · ${empEsc(f.nome)}</b><br>${u} resposta${u>1?"s":""} com nota 1 em “${empEsc(r.qs[i].t)}”</div>`); }); }));
       alertasHtml = `<div class="panel" style="margin-top:14px"><div class="panel-head"><h3>🚨 Alertas sentinela</h3><span>Visível só para quem foi escolhido na campanha</span></div><div style="padding:12px 14px">${linhas.join("") || '<div class="muted">Nenhuma nota 1 em Assédio ou Eventos violentos.</div>'}</div></div>`;
     }
+    const aguardando = ghesOcultos.length ? `<div class="panel" style="margin-bottom:14px"><div class="panel-head"><h3>⏳ Aguardando respostas</h3><span>O resultado aparece a partir de ${camp.min} respostas por GHE, para proteger o anonimato</span></div><div style="padding:6px 16px 12px">
+      ${ghesOcultos.map(g => { const n = nGhe(g), c = psicoConvidados(camp, g); return `<div class="psq-aguarda"><div><strong>${empEsc(psicoGheNome(g))}</strong><small class="muted">${n} de ${camp.min} respostas necessárias · ${c} convidado(s)${c && c < camp.min ? " · <b>GHE com menos convidados que o mínimo</b>: junte com outro GHE ou avalie por observação e conversa" : ""}</small></div><div class="psq-aguarda-bar"><i style="width:${Math.min(100, n/camp.min*100)}%"></i></div></div>`; }).join("")}</div></div>` : "";
+    const matriz = ghesVis.length ? `<div class="panel"><div class="panel-head"><h3>🗂️ Matriz Fator × GHE</h3><span>Clique num número para ver o detalhe</span></div><div style="padding:8px 14px 12px;overflow-x:auto">
+        <table class="psq-mx"><thead><tr><th class="f">Fator de risco</th>${ghesVis.map(g => `<th>${empEsc(psicoGheNome(g))}<small>${nGhe(g)} respostas</small></th>`).join("")}</tr></thead>
+        <tbody>${fatores.map(f => `<tr><td class="f">${f.icon} ${empEsc(f.nome)}</td>${ghesVis.map(g => celula(g, f)).join("")}</tr>`).join("")}</tbody></table>
+        <div class="psi-legend" style="margin-top:10px"><span class="psi-level ok">🟢 Baixo 1–5</span><span class="psi-level warn">🟠 Médio 6–11</span><span class="psi-level bad">🔴 Alto 12–16</span><small class="muted">Número = Severidade × Probabilidade</small></div></div></div>
+      <div class="panel psq-det" style="margin-top:14px">${detalhe()}</div>` : "";
     openModal(`<h3>📊 Resultados · ${empEsc(camp.nome)}</h3>
-      <div class="pgr-dashboard-cards" style="margin-bottom:12px">
+      <div class="psq-kpis">
         <div class="stat-card"><div><div class="num">${resps.length}</div><div class="label">Respostas</div><small>${convTot} convidado(s)${convTot ? " · " + Math.round(resps.length/convTot*100) + "% de adesão" : ""}</small></div></div>
         <div class="stat-card"><div><div class="num" style="color:var(${altos?"--red":"--green"})">${altos}</div><div class="label">Riscos de nível Alto</div><small>${medios} de nível Médio</small></div></div>
-        <div class="stat-card"><div><div class="num">${ghes.filter(g => !visivel(g)).length}</div><div class="label">GHE(s) ocultos</div><small>Menos de ${camp.min} respondentes</small></div></div>
+        <div class="stat-card"><div><div class="num">${ghesVis.length} de ${ghes.length}</div><div class="label">GHEs com resultado</div><small>Mínimo de ${camp.min} respostas por GHE</small></div></div>
       </div>
-      <div class="psq-res">
-        <div style="overflow:auto"><table class="psi-matrix"><thead><tr><th class="psi-matrix-f">Fator</th>${ghes.map(g => `<th>${empEsc(psicoGheNome(g))}<br><small class="muted">${nGhe(g)} resp. · ${psicoConvidados(camp, g)} conv.</small></th>`).join("")}</tr></thead>
-          <tbody>${fatores.map(f => `<tr><td class="psi-matrix-f">${f.icon} ${empEsc(f.nome)}</td>${ghes.map(g => celula(g, f)).join("")}</tr>`).join("")}</tbody></table>
-          <div class="psi-legend" style="margin-top:8px"><span class="psi-level ok">🟢 Baixo 1–5</span><span class="psi-level warn">🟠 Médio 6–11</span><span class="psi-level bad">🔴 Alto 12–16</span><small class="muted">Número = Severidade × Probabilidade</small></div></div>
-        <div class="panel" style="padding:14px 16px">${detalhe()}</div>
-      </div>
+      ${aguardando}
+      ${matriz}
       ${alertasHtml}
-      <div class="pgr-hint" style="margin-top:12px">Probabilidade: % de respondentes com média do fator ≤ 2,5 (até 9% = 1, 10–29% = 2, 30–59% = 3, 60% ou mais = 4). Severidade: média do grupo (4,0 ou mais = 1, 3,0–3,9 = 2, 2,0–2,9 = 3, abaixo de 2,0 = 4); em Assédio e Eventos violentos nunca fica abaixo de 3. O questionário sozinho não basta para a NR-01: junte o resultado às outras fontes (entrevistas, observação, indicadores).</div>
+      <details class="psq-como"><summary>Como o cálculo é feito</summary><div class="pgr-hint">Probabilidade: % de respondentes com média do fator ≤ 2,5 (até 9% = 1, 10–29% = 2, 30–59% = 3, 60% ou mais = 4). Severidade: média do grupo (4,0 ou mais = 1, 3,0–3,9 = 2, 2,0–2,9 = 3, abaixo de 2,0 = 4); em Assédio e Eventos violentos nunca fica abaixo de 3. O questionário sozinho não basta para a NR-01: junte o resultado às outras fontes (entrevistas, observação, indicadores).</div></details>
       <div class="modal-actions"><button class="btn secondary" type="button" id="psq-voltar">Voltar</button><button class="btn secondary" type="button" id="psq-atual">🔄 Atualizar</button></div>`, ov => {
       ov.querySelector(".modal").style.maxWidth = "1100px";
       ov.querySelector("#psq-voltar").onclick = () => openPsicoCampanhas(root);
