@@ -783,11 +783,14 @@
   .psi-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   /* Página de riscos psicossociais: ocupa a largura disponível sem rolagem lateral */
   #main-content:has(.psi-grid){min-width:0;max-width:none}
-  #main-content:has(.psi-grid) .psi-table{font-size:12.5px;min-width:1180px}
-  #main-content:has(.psi-grid) .psi-table th:nth-child(1){width:150px}#main-content:has(.psi-grid) .psi-table th:nth-child(2){width:130px}
-  #main-content:has(.psi-grid) .psi-table th:nth-child(4){width:140px}#main-content:has(.psi-grid) .psi-table th:nth-child(5),#main-content:has(.psi-grid) .psi-table th:nth-child(6){width:40px}
-  #main-content:has(.psi-grid) .psi-table th:nth-child(7){width:112px}#main-content:has(.psi-grid) .psi-table th:nth-child(9){width:120px}
-  #main-content:has(.psi-grid) .psi-table th:nth-child(10){width:130px}#main-content:has(.psi-grid) .psi-table th:nth-child(11){width:130px}
+  #main-content:has(.psi-grid) .psi-table{font-size:12.5px;min-width:1300px}
+  .psi-fonte .psi-fonte-res small{display:block}.psi-fonte .action-link{padding:2px 0;margin-top:2px}.psi-fonte .psi-fonte-met{display:block;margin-top:4px}
+  #main-content:has(.psi-grid) .psi-table th:nth-child(1){width:140px}#main-content:has(.psi-grid) .psi-table th:nth-child(2){width:120px}
+  #main-content:has(.psi-grid) .psi-table th:nth-child(3){width:160px}#main-content:has(.psi-grid) .psi-table th:nth-child(4){width:130px}
+  #main-content:has(.psi-grid) .psi-table th:nth-child(5),#main-content:has(.psi-grid) .psi-table th:nth-child(6){width:36px}
+  #main-content:has(.psi-grid) .psi-table th:nth-child(7){width:104px}#main-content:has(.psi-grid) .psi-table th:nth-child(9){width:120px}
+  #main-content:has(.psi-grid) .psi-table th:nth-child(10),#main-content:has(.psi-grid) .psi-table th:nth-child(11){width:110px}
+  #main-content:has(.psi-grid) .psi-table th{white-space:normal}
   .psi-mx-panel .psi-matrix,.psq-mx{min-width:0;table-layout:auto}
   .psi-mx-panel .psi-matrix th{min-width:72px;font-family:var(--font-body)}
   .psi-grid .panel-head{flex-wrap:wrap;gap:4px 12px}.psi-grid .panel-head span{font-size:12px}
@@ -9261,7 +9264,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         ${sorted.map(r=>{const info=calcRiskScore(r.severidade,r.probabilidade),f=psicoFator(r.fator),n=psicoExposed(r).length;return `<tr>
           <td><strong>${f.icon} ${empEsc(psicoFatorNome(r))}</strong></td>
           <td>${empEsc(psicoUnitLabel(r))}<br><small class="muted">👥 ${n} exposto${n===1?'':'s'}</small></td>
-          <td style="min-width:200px">${empEsc(r.fonte||'—')}${(r.metodos||[]).length?`<br><small class="muted">🔍 ${empEsc(r.metodos.join(' · '))}</small>`:''}</td>
+          <td class="psi-fonte">${psicoFonteCelula(r)}</td>
           <td style="min-width:150px">${(r.danos||[]).map(d=>`<span class="pgr-epi">${empEsc(d)}</span>`).join(' ')||'—'}</td>
           <td style="text-align:center">${r.severidade}</td><td style="text-align:center">${r.probabilidade}</td>
           <td>${psicoLevelChip(info)}</td>
@@ -9292,6 +9295,30 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       state.pgrPsicoRisks=all.filter(x=>x.id!==r.id);const ok=await saveState();rerender();if(ok===false)alert('Não foi possível confirmar o salvamento. Verifique a conexão.');
     }));
     root.querySelector("#psi-print")?.addEventListener("click",()=>printPgrPsico(rows));
+    root.querySelectorAll("[data-psi-fonte]").forEach(b=>b.addEventListener("click",()=>{const r=all.find(x=>x.id===b.dataset.psiFonte);if(r)openPsicoFonte(r);}));
+  }
+
+  // Fonte / circunstância no inventário: texto curto direto; texto longo (ex.: vindo do
+  // questionário online) vira um resumo com link que abre o texto completo.
+  const PSICO_FONTE_CURTA = 90;
+  function psicoFonteDoQuestionario(t){ return /^Questionário psicossocial online/.test(String(t||"")); }
+  function psicoFonteCelula(r){
+    const t = String(r.fonte||"").trim(), met = (r.metodos||[]).length ? `<small class="muted psi-fonte-met">🔍 ${empEsc(r.metodos.join(" · "))}</small>` : "";
+    if(!t) return "—" + met;
+    if(t.length <= PSICO_FONTE_CURTA) return `${empEsc(t)}${met}`;
+    const q = psicoFonteDoQuestionario(t), m = q && t.match(/(\d+)% dos (\d+) respondentes/);
+    const resumo = q ? `📊 Questionário online${m ? `<small class="muted">${m[1]}% desfavoráveis · ${m[2]} respostas</small>` : ""}` : `${empEsc(t.slice(0, 70).trim())}…`;
+    return `<div class="psi-fonte-res">${resumo}</div><button type="button" class="action-link" data-psi-fonte="${empEsc(r.id)}">${q ? "Ver resultado" : "Ver completo"}</button>${met}`;
+  }
+  function openPsicoFonte(r){
+    const t = String(r.fonte||"").trim(), q = psicoFonteDoQuestionario(t);
+    const corpo = q ? t.split(/(?<=\.)\s+(?=[A-ZÁÉÍÓÚ])/).map(x => `<p style="margin:0 0 8px">${empEsc(x)}</p>`).join("") : `<p style="margin:0;white-space:pre-line">${empEsc(t)}</p>`;
+    openModal(`<h3>${q ? "📊 Resultado do questionário" : "📄 Fonte / circunstância"}</h3>
+      <div class="sub" style="margin-bottom:12px">${psicoFator(r.fator).icon} ${empEsc(psicoFatorNome(r))} · ${empEsc(psicoUnitLabel(r))}</div>
+      <div class="panel" style="padding:14px 16px;font-size:14px;line-height:1.55">${corpo}</div>
+      ${(r.metodos||[]).length ? `<div style="margin-top:12px"><div class="muted" style="font-size:12px;margin-bottom:6px">Como foi identificado</div>${r.metodos.map(m => `<span class="pgr-epi">${empEsc(m)}</span>`).join(" ")}</div>` : ""}
+      <div class="pgr-hint" style="margin-top:12px">Nível ${psicoLevelChip(calcRiskScore(r.severidade, r.probabilidade))} · S ${r.severidade} × P ${r.probabilidade}${r.dataAvaliacao ? " · avaliado em " + fmtDate(r.dataAvaliacao) : ""}</div>
+      <div class="modal-actions"><button class="btn secondary" type="button" onclick="closeModal()">Fechar</button></div>`, ov => { ov.querySelector(".modal").style.maxWidth = "640px"; });
   }
 
   function openPgrPsicoModal(root,id="",pre=null){
