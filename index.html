@@ -790,6 +790,28 @@
   .psi-matrix th{font-size:11px;min-width:90px}.psi-matrix .psi-matrix-f{text-align:left;min-width:240px;white-space:nowrap}
   .psi-mx{font-weight:800;cursor:pointer}.psi-mx small{font-weight:600;color:var(--ink-dim);margin-left:3px;font-size:10px}
   .psi-mx.none{color:var(--ink-dim);font-weight:400;cursor:default}
+  /* Questionário psicossocial online */
+  .psq-res{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:start}
+  @media(max-width:900px){.psq-res{grid-template-columns:minmax(0,1fr)}}
+  .psi-mx.psq-sel{outline:3px solid var(--ink);outline-offset:-3px}
+  .psq-pxs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+  .psq-pxs div{background:var(--panel-2);border-radius:8px;padding:8px;text-align:center}.psq-pxs b{display:block;font-size:22px}.psq-pxs span{font-size:11.5px;color:var(--ink-dim)}
+  .psq-qbar{font-size:12.5px;margin:0 0 10px}.psq-qbar div{height:7px;background:var(--panel-2);border-radius:4px;margin-top:4px;overflow:hidden}.psq-qbar i{display:block;height:100%;background:var(--yellow)}
+  .psq-alerta{border-left:4px solid var(--red);background:var(--panel-2);padding:8px 12px;margin:0 0 8px;border-radius:0 8px 8px 0;font-size:13px}
+  .psq-portal{min-height:100vh;background:var(--base);padding:16px}.psq-wrap{max-width:720px;margin:0 auto}
+  .psq-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:var(--shadow)}
+  .psq-card h2{margin:6px 0}.psq-box{background:var(--panel-2);border-radius:10px;padding:12px 16px;margin:14px 0}.psq-box p{margin:0 0 6px}.psq-box p:last-child{margin:0}
+  .psq-meta{display:flex;justify-content:space-between;font-size:13px;color:var(--ink-dim)}
+  .psq-prog{height:8px;background:var(--panel-2);border-radius:4px;overflow:hidden;margin:6px 0 18px}.psq-prog i{display:block;height:100%;background:var(--green)}
+  .psq-q{border-top:1px solid var(--line);padding:16px 0}.psq-q p{margin:0 0 10px;font-weight:600;font-size:15.5px}
+  .psq-opts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  .psq-opt{border:1.5px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:8px 2px;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;font:inherit}
+  .psq-opt b{font-size:19px}.psq-opt span{font-size:11.5px;color:var(--ink-dim);text-align:center;line-height:1.15}
+  .psq-opt[aria-pressed="true"]{background:var(--yellow);border-color:var(--yellow);color:var(--yellow-ink)}.psq-opt[aria-pressed="true"] span{color:var(--yellow-ink)}
+  .psq-na{margin-top:8px;border:1.5px dashed var(--line);background:none;color:var(--ink-dim);border-radius:10px;padding:8px 14px;min-height:44px;cursor:pointer;font:inherit;font-size:13.5px}
+  .psq-na[aria-pressed="true"]{border-style:solid;border-color:var(--yellow);color:var(--ink);font-weight:700}
+  .psq-nav{display:flex;justify-content:space-between;gap:10px;margin-top:18px}.psq-nav .btn{min-height:46px}
+  .psq-rev{list-style:none;padding:0;margin:0 0 8px}.psq-rev li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
   .psi-mx.ok{background:color-mix(in srgb,var(--green) 22%,transparent)}.psi-mx.warn{background:color-mix(in srgb,var(--amber) 26%,transparent)}.psi-mx.bad{background:color-mix(in srgb,var(--red) 28%,transparent)}
   .psi-mx[role=button]:hover,.psi-mx[role=button]:focus-visible{outline:2px solid var(--yellow);outline-offset:-2px}
   .psi-checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
@@ -1137,7 +1159,7 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
   // Lista de Presença e o Acesso de Terceiros (mesmo login para todos).
   import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
   import "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
-  import { getFirestore, doc, getDoc, getDocFromServer, setDoc, deleteDoc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+  import { getFirestore, doc, getDoc, getDocFromServer, setDoc, deleteDoc, runTransaction, serverTimestamp, writeBatch, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
   import partnerAuth, { SST_FIREBASE_CONFIG, APP_NAME } from "./partner-auth.js?v=1";
 
   // Mesmo app ("partner-sst") usado pelo login: as leituras e gravações
@@ -1488,6 +1510,34 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
     tx.set(window.firestoreStateRef, { json: JSON.stringify(fresh), updatedAt: serverTimestamp() });
     return { ok: true };
   });
+  // ---- Questionário psicossocial anônimo (NR-01). Coleções próprias, fora do
+  // documento principal (regras em firestore.rules):
+  //   sst_psico_campanhas/{id}  situação da campanha (Aberta/Encerrada), lida pelo portal
+  //   sst_psico_tokens/{token}  link de resposta: só campanha e GHE, sem nome de ninguém
+  //   sst_psico_respostas/{token} notas de 1 a 5, sem nome, e-mail, telefone ou horário
+  // A resposta e a marca "usado" do link são gravadas juntas (lote), então
+  // cada link vale para uma única resposta.
+  window.psicoFs = {
+    salvarCampanha: async (id, dados) => setDoc(doc(db, "sst_psico_campanhas", id), { ...dados, atualizadoEm: serverTimestamp() }),
+    lerCampanha: async id => { const s = await getDoc(doc(db, "sst_psico_campanhas", id)); return s.exists() ? s.data() : null; },
+    criarToken: async (token, c, g) => setDoc(doc(db, "sst_psico_tokens", token), { c, g, usado: false }),
+    lerToken: async token => { const s = await getDoc(doc(db, "sst_psico_tokens", token)); return s.exists() ? s.data() : null; },
+    responder: async (token, c, g, r) => {
+      const hoje = new Date(), d = `${hoje.getFullYear()}-${String(hoje.getMonth()+1).padStart(2,"0")}-${String(hoje.getDate()).padStart(2,"0")}`;
+      const b = writeBatch(db);
+      b.update(doc(db, "sst_psico_tokens", token), { usado: true });
+      b.set(doc(db, "sst_psico_respostas", token), { c, g, d, r });
+      await b.commit();
+    },
+    respostas: async c => (await getDocs(query(collection(db, "sst_psico_respostas"), where("c", "==", c)))).docs.map(s => s.data()),
+    excluirCampanha: async c => {
+      for(const col of ["sst_psico_respostas", "sst_psico_tokens"]){
+        const docs = (await getDocs(query(collection(db, col), where("c", "==", c)))).docs;
+        for(let i = 0; i < docs.length; i += 400){ const b = writeBatch(db); docs.slice(i, i+400).forEach(s => b.delete(s.ref)); await b.commit(); }
+      }
+      await deleteDoc(doc(db, "sst_psico_campanhas", c));
+    }
+  };
   window.firestoreTercAction = async (action) => {
     const act = await sstExternalizeObj(action);
     const out = await runTransaction(db, async tx => {
@@ -2824,6 +2874,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     pgrRisks: [],
     pgrGhes: [],
     pgrPsicoRisks: [],
+    psicoCampanhas: [],
     pgrIssuer: null,
     nr15Assessments: [],
     nr15Professionals: [],
@@ -3138,11 +3189,14 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
 
   // ---- LOGIN SEGURO: entrada, sessão e ativação --------------------------
   const PORTAL_MODES = () => [isPlacaPortalMode, isFdsPortalMode, isPtePortalMode, isEcPortalMode, isBrigadistaPortalMode,
-    isProcLeituraPortalMode, isTercDocsPortalMode, isAccSignMode, isRemoteVoteMode].some(f => { try { return f(); } catch(_) { return false; } });
+    isProcLeituraPortalMode, isTercDocsPortalMode, isAccSignMode, isRemoteVoteMode, isPsicoPortalMode].some(f => { try { return f(); } catch(_) { return false; } });
 
   // Primeira coisa ao abrir a página: descobre se o login seguro está ativo
   // e, se estiver, só carrega os dados depois de o usuário entrar.
   async function boot(){
+    // Questionário psicossocial: não carrega o banco principal; o portal lê só
+    // o próprio link e a campanha (coleções sst_psico_*).
+    if(isPsicoPortalMode()) { try { await window.partnerAuthPronto; } catch(_) {} renderPsicoPortal(); return; }
     // Portais sem login (votação CIPA, terceiros, PET...) seguem como antes.
     if(PORTAL_MODES()) { try { await window.partnerAuthPronto; } catch(_) {} loadState(); return; }
     try {
@@ -4033,7 +4087,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     }
   }
 
-  const DEFAULT_STATE_SHAPE = {usersDb:[], employees:[],items:[],deliveries:[],stockMovements:[],pcmso:[],fireEquip:[],fireInspections:[],fireBrigadistas:[],fireCorrectiveActions:[],pgrRisks:[],pgrGhes:[],pgrPsicoRisks:[],pgrIssuer:null,nr15Assessments:[],nr15Professionals:[],confinedSpaces:[],pets:[],ecSupervisors:[],ecPortalPublicUrl:"",ptes:[],pteDeleted:{},pteEmitters:[],ptePortalPublicUrl:"",fdsList:[],fdsPortalPublicUrl:"",trainings:[],courseCatalog:[],roleMatrix:[],roleTrainingCompliance:[],annualTrainingPlan:[],cipaMembers:[],cipaElections:[],cipaMeetings:[],cipaActions:[],tercEmpresas:[],tercFuncionarios:[],tercIntegracoes:[],tercTiposDocumento:[],tercDocumentos:[],modulePermissions:{master:[],usuario:[]},userSpecificPermissions:{},roleActionPermissions:{},roleSubitemPermissions:{Master:{}},companyLogo:null,systemLogo:null,portariaLicenca:null};
+  const DEFAULT_STATE_SHAPE = {usersDb:[], employees:[],items:[],deliveries:[],stockMovements:[],pcmso:[],fireEquip:[],fireInspections:[],fireBrigadistas:[],fireCorrectiveActions:[],pgrRisks:[],pgrGhes:[],pgrPsicoRisks:[],psicoCampanhas:[],pgrIssuer:null,nr15Assessments:[],nr15Professionals:[],confinedSpaces:[],pets:[],ecSupervisors:[],ecPortalPublicUrl:"",ptes:[],pteDeleted:{},pteEmitters:[],ptePortalPublicUrl:"",fdsList:[],fdsPortalPublicUrl:"",trainings:[],courseCatalog:[],roleMatrix:[],roleTrainingCompliance:[],annualTrainingPlan:[],cipaMembers:[],cipaElections:[],cipaMeetings:[],cipaActions:[],tercEmpresas:[],tercFuncionarios:[],tercIntegracoes:[],tercTiposDocumento:[],tercDocumentos:[],modulePermissions:{master:[],usuario:[]},userSpecificPermissions:{},roleActionPermissions:{},roleSubitemPermissions:{Master:{}},companyLogo:null,systemLogo:null,portariaLicenca:null};
 
   // Aplica migrações/valores-padrão em uma base carregada (de qualquer origem)
   // para manter compatibilidade com estados salvos por versões anteriores.
@@ -9139,7 +9193,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
 
     root.innerHTML=`
       <div class="page-head"><div><h2>🧠 Matriz de Riscos Psicossociais</h2><div class="sub">Identificação e avaliação dos fatores de risco psicossociais relacionados ao trabalho, integrados ao GRO/PGR (NR-01).</div></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${all.length?'<button class="btn secondary" id="psi-print">🖨️ Imprimir matriz</button>':''}${canEdit?'<button class="btn" id="psi-new">+ Avaliar fator psicossocial</button>':''}</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${all.length?'<button class="btn secondary" id="psi-print">🖨️ Imprimir matriz</button>':''}${canEdit?'<button class="btn secondary" id="psi-quest">📨 Questionário online</button><button class="btn" id="psi-new">+ Avaliar fator psicossocial</button>':''}</div></div>
 
       <div class="pgr-dashboard-cards">
         <div class="stat-card pgr-kpi high"><div class="pgr-kpi-icon">🚨</div><div><div class="num" style="color:var(${altos?'--red':'--green'})">${altos}</div><div class="label">Riscos de nível Alto</div><small>${medios} de nível Médio</small></div></div>
@@ -9193,6 +9247,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     root.querySelectorAll("[data-psi-cell]").forEach(el=>{el.addEventListener("click",()=>cellAct(el));el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();cellAct(el);}});});
     root.querySelectorAll("[data-psi-open]").forEach(el=>{const go=()=>canEdit?openPgrPsicoModal(root,el.dataset.psiOpen):null;el.addEventListener("click",go);el.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();go();}});});
     root.querySelector("#psi-new")?.addEventListener("click",()=>openPgrPsicoModal(root));
+    root.querySelector("#psi-quest")?.addEventListener("click",()=>openPsicoCampanhas(root));
     root.querySelectorAll("[data-psi-edit]").forEach(b=>b.addEventListener("click",()=>openPgrPsicoModal(root,b.dataset.psiEdit)));
     root.querySelectorAll("[data-psi-del]").forEach(b=>b.addEventListener("click",async()=>{
       const r=all.find(x=>x.id===b.dataset.psiDel);if(!r||!confirm(`Remover a avaliação "${psicoFatorNome(r)}" de ${psicoUnitLabel(r)}?`))return;
@@ -9201,7 +9256,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     root.querySelector("#psi-print")?.addEventListener("click",()=>printPgrPsico(rows));
   }
 
-  function openPgrPsicoModal(root,id=""){
+  function openPgrPsicoModal(root,id="",pre=null){
     if(!checkPermission("Master")) return;
     const cur=(state.pgrPsicoRisks||[]).find(x=>x.id===id)||null,{ghes,setores}=psicoUnitOptions();
     if(!ghes.length&&!setores.length){alert("Cadastre primeiro um GHE (PGR → Cadastro de GHE) ou um setor em Geral / Pessoas.");return;}
@@ -9249,6 +9304,14 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       fSel.addEventListener("change",()=>{const f=psicoFator(fSel.value);form.querySelector("#psi-f-desc").textContent=fSel.value?f.desc:"Escolha um fator para ver a descrição.";form.querySelector("#psi-f-outro-wrap").style.display=fSel.value==="outro"?"block":"none";});
       form.querySelector("#psi-f-sugerir").addEventListener("click",()=>{const f=psicoFator(fSel.value);if(!fSel.value||!f.medidas){alert("Escolha um fator de referência para ver as medidas sugeridas.");return;}const t=form.querySelector("#psi-f-medidas");if(!t.value.includes(f.medidas))t.value=(t.value.trim()?t.value.trim()+"\n":"")+f.medidas;});
       form.querySelectorAll(".psi-checks input").forEach(i=>i.addEventListener("change",()=>i.closest("label").classList.toggle("on",i.checked)));
+      // Pré-preenchimento vindo do questionário online (Resultados → Gerar avaliação).
+      if(!cur&&pre){
+        fSel.value=pre.fator||"";fSel.dispatchEvent(new Event("change"));
+        const u=form.querySelector('[name="unit"]');if(u&&[...u.options].some(o=>o.value===pre.unit))u.value=pre.unit;
+        form.querySelector('[name="fonte"]').value=pre.fonte||"";
+        sev.value=String(pre.severidade||2);prob.value=String(pre.probabilidade||2);paintScore();
+        form.querySelectorAll('.psi-checks input[name="metodos"]').forEach(i=>{if(i.value===PSICO_METODO_Q){i.checked=true;i.closest("label").classList.add("on");}});
+      }
       form.addEventListener("submit",async e=>{
         e.preventDefault();const fd=new FormData(form),unit=String(fd.get("unit")||""),fator=String(fd.get("fator")||"");
         if(fator==="outro"&&!String(fd.get("fatorOutro")||"").trim()){alert("Informe o nome do fator.");return;}
@@ -9263,6 +9326,399 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         if(ok===false)alert("Não foi possível confirmar o salvamento. Verifique a conexão.");
       });
     });
+  }
+
+  // ===== Questionário psicossocial online (pesquisa anônima · NR-01) =====
+  // 42 perguntas (14 fatores × 3), notas de 1 (muito ruim) a 5 (excelente).
+  // Conteúdo alinhado às dimensões do COPSOQ II-Br; não é o instrumento
+  // validado (texto e escala próprios). As respostas ficam FORA do documento
+  // principal, em sst_psico_respostas, sem nome, e-mail, telefone ou horário;
+  // o convite guarda só quem recebeu, nunca o link. Regras: firestore.rules.
+  const PSICO_QUESTOES = [
+    {c:"SOB1",f:"sobrecarga",t:"o volume de trabalho em relação ao tempo que você tem para fazê-lo?"},
+    {c:"SOB2",f:"sobrecarga",t:"o ritmo de trabalho exigido no dia a dia?"},
+    {c:"SOB3",f:"sobrecarga",t:"a carga emocional do seu trabalho, como lidar com situações difíceis ou pessoas em sofrimento?"},
+    {c:"SUB1",f:"subcarga",t:"as oportunidades de usar e desenvolver suas habilidades?"},
+    {c:"SUB2",f:"subcarga",t:"a quantidade de tarefas para ocupar a jornada de forma produtiva?"},
+    {c:"SUB3",f:"subcarga",t:"o sentido e a importância que você vê no seu trabalho?"},
+    {c:"CON1",f:"controle",t:"sua autonomia para decidir como fazer o seu trabalho?"},
+    {c:"CON2",f:"controle",t:"sua influência sobre o ritmo e a ordem das tarefas?"},
+    {c:"CON3",f:"controle",t:"sua participação nas decisões que afetam o seu trabalho?"},
+    {c:"SUP1",f:"apoio",t:"o apoio da sua liderança quando você precisa?"},
+    {c:"SUP2",f:"apoio",t:"a ajuda e a cooperação dos colegas?"},
+    {c:"SUP3",f:"apoio",t:"a forma como a sua liderança planeja e organiza o trabalho?"},
+    {c:"PAP1",f:"papel",t:"a clareza sobre as suas responsabilidades?"},
+    {c:"PAP2",f:"papel",t:"a clareza sobre o que se espera de você (metas e critérios)?"},
+    {c:"PAP3",f:"papel",t:"a coerência das orientações que você recebe de pessoas diferentes?"},
+    {c:"REC1",f:"reconhecimento",t:"o reconhecimento e a valorização do seu trabalho pela gestão?"},
+    {c:"REC2",f:"reconhecimento",t:"a compatibilidade da remuneração e dos benefícios com o seu esforço?"},
+    {c:"REC3",f:"reconhecimento",t:"as oportunidades de crescimento na empresa?"},
+    {c:"JUS1",f:"justica",t:"a justiça e a transparência nas decisões sobre escalas, promoções e avaliações?"},
+    {c:"JUS2",f:"justica",t:"a forma como o trabalho é distribuído entre as pessoas?"},
+    {c:"JUS3",f:"justica",t:"a confiança entre a gestão e os trabalhadores?"},
+    {c:"MUD1",f:"mudancas",t:"a antecedência com que você é informado sobre mudanças e decisões importantes?"},
+    {c:"MUD2",f:"mudancas",t:"a consulta aos trabalhadores antes das mudanças?"},
+    {c:"MUD3",f:"mudancas",t:"o apoio e o treinamento oferecidos durante as mudanças?"},
+    {c:"REL1",f:"relacionamentos",t:"o relacionamento com os seus colegas?"},
+    {c:"REL2",f:"relacionamentos",t:"o relacionamento com a sua liderança?"},
+    {c:"REL3",f:"relacionamentos",t:"a forma justa como os conflitos são resolvidos?"},
+    {c:"ASS1",f:"assedio",t:"o respeito no tratamento, sem humilhações, gritos, intimidação ou constrangimentos?"},
+    {c:"ASS2",f:"assedio",t:"o ambiente livre de comentários, toques ou investidas de cunho sexual?"},
+    {c:"ASS3",f:"assedio",t:"sua confiança no canal de denúncia e na proteção contra retaliação?"},
+    {c:"VIO1",f:"violencia",t:"sua segurança contra ameaças e agressões de clientes, público ou colegas?"},
+    {c:"VIO2",f:"violencia",t:"o preparo e os procedimentos para situações de violência ou acidentes graves?"},
+    {c:"VIO3",f:"violencia",t:"o apoio oferecido após eventos traumáticos?"},
+    {c:"REM1",f:"isolado",t:"sua integração e contato com a equipe?"},
+    {c:"REM2",f:"isolado",t:"o acesso a ajuda quando você trabalha sozinho ou a distância?"},
+    {c:"REM3",f:"isolado",t:"as condições (equipamentos, conexão, local) para trabalhar a distância ou sozinho?"},
+    {c:"COM1",f:"comunicacao",t:"se você recebe todas as informações de que precisa para fazer bem o seu trabalho?"},
+    {c:"COM2",f:"comunicacao",t:"a clareza das informações e orientações que você recebe?"},
+    {c:"COM3",f:"comunicacao",t:"a abertura para dar sua opinião e ser ouvido?"},
+    {c:"JOR1",f:"jornada",t:"a duração da sua jornada, incluindo horas extras?"},
+    {c:"JOR2",f:"jornada",t:"a organização e a previsibilidade das escalas e turnos?"},
+    {c:"JOR3",f:"jornada",t:"o equilíbrio entre o trabalho e a sua vida pessoal e familiar?"}
+  ];
+  const PSICO_NA = new Set(["isolado"]);              // aceitam "Não se aplica"
+  const PSICO_PISO = { assedio: 3, violencia: 3 };    // severidade mínima (3 = Alta)
+  const PSICO_SENTINELA = new Set(["assedio","violencia"]);
+  const PSICO_NOTAS = ["Muito ruim","Ruim","Regular","Bom","Excelente"];
+  const PSICO_METODO_Q = "Questionário / pesquisa de clima";
+  const psicoFatoresQ = () => PSICO_FATORES.filter(f => f.id !== "outro");
+  const psicoQuestoesDo = f => PSICO_QUESTOES.filter(q => q.f === f);
+  const psicoLink = token => `${window.location.href.split("#")[0].split("?")[0]}?psico=1&t=${encodeURIComponent(token)}`;
+  function isPsicoPortalMode(){ return new URLSearchParams(window.location.search).get("psico") === "1"; }
+
+  // Probabilidade (1–4) = % de respondentes desfavoráveis (média do fator ≤ 2,5).
+  function psicoProb4(pct){ return pct < 0.10 ? 1 : pct < 0.30 ? 2 : pct < 0.60 ? 3 : 4; }
+  // Severidade (1–4) = média do grupo (1 a 5): quanto pior a média, mais grave.
+  function psicoSev4(m){ return m >= 4 ? 1 : m >= 3 ? 2 : m >= 2 ? 3 : 4; }
+  const psicoNotaOk = x => Number.isInteger(x) && x >= 1 && x <= 5;
+  function psicoCalcular(resps, fator, gheId){
+    const qs = psicoQuestoesDo(fator), medias = [], porQ = qs.map(() => []), uns = qs.map(() => 0);
+    resps.filter(r => r.g === gheId).forEach(r => {
+      const v = qs.map(q => r.r ? r.r[q.c] : undefined), ok = v.filter(psicoNotaOk);
+      if(!ok.length) return;
+      medias.push(ok.reduce((a,b) => a+b, 0) / ok.length);
+      v.forEach((x,i) => { if(psicoNotaOk(x)){ porQ[i].push(x); if(x === 1) uns[i]++; } });
+    });
+    const n = medias.length, media = n ? medias.reduce((a,b) => a+b, 0) / n : 0;
+    const desf = medias.filter(m => m <= 2.5).length, pct = n ? desf / n : 0;
+    const P = psicoProb4(pct), S0 = psicoSev4(media), S = Math.max(S0, PSICO_PISO[fator] || 0);
+    return { n, media, desf, pct, P, S, S0, info: calcRiskScore(S, P), qs, uns,
+      qm: porQ.map(a => a.length ? a.reduce((x,y) => x+y, 0) / a.length : null) };
+  }
+  window.psicoCalcular = psicoCalcular; // usado pelos testes
+
+  const psicoNum = (x, d=1) => Number(x).toFixed(d).replace(".", ",");
+  const psicoCampanhas = () => Array.isArray(state.psicoCampanhas) ? state.psicoCampanhas : (state.psicoCampanhas = []);
+  const psicoGhe = id => (state.pgrGhes||[]).find(g => g.id === id);
+  const psicoGheNome = id => { const g = psicoGhe(id); return g ? `${g.codigo} · ${g.nome}` : "GHE removido"; };
+  const psicoEmpresa = () => String(state.company?.razaoSocial || "").trim();
+  function psicoNovoToken(){ return Array.from(cipaRandomBytes(18), b => b.toString(16).padStart(2,"0")).join(""); }
+  async function psicoFsPronto(ms = 10000){
+    const fim = Date.now() + ms;
+    while(!window.psicoFs && Date.now() < fim) await new Promise(r => setTimeout(r, 100));
+    if(!window.psicoFs) throw new Error("Banco de dados indisponível. Recarregue a página.");
+    return window.psicoFs;
+  }
+  async function psicoPublicarCampanha(camp){
+    const fs = await psicoFsPronto();
+    await fs.salvarCampanha(camp.id, { status: camp.status, nome: camp.nome, fim: camp.fim || "", min: camp.min, empresa: psicoEmpresa() });
+  }
+  function psicoConvidados(camp, gheId){ return new Set((camp.convites||[]).filter(v => v.g === gheId).map(v => v.e)).size; }
+
+  function psicoMensagem(camp, emp, link){
+    const nome = String(emp.nome||"").trim().split(/\s+/)[0] || "";
+    const emp_ = psicoEmpresa();
+    return `Olá${nome ? ", " + nome : ""}!\n\n${emp_ ? "A " + emp_ + " está" : "Estamos"} fazendo a pesquisa anônima sobre as condições de trabalho (fatores de risco psicossociais, NR-01). São 42 perguntas rápidas, cerca de 10 minutos.\n\nSuas respostas não são ligadas ao seu nome: a empresa só vê resultados de grupos com pelo menos ${camp.min} pessoas.\n\n${camp.fim ? "Responda até " + fmtDate(camp.fim) + ":\n" : ""}${link}\n\nO link é pessoal e vale para uma única resposta.`;
+  }
+  function psicoLembrete(camp, emp, quando){
+    const nome = String(emp.nome||"").trim().split(/\s+/)[0] || "";
+    return `Olá${nome ? ", " + nome : ""}! Lembrete da pesquisa anônima sobre as condições de trabalho${camp.fim ? ", aberta até " + fmtDate(camp.fim) : ""}.\n\nUse o link que você recebeu em ${fmtDate(String(quando).slice(0,10))}. Se você já respondeu, obrigado e desconsidere esta mensagem.`;
+  }
+
+  // ---------- envio de convites (o link nunca é guardado junto do nome)
+  async function psicoEnviar(camp, emp, gheId, canal){
+    if((canal === "email" || canal === "auto") && !emp.email){ alert(`Cadastre o e-mail de ${emp.nome} em Geral/Pessoas.`); return false; }
+    if(canal === "whatsapp" && !emp.telefone){ alert(`Cadastre o telefone de ${emp.nome} em Geral/Pessoas.`); return false; }
+    const janela = canal === "whatsapp" ? window.open("", "_blank") : null;
+    const token = psicoNovoToken();
+    try{ const fs = await psicoFsPronto(); await fs.criarToken(token, camp.id, gheId); }
+    catch(err){ try{ janela?.close(); }catch(_){} alert("Não foi possível gerar o link: " + (err?.message||err)); return false; }
+    const link = psicoLink(token), msg = psicoMensagem(camp, emp, link), assunto = `Pesquisa anônima sobre o trabalho${psicoEmpresa() ? " — " + psicoEmpresa() : ""}`;
+    try{
+      if(canal === "auto") await tercEmailJs(emp.email, emp.nome, assunto, msg, link, psicoEmpresa());
+      else if(canal === "email") cipaAbrirMailto(emp.email, assunto, msg);
+      else if(canal === "whatsapp"){ const url = cipaWhatsappUrl(emp.telefone, msg); if(janela) janela.location.href = url; else window.open(url, "_blank"); }
+      else { try{ await navigator.clipboard.writeText(link); alert("Link copiado. Envie só para " + emp.nome + ":\n\n" + link); }catch(e){ prompt("Copie o link e envie só para " + emp.nome + ":", link); } }
+    }catch(err){ try{ janela?.close(); }catch(_){} alert("O link foi criado, mas o envio falhou: " + (err?.message||err)); return false; }
+    (camp.convites ||= []).push({ e: emp.id, g: gheId, em: new Date().toISOString(), canal, por: currentUser?.name || "" });
+    const ok = await saveState(); if(ok === false) alert("Não foi possível confirmar o salvamento. Verifique a conexão.");
+    return true;
+  }
+  function psicoEnviarLembrete(camp, emp, canal, quando){
+    const msg = psicoLembrete(camp, emp, quando);
+    if(canal === "whatsapp"){ if(!emp.telefone){ alert(`Cadastre o telefone de ${emp.nome}.`); return; } window.open(cipaWhatsappUrl(emp.telefone, msg), "_blank"); }
+    else { if(!emp.email){ alert(`Cadastre o e-mail de ${emp.nome}.`); return; } cipaAbrirMailto(emp.email, "Lembrete: pesquisa anônima sobre o trabalho", msg); }
+  }
+
+  // ---------- campanhas
+  function openPsicoCampanhas(root){
+    if(!checkPermission("Master")) return;
+    const lista = psicoCampanhas().slice().sort((a,b) => String(b.criadoEm||"").localeCompare(String(a.criadoEm||"")));
+    const canDel = checkPermission("Administrador");
+    openModal(`<h3>📨 Questionário psicossocial online</h3>
+      <div class="sub" style="margin-bottom:12px">Pesquisa anônima com 42 perguntas (3 por fator), notas de 1 a 5. Cada funcionário recebe um link pessoal; as respostas não ficam ligadas ao nome. Resultados só aparecem para grupos com o mínimo de respondentes.</div>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn" id="psq-nova">+ Nova campanha</button></div>
+      ${lista.length ? `<div style="overflow:auto"><table class="psi-table"><thead><tr><th>Campanha</th><th>Período</th><th>GHEs</th><th>Convites</th><th>Situação</th><th></th></tr></thead><tbody>
+        ${lista.map(c => `<tr>
+          <td><strong>${empEsc(c.nome)}</strong><br><small class="muted">Mínimo ${c.min} respondentes por GHE</small></td>
+          <td>${fmtDate(c.inicio)}${c.fim ? " a " + fmtDate(c.fim) : ""}</td>
+          <td>${(c.ghes||[]).map(g => `<span class="pgr-epi">${empEsc(psicoGheNome(g))}</span>`).join(" ")}</td>
+          <td>${new Set((c.convites||[]).map(v => v.e + "|" + v.g)).size}</td>
+          <td><span class="status-pill ${c.status === "Aberta" ? "ok" : ""}"><span class="dot"></span>${empEsc(c.status)}</span></td>
+          <td class="row-actions" style="white-space:nowrap">
+            ${c.status === "Aberta" ? `<button class="action-link" data-psq-env="${c.id}">Enviar convites</button>` : ""}
+            <button class="action-link" data-psq-res="${c.id}">Resultados</button>
+            <button class="action-link" data-psq-st="${c.id}">${c.status === "Aberta" ? "Encerrar" : "Reabrir"}</button>
+            ${canDel ? `<button class="action-link" data-psq-del="${c.id}">Excluir</button>` : ""}
+          </td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty-state" style="padding:22px">Nenhuma campanha criada. Clique em “+ Nova campanha”.</div>`}
+      <div class="modal-actions"><button class="btn secondary" type="button" onclick="closeModal()">Fechar</button></div>`, ov => {
+      ov.querySelector(".modal").style.maxWidth = "1040px";
+      ov.querySelector("#psq-nova").onclick = () => openPsicoNovaCampanha(root);
+      ov.querySelectorAll("[data-psq-env]").forEach(b => b.onclick = () => openPsicoEnvio(root, b.dataset.psqEnv));
+      ov.querySelectorAll("[data-psq-res]").forEach(b => b.onclick = () => openPsicoResultados(root, b.dataset.psqRes));
+      ov.querySelectorAll("[data-psq-st]").forEach(b => b.onclick = async () => {
+        const c = psicoCampanhas().find(x => x.id === b.dataset.psqSt); if(!c) return;
+        const nova = c.status === "Aberta" ? "Encerrada" : "Aberta";
+        if(nova === "Encerrada" && !confirm(`Encerrar "${c.nome}"? Os links deixam de aceitar respostas.`)) return;
+        b.disabled = true;
+        try{ c.status = nova; await psicoPublicarCampanha(c); await saveState(); }
+        catch(err){ c.status = nova === "Aberta" ? "Encerrada" : "Aberta"; alert("Não foi possível alterar: " + (err?.message||err)); }
+        openPsicoCampanhas(root);
+      });
+      ov.querySelectorAll("[data-psq-del]").forEach(b => b.onclick = async () => {
+        const c = psicoCampanhas().find(x => x.id === b.dataset.psqDel); if(!c) return;
+        if(!confirm(`Excluir a campanha "${c.nome}" e TODAS as respostas dela? Não dá para desfazer.`)) return;
+        b.disabled = true;
+        try{ const fs = await psicoFsPronto(); await fs.excluirCampanha(c.id); }
+        catch(err){ alert("Não foi possível apagar as respostas: " + (err?.message||err)); b.disabled = false; return; }
+        state.psicoCampanhas = psicoCampanhas().filter(x => x.id !== c.id); await saveState(); openPsicoCampanhas(root);
+      });
+    });
+  }
+
+  function openPsicoNovaCampanha(root){
+    const ghes = (state.pgrGhes||[]).filter(g => g.ativo !== false).slice().sort((a,b) => String(a.codigo).localeCompare(String(b.codigo),"pt-BR"));
+    if(!ghes.length){ alert("Cadastre primeiro os GHEs em PGR → Cadastro de GHE."); return; }
+    const users = (state.usersDb||[]).filter(u => u.role !== "VotacaoCIPA").slice().sort((a,b) => String(a.name).localeCompare(String(b.name),"pt-BR"));
+    const fim = new Date(Date.now() + 14*86400000).toISOString().slice(0,10);
+    openModal(`<h3>📨 Nova campanha</h3>
+      <form id="psq-form">
+        <div class="field-row">
+          <div class="field"><label>Nome *</label><input name="nome" required value="Pesquisa psicossocial ${new Date().getFullYear()}"></div>
+          <div class="field"><label>Encerra em *</label><input type="date" name="fim" required value="${fim}"></div>
+          <div class="field"><label>Mínimo de respondentes por GHE</label><input type="number" name="min" min="3" max="30" value="5"></div>
+        </div>
+        <div class="field"><label>GHEs participantes *</label><div class="psi-checks">${ghes.map(g => { const n = pgrGheEmployees(g).length; return `<label class="pgr-epi-opt"><input type="checkbox" name="ghes" value="${g.id}"> ${empEsc(g.codigo)} · ${empEsc(g.nome)} <small class="muted">(${n} pessoa${n===1?"":"s"})</small></label>`; }).join("")}</div></div>
+        <div class="field"><label>Quem recebe os alertas sentinela * <small class="muted">(nota 1 em Assédio ou Eventos violentos)</small></label>
+          <div class="pgr-hint" style="margin-bottom:6px">Escolha o Comitê de compliance / ética. Só essas pessoas veem os alertas, sempre por grupo, nunca por pessoa. Não escolha quem é chefe dos avaliados.</div>
+          <div class="psi-checks">${users.map(u => `<label class="pgr-epi-opt"><input type="checkbox" name="alertas" value="${empEsc(u.id)}"> ${empEsc(u.name||u.username||u.id)}</label>`).join("")}</div></div>
+        <div class="modal-actions"><button type="button" class="btn secondary" id="psq-voltar">Voltar</button><button class="btn" type="submit">Criar campanha</button></div>
+      </form>`, ov => {
+      const form = ov.querySelector("#psq-form");
+      form.querySelectorAll(".psi-checks input").forEach(i => i.addEventListener("change", () => i.closest("label").classList.toggle("on", i.checked)));
+      ov.querySelector("#psq-voltar").onclick = () => openPsicoCampanhas(root);
+      form.addEventListener("submit", async e => {
+        e.preventDefault(); const fd = new FormData(form);
+        const camp = { id: uid("psq"), nome: String(fd.get("nome")||"").trim(), inicio: new Date().toISOString().slice(0,10), fim: String(fd.get("fim")||""),
+          min: Math.max(3, Math.min(30, Number(fd.get("min")) || 5)), ghes: fd.getAll("ghes").map(String), alertasPara: fd.getAll("alertas").map(String),
+          status: "Aberta", convites: [], criadoEm: new Date().toISOString(), criadoPor: currentUser?.name || "" };
+        if(!camp.ghes.length){ alert("Escolha pelo menos um GHE."); return; }
+        if(!camp.alertasPara.length){ alert("Escolha quem recebe os alertas sentinela."); return; }
+        const btn = form.querySelector('[type="submit"]'); btn.disabled = true;
+        try{ await psicoPublicarCampanha(camp); }
+        catch(err){ btn.disabled = false; alert("Não foi possível criar a campanha no banco: " + (err?.message||err)); return; }
+        psicoCampanhas().push(camp);
+        const ok = await saveState(); if(ok === false) alert("Não foi possível confirmar o salvamento. Verifique a conexão.");
+        openPsicoEnvio(root, camp.id);
+      });
+    });
+  }
+
+  function openPsicoEnvio(root, campId){
+    const camp = psicoCampanhas().find(c => c.id === campId); if(!camp) return;
+    const auto = (() => { const c = tercCfg(); return !!(c.serviceId && c.templateId && c.publicKey); })();
+    const ultimo = (empId, gheId) => (camp.convites||[]).filter(v => v.e === empId && v.g === gheId).sort((a,b) => String(b.em).localeCompare(String(a.em)))[0];
+    const blocos = (camp.ghes||[]).map(gid => {
+      const g = psicoGhe(gid), pessoas = g ? pgrGheEmployees(g) : [];
+      return `<div class="panel" style="margin-bottom:12px"><div class="panel-head"><h3>👥 ${empEsc(psicoGheNome(gid))}</h3><span>${psicoConvidados(camp, gid)} de ${pessoas.length} convidado(s)</span></div>
+        ${pessoas.length ? `<div style="overflow:auto"><table class="psi-table"><tbody>${pessoas.map(p => { const u = ultimo(p.id, gid); return `<tr>
+          <td><strong>${empEsc(p.nome)}</strong><br><small class="muted">${empEsc(p.telefone||"sem telefone")} · ${empEsc(p.email||"sem e-mail")}</small></td>
+          <td>${u ? `<span class="status-pill ok"><span class="dot"></span>Enviado ${fmtDate(String(u.em).slice(0,10))}</span>` : `<span class="status-pill"><span class="dot"></span>Não enviado</span>`}</td>
+          <td class="row-actions" style="white-space:nowrap">${u
+            ? `<button class="action-link" data-psq-lem="whatsapp" data-e="${p.id}" data-g="${gid}">📱 Lembrete</button> <button class="action-link" data-psq-lem="email" data-e="${p.id}" data-g="${gid}">✉️ Lembrete</button> <button class="action-link" data-psq-novo="${p.id}" data-g="${gid}">Novo link</button>`
+            : `<button class="action-link" data-psq-send="whatsapp" data-e="${p.id}" data-g="${gid}">📱 WhatsApp</button> <button class="action-link" data-psq-send="email" data-e="${p.id}" data-g="${gid}">✉️ E-mail</button>${auto ? ` <button class="action-link" data-psq-send="auto" data-e="${p.id}" data-g="${gid}">⚡ E-mail automático</button>` : ""} <button class="action-link" data-psq-send="copiar" data-e="${p.id}" data-g="${gid}">🔗 Copiar link</button>`}</td></tr>`; }).join("")}</tbody></table></div>`
+        : `<div class="empty-state" style="padding:16px">Nenhum funcionário encontrado neste GHE (setor + cargo).</div>`}</div>`;
+    }).join("");
+    openModal(`<h3>📨 Enviar convites · ${empEsc(camp.nome)}</h3>
+      <div class="pgr-hint" style="margin-bottom:12px">Cada clique gera um link novo, que vale para uma única resposta. O sistema guarda só que a pessoa foi convidada; o link não fica registrado junto do nome. Como não dá para saber quem já respondeu, o lembrete vai sem link e pede para usar o link recebido.</div>
+      ${blocos}
+      <div class="modal-actions"><button class="btn secondary" type="button" id="psq-voltar">Voltar</button></div>`, ov => {
+      ov.querySelector(".modal").style.maxWidth = "980px";
+      ov.querySelector("#psq-voltar").onclick = () => openPsicoCampanhas(root);
+      const emp = id => (state.employees||[]).find(e => e.id === id);
+      ov.querySelectorAll("[data-psq-send]").forEach(b => b.onclick = async () => {
+        const p = emp(b.dataset.e); if(!p) return; b.disabled = true;
+        const ok = await psicoEnviar(camp, p, b.dataset.g, b.dataset.psqSend);
+        if(ok) openPsicoEnvio(root, campId); else b.disabled = false;
+      });
+      ov.querySelectorAll("[data-psq-lem]").forEach(b => b.onclick = () => { const p = emp(b.dataset.e), u = p && ultimo(p.id, b.dataset.g); if(p && u) psicoEnviarLembrete(camp, p, b.dataset.psqLem, u.em); });
+      ov.querySelectorAll("[data-psq-novo]").forEach(b => b.onclick = async () => {
+        const p = emp(b.dataset.psqNovo); if(!p) return;
+        if(!confirm(`Gerar um link NOVO para ${p.nome}? Use só se a pessoa perdeu o link. O link antigo continua valendo, então a pessoa poderia responder duas vezes.`)) return;
+        const canal = p.telefone ? "whatsapp" : p.email ? "email" : "copiar";
+        b.disabled = true; const ok = await psicoEnviar(camp, p, b.dataset.g, canal); if(ok) openPsicoEnvio(root, campId); else b.disabled = false;
+      });
+    });
+  }
+
+  // ---------- resultados
+  async function openPsicoResultados(root, campId, sel){
+    const camp = psicoCampanhas().find(c => c.id === campId); if(!camp) return;
+    openModal(`<h3>📊 Resultados · ${empEsc(camp.nome)}</h3><div class="empty-state" style="padding:26px">Carregando respostas…</div>`, ov => { ov.querySelector(".modal").style.maxWidth = "1100px"; });
+    let resps;
+    try{ const fs = await psicoFsPronto(); resps = await fs.respostas(camp.id); }
+    catch(err){ openModal(`<h3>📊 Resultados</h3><p>Não foi possível ler as respostas: ${empEsc(err?.message||String(err))}</p><div class="modal-actions"><button class="btn secondary" onclick="closeModal()">Fechar</button></div>`); return; }
+    const ghes = camp.ghes || [], nGhe = g => resps.filter(r => r.g === g).length, visivel = g => nGhe(g) >= camp.min;
+    const fatores = psicoFatoresQ(), canEdit = checkPermission("Master");
+    const veAlertas = !!currentUser && (camp.alertasPara||[]).includes(currentUser.id);
+    // Fator com menos respostas válidas que o mínimo (ex.: "Não se aplica") fica sem resultado.
+    const res = {}; ghes.filter(visivel).forEach(g => fatores.forEach(f => { const r = psicoCalcular(resps, f.id, g); if(r.n >= camp.min) res[g + "|" + f.id] = r; }));
+    const todos = Object.entries(res).map(([k,v]) => ({ k, v })).sort((a,b) => b.v.info.score - a.v.info.score);
+    sel = sel && res[sel] ? sel : todos[0]?.k;
+    const altos = todos.filter(x => x.v.info.class === "bad").length, medios = todos.filter(x => x.v.info.class === "warn").length;
+    const convTot = ghes.reduce((a,g) => a + psicoConvidados(camp, g), 0);
+    const detalhe = () => {
+      if(!sel) return `<div class="empty-state" style="padding:18px">Nenhum GHE atingiu o mínimo de ${camp.min} respondentes.</div>`;
+      const [g, fid] = sel.split("|"), r = res[sel], f = psicoFator(fid);
+      return `<h4 style="margin:0 0 4px">${f.icon} ${empEsc(f.nome)}</h4><div class="sub">${empEsc(psicoGheNome(g))} · ${r.n} respondentes</div>
+        <div class="psq-pxs"><div><b>${r.P}</b><span>Probabilidade<br>${Math.round(r.pct*100)}% desfavoráveis</span></div><div><b>${r.S}</b><span>Severidade<br>média ${psicoNum(r.media)} de 5${r.S > r.S0 ? " · piso do fator" : ""}</span></div><div><b>${r.info.score}</b><span>${psicoLevelChip(r.info)}</span></div></div>
+        ${r.qs.map((q,i) => r.qm[i] == null ? "" : `<div class="psq-qbar"><span>${empEsc(q.t.charAt(0).toUpperCase() + q.t.slice(1))} <b>${psicoNum(r.qm[i])}</b></span><div><i style="width:${(r.qm[i]-1)/4*100}%"></i></div></div>`).join("")}
+        ${canEdit ? `<button class="btn" id="psq-gerar" style="width:100%;margin-top:10px">🧠 Gerar avaliação com este resultado</button>` : ""}`;
+    };
+    const celula = (g, f) => {
+      if(!visivel(g)) return `<td class="psi-mx none" title="Menos de ${camp.min} respondentes">oculto</td>`;
+      const k = g + "|" + f.id, r = res[k];
+      if(!r) return `<td class="psi-mx none" title="Menos de ${camp.min} respostas válidas neste fator">—</td>`;
+      return `<td class="psi-mx ${r.info.class}${k === sel ? " psq-sel" : ""}" role="button" tabindex="0" data-psq-cell="${k}" title="${r.info.label} · P${r.P} × S${r.S}">${r.info.score}</td>`;
+    };
+    let alertasHtml = "";
+    if(veAlertas){
+      const linhas = [];
+      ghes.filter(visivel).forEach(g => fatores.filter(f => PSICO_SENTINELA.has(f.id)).forEach(f => { const r = res[g + "|" + f.id]; if(r) r.uns.forEach((u,i) => { if(u) linhas.push(`<div class="psq-alerta"><b>${empEsc(psicoGheNome(g))} · ${empEsc(f.nome)}</b><br>${u} resposta${u>1?"s":""} com nota 1 em “${empEsc(r.qs[i].t)}”</div>`); }); }));
+      alertasHtml = `<div class="panel" style="margin-top:14px"><div class="panel-head"><h3>🚨 Alertas sentinela</h3><span>Visível só para quem foi escolhido na campanha</span></div><div style="padding:12px 14px">${linhas.join("") || '<div class="muted">Nenhuma nota 1 em Assédio ou Eventos violentos.</div>'}</div></div>`;
+    }
+    openModal(`<h3>📊 Resultados · ${empEsc(camp.nome)}</h3>
+      <div class="pgr-dashboard-cards" style="margin-bottom:12px">
+        <div class="stat-card"><div><div class="num">${resps.length}</div><div class="label">Respostas</div><small>${convTot} convidado(s)${convTot ? " · " + Math.round(resps.length/convTot*100) + "% de adesão" : ""}</small></div></div>
+        <div class="stat-card"><div><div class="num" style="color:var(${altos?"--red":"--green"})">${altos}</div><div class="label">Riscos de nível Alto</div><small>${medios} de nível Médio</small></div></div>
+        <div class="stat-card"><div><div class="num">${ghes.filter(g => !visivel(g)).length}</div><div class="label">GHE(s) ocultos</div><small>Menos de ${camp.min} respondentes</small></div></div>
+      </div>
+      <div class="psq-res">
+        <div style="overflow:auto"><table class="psi-matrix"><thead><tr><th class="psi-matrix-f">Fator</th>${ghes.map(g => `<th>${empEsc(psicoGheNome(g))}<br><small class="muted">${nGhe(g)} resp. · ${psicoConvidados(camp, g)} conv.</small></th>`).join("")}</tr></thead>
+          <tbody>${fatores.map(f => `<tr><td class="psi-matrix-f">${f.icon} ${empEsc(f.nome)}</td>${ghes.map(g => celula(g, f)).join("")}</tr>`).join("")}</tbody></table>
+          <div class="psi-legend" style="margin-top:8px"><span class="psi-level ok">🟢 Baixo 1–5</span><span class="psi-level warn">🟠 Médio 6–11</span><span class="psi-level bad">🔴 Alto 12–16</span><small class="muted">Número = Severidade × Probabilidade</small></div></div>
+        <div class="panel" style="padding:14px 16px">${detalhe()}</div>
+      </div>
+      ${alertasHtml}
+      <div class="pgr-hint" style="margin-top:12px">Probabilidade: % de respondentes com média do fator ≤ 2,5 (até 9% = 1, 10–29% = 2, 30–59% = 3, 60% ou mais = 4). Severidade: média do grupo (4,0 ou mais = 1, 3,0–3,9 = 2, 2,0–2,9 = 3, abaixo de 2,0 = 4); em Assédio e Eventos violentos nunca fica abaixo de 3. O questionário sozinho não basta para a NR-01: junte o resultado às outras fontes (entrevistas, observação, indicadores).</div>
+      <div class="modal-actions"><button class="btn secondary" type="button" id="psq-voltar">Voltar</button><button class="btn secondary" type="button" id="psq-atual">🔄 Atualizar</button></div>`, ov => {
+      ov.querySelector(".modal").style.maxWidth = "1100px";
+      ov.querySelector("#psq-voltar").onclick = () => openPsicoCampanhas(root);
+      ov.querySelector("#psq-atual").onclick = () => openPsicoResultados(root, campId, sel);
+      ov.querySelectorAll("[data-psq-cell]").forEach(td => { const go = () => openPsicoResultados(root, campId, td.dataset.psqCell); td.onclick = go; td.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } }; });
+      ov.querySelector("#psq-gerar")?.addEventListener("click", () => {
+        const [g, fid] = sel.split("|"), r = res[sel];
+        const pior = r.qm.reduce((best, m, i) => m != null && (best < 0 || m < r.qm[best]) ? i : best, -1);
+        const fonte = `Questionário psicossocial online "${camp.nome}": ${Math.round(r.pct*100)}% dos ${r.n} respondentes avaliaram o fator como ruim ou muito ruim (média ${psicoNum(r.media)} de 5).${pior >= 0 ? ` Pior pergunta: ${r.qs[pior].t.replace(/\?$/,"")} (média ${psicoNum(r.qm[pior])}).` : ""}`;
+        closeModal();
+        openPgrPsicoModal(root, "", { fator: fid, unit: "g:" + g, fonte, severidade: r.S, probabilidade: r.P });
+      });
+    });
+  }
+
+  // ---------- portal do funcionário (sem login): ?psico=1&t=<token>
+  async function renderPsicoPortal(){
+    if(window.__psicoPortalIniciado) return; window.__psicoPortalIniciado = true;
+    const app = document.getElementById("app"), token = new URLSearchParams(window.location.search).get("t") || "", E = empEsc;
+    const tela = h => { app.innerHTML = `<div class="psq-portal"><div class="psq-wrap">${h}</div></div>`; window.scrollTo(0,0); };
+    const aviso = (t, p) => tela(`<div class="psq-card" style="text-align:center;margin-top:40px"><h2>${t}</h2><p>${p}</p></div>`);
+    tela(`<div class="psq-card" style="text-align:center;margin-top:40px">Carregando…</div>`);
+    let fs, tok, camp;
+    try{ fs = await psicoFsPronto(15000); tok = token ? await fs.lerToken(token) : null; camp = tok ? await fs.lerCampanha(tok.c) : null; }
+    catch(err){ aviso("Não foi possível abrir a pesquisa", "Verifique a internet e tente de novo. " + E(err?.message||"")); return; }
+    if(!tok || !camp){ aviso("🔒 Link inválido", "Este link não foi encontrado. Peça um novo link a quem enviou a pesquisa."); return; }
+    if(tok.usado){ aviso("Este link já foi utilizado", "Cada link vale para uma única resposta. Obrigado por participar!"); return; }
+    if(camp.status !== "Aberta"){ aviso("Pesquisa encerrada", "Esta pesquisa não está mais recebendo respostas."); return; }
+    const fatores = psicoFatoresQ(), total = fatores.length, KEY = "psq_" + token;
+    let ans = {}; try{ ans = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(_){ ans = {}; }
+    const guardar = () => { try{ localStorage.setItem(KEY, JSON.stringify(ans)); }catch(_){} };
+    const feito = f => psicoQuestoesDo(f.id).every(q => q.c in ans);
+    let passo = 0, enviando = false;
+    const desenhar = () => {
+      if(passo === 0){
+        tela(`<div class="psq-card"><img src="${FIXED_SYSTEM_LOGO}" alt="" style="height:36px">
+          <h2 style="margin:10px 0 6px">Como está o seu trabalho?</h2>
+          <div class="sub">${camp.empresa ? E(camp.empresa) + " · " : ""}${E(camp.nome||"")}</div>
+          <p>São 42 perguntas curtas sobre o seu dia a dia. Leva de 8 a 10 minutos.</p>
+          <div class="psq-box"><p><b>Esta pesquisa é anônima.</b> Suas respostas não são ligadas ao seu nome, e-mail ou telefone.</p><p>A empresa só vê resultados de grupos com pelo menos ${Number(camp.min)||5} pessoas.</p><p>Não existem respostas certas ou erradas: pense nos últimos 3 meses de trabalho. Esta pesquisa não é uma avaliação individual de desempenho.</p></div>
+          <p>Para cada pergunta, escolha de <b>1 (muito ruim)</b> a <b>5 (excelente)</b>.</p>
+          <p class="sub" style="font-size:12.5px">Para denúncias, use o canal de denúncias da empresa. Este questionário não tem campo de texto.</p>
+          <div class="psq-nav"><span></span><button class="btn" id="psq-go">${Object.keys(ans).length ? "Continuar" : "Começar"}</button></div></div>`);
+        app.querySelector("#psq-go").onclick = () => { passo = 1; desenhar(); };
+        return;
+      }
+      if(passo > total){
+        const pend = fatores.filter(f => !feito(f));
+        tela(`<div class="psq-card"><div class="psq-meta"><span>Revisão</span><span>${total} de ${total}</span></div><div class="psq-prog"><i style="width:100%"></i></div>
+          <h2>Revise antes de enviar</h2><p class="sub">Depois de enviar não é possível alterar.</p>
+          <ul class="psq-rev">${fatores.map((f,i) => `<li><span>${E(f.nome)}</span><span>${feito(f) ? "Respondido" : "<b>Pendente</b>"} <button class="action-link" data-ir="${i+1}">Alterar</button></span></li>`).join("")}</ul>
+          <div class="psq-nav"><button class="btn secondary" id="psq-bk">Voltar</button><button class="btn" id="psq-send" ${pend.length ? "disabled" : ""}>Enviar respostas</button></div></div>`);
+        app.querySelector("#psq-bk").onclick = () => { passo = total; desenhar(); };
+        app.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => { passo = Number(b.dataset.ir); desenhar(); });
+        app.querySelector("#psq-send").onclick = async e => {
+          if(enviando) return; enviando = true; e.currentTarget.disabled = true; e.currentTarget.textContent = "Enviando…";
+          const r = {}; PSICO_QUESTOES.forEach(q => { if(psicoNotaOk(ans[q.c])) r[q.c] = ans[q.c]; });
+          try{ await fs.responder(token, tok.c, tok.g, r); }
+          catch(err){
+            enviando = false;
+            const negado = /permission|insufficient/i.test(String(err?.code||err?.message||""));
+            if(negado){ aviso("Não foi possível registrar", "Este link já foi usado ou a pesquisa foi encerrada."); return; }
+            alert("Não foi possível enviar. Verifique a internet e tente de novo."); desenhar(); return;
+          }
+          try{ localStorage.removeItem(KEY); }catch(_){}
+          aviso("✅ Obrigado!", "Suas respostas foram registradas de forma anônima. Você já pode fechar esta página.");
+        };
+        return;
+      }
+      const f = fatores[passo-1], qs = psicoQuestoesDo(f.id), feitas = Object.keys(ans).length;
+      tela(`<div class="psq-card"><div class="psq-meta"><span>Tema ${passo} de ${total}</span><span>${feitas} de 42 respondidas</span></div>
+        <div class="psq-prog"><i style="width:${(passo-1)/total*100}%"></i></div>
+        <h2>${f.icon} ${E(f.nome)}</h2><div class="sub">Como você avalia…</div>
+        ${qs.map((q,i) => `<div class="psq-q"><p>${i+1}. …${E(q.t)}</p>
+          <div class="psq-opts" role="group" aria-label="${E(q.t)}">${PSICO_NOTAS.map((l,j) => `<button type="button" class="psq-opt" data-k="${q.c}" data-v="${j+1}" aria-pressed="${ans[q.c] === j+1}"><b>${j+1}</b><span>${l}</span></button>`).join("")}</div>
+          ${PSICO_NA.has(f.id) ? `<button type="button" class="psq-na" data-k="${q.c}" data-v="na" aria-pressed="${ans[q.c] === null}">Não se aplica ao meu trabalho</button>` : ""}</div>`).join("")}
+        <div class="psq-nav"><button class="btn secondary" id="psq-bk">Voltar</button><button class="btn" id="psq-nx" ${feito(f) ? "" : "disabled"}>${passo === total ? "Revisar" : "Próximo"}</button></div></div>`);
+      app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
+        ans[b.dataset.k] = b.dataset.v === "na" ? null : Number(b.dataset.v); guardar();
+        const y = window.scrollY; desenhar(); window.scrollTo(0, y);
+      });
+      app.querySelector("#psq-bk").onclick = () => { passo--; desenhar(); };
+      app.querySelector("#psq-nx").onclick = () => { passo++; desenhar(); };
+    };
+    desenhar();
   }
 
   function printPgrPsico(rows){
@@ -21608,6 +22064,7 @@ function renderPcmsoDash(root){
   // ================= FIM PTE-APR =================
 
   function render(){
+    if(isPsicoPortalMode()){ renderPsicoPortal(); return; }
     if(!loaded) {
       if(aguardandoLogin) { renderLoginOverlay(); return; }
       loadState();

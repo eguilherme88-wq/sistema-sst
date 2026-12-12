@@ -131,6 +131,64 @@ service cloud.firestore {
       allow read, write: if ativo();
     }
 
+    // ------------------------------------- questionário psicossocial
+    // Pesquisa anônima (NR-01). Coleções próprias, independentes de
+    // portaisAbertos(): o portal do funcionário continua funcionando na etapa 2.
+    //   sst_psico_campanhas/{id}  situação da campanha; leitura pública (o portal
+    //                             precisa saber se está aberta).
+    //   sst_psico_tokens/{token}  link de resposta: só campanha (c) e GHE (g),
+    //                             sem pessoa. Quem tem o link lê o próprio token.
+    //   sst_psico_respostas/{token} notas; criadas por quem tem o link, uma vez,
+    //                             junto com a marca "usado" do token. Ninguém altera.
+    // "Equipe" = usuário ativo; antes de ativar o login seguro, como o resto
+    // do banco, fica aberto.
+    function equipePsico() { return ativo() || !exists(caminhoSelo()); }
+    function caminhoPsico(col, id) { return /databases/$(database)/documents/$(col)/$(id); }
+
+    match /sst_psico_campanhas/{c} {
+      allow get: if true;
+      allow list: if equipePsico();
+      allow create, update: if equipePsico()
+        && request.resource.data.status in ['Aberta', 'Encerrada']
+        && request.resource.data.keys().hasOnly(['status', 'nome', 'fim', 'min', 'empresa', 'atualizadoEm']);
+      allow delete: if equipePsico();
+    }
+
+    match /sst_psico_tokens/{t} {
+      allow get: if true;
+      allow list: if equipePsico();
+      allow create: if equipePsico()
+        && t.size() >= 24
+        && request.resource.data.keys().hasOnly(['c', 'g', 'usado'])
+        && request.resource.data.c is string && request.resource.data.g is string
+        && request.resource.data.usado == false
+        && exists(caminhoPsico('sst_psico_campanhas', request.resource.data.c));
+      // Marcar como usado só junto com a criação da resposta (mesmo lote).
+      allow update: if resource.data.usado == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usado'])
+        && request.resource.data.usado == true
+        && existsAfter(caminhoPsico('sst_psico_respostas', t));
+      allow delete: if equipePsico();
+    }
+
+    match /sst_psico_respostas/{t} {
+      allow read: if equipePsico();
+      allow create: if respostaPsicoValida(t);
+      allow update: if false;
+      allow delete: if equipePsico();
+    }
+    function respostaPsicoValida(t) {
+      let tok = get(caminhoPsico('sst_psico_tokens', t)).data;
+      let d = request.resource.data;
+      return tok.usado == false
+        && getAfter(caminhoPsico('sst_psico_tokens', t)).data.usado == true
+        && get(caminhoPsico('sst_psico_campanhas', tok.c)).data.status == 'Aberta'
+        && d.keys().hasOnly(['c', 'g', 'd', 'r']) && d.keys().hasAll(['c', 'g', 'd', 'r'])
+        && d.c == tok.c && d.g == tok.g
+        && d.d is string && d.d.size() == 10
+        && d.r is map && d.r.size() >= 1 && d.r.size() <= 42;
+    }
+
     // Qualquer outra coleção fica fechada.
   }
 }

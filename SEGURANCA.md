@@ -95,3 +95,21 @@ npm test          # regras + login no navegador (precisa de Java para o emulador
 ```
 
 O GitHub Actions roda os testes a cada PR que mexa em regras, login ou páginas.
+
+## Questionário psicossocial online
+
+O questionário anônimo (PGR › Riscos Psicossociais › 📨 Questionário online) usa três coleções próprias, fora do documento principal:
+
+| Coleção | O que guarda | Quem lê |
+|---|---|---|
+| `sst_psico_campanhas` | Situação da campanha (Aberta/Encerrada), nome, data final, mínimo | Qualquer um (o portal precisa saber se está aberta) |
+| `sst_psico_tokens` | Link de resposta: só campanha e GHE, **sem nome** | Quem tem o link lê o próprio; listar, só a equipe |
+| `sst_psico_respostas` | Notas de 1 a 5, data do dia; **sem nome, e-mail, telefone ou horário** | Só a equipe |
+
+- A resposta é gravada junto com a marca "usado" do link, numa única operação: cada link vale para uma resposta.
+- Ninguém altera uma resposta depois de enviada.
+- O documento principal guarda só **quem foi convidado** (para lembretes), nunca o link.
+- O portal (`?psico=1&t=...`) não lê o documento principal, então continua funcionando na etapa 2.
+- Limite conhecido: quem envia o convite pelo WhatsApp ou e-mail vê o link na mensagem. Para que nem o remetente veja, o envio teria de ser feito por um servidor (API do WhatsApp Business ou e-mail automático por servidor).
+
+**Para ativar:** publique o `firestore.rules` deste pacote (Console do Firebase › Firestore Database › Regras), como no passo 2 acima. Sem as regras novas, o portal mostra "Link inválido" e a criação de campanha falha com "sem permissão".

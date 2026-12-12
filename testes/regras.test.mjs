@@ -199,3 +199,71 @@ test("ETAPA 2: só usuário logado, ativo e no prazo acessa os dados", async () 
     await usarRegras(RULES);
   }
 });
+
+/* ------------------------ questionário psicossocial ------------------------ */
+const TOK = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6";
+const TOK2 = "ffeeddccbbaa99887766554433221100ffee";
+const NOTAS = { SOB1: 2, SOB2: 1, SOB3: 3 };
+async function campanhaPsico(status = "Aberta"){
+  await bancoMigrado();
+  const adm = como("admin1");
+  await assertSucceeds(setDoc(doc(adm, "sst_psico_campanhas/c1"), { status, nome: "Piloto", fim: "2027-02-01", min: 5, empresa: "ACME" }));
+  await assertSucceeds(setDoc(doc(adm, `sst_psico_tokens/${TOK}`), { c: "c1", g: "ghe1", usado: false }));
+}
+function responder(db, token = TOK, dados = { c: "c1", g: "ghe1", d: "2027-01-10", r: NOTAS }){
+  const b = writeBatch(db);
+  b.update(doc(db, `sst_psico_tokens/${token}`), { usado: true });
+  b.set(doc(db, `sst_psico_respostas/${token}`), dados);
+  return b.commit();
+}
+
+test("psicossocial: funcionário sem login responde uma vez pelo link", async () => {
+  await campanhaPsico();
+  const anon = anonimo();
+  await assertSucceeds(getDoc(doc(anon, `sst_psico_tokens/${TOK}`)));
+  await assertSucceeds(getDoc(doc(anon, "sst_psico_campanhas/c1")));
+  await assertSucceeds(responder(anon));
+  await assertFails(responder(anonimo()));                       // segunda vez: recusado
+  await assertFails(setDoc(doc(anonimo(), `sst_psico_respostas/${TOK}`), { c: "c1", g: "ghe1", d: "2027-01-10", r: { SOB1: 5 } }));
+});
+
+test("psicossocial: resposta só junto com a marca de link usado, e vice-versa", async () => {
+  await campanhaPsico();
+  await assertFails(setDoc(doc(anonimo(), `sst_psico_respostas/${TOK}`), { c: "c1", g: "ghe1", d: "2027-01-10", r: NOTAS }));
+  await assertFails(updateDoc(doc(anonimo(), `sst_psico_tokens/${TOK}`), { usado: true }));
+  await assertFails(responder(anonimo(), TOK2));                 // link que não existe
+});
+
+test("psicossocial: resposta não pode trazer nome, outro GHE ou ir para campanha encerrada", async () => {
+  await campanhaPsico();
+  await assertFails(responder(anonimo(), TOK, { c: "c1", g: "ghe1", d: "2027-01-10", r: NOTAS, nome: "Maria" }));
+  await assertFails(responder(anonimo(), TOK, { c: "c1", g: "outro", d: "2027-01-10", r: NOTAS }));
+  await assertFails(responder(anonimo(), TOK, { c: "c1", g: "ghe1", d: "2027-01-10T10:31", r: NOTAS }));
+  await semente(db => setDoc(doc(db, "sst_psico_campanhas/c1"), { status: "Encerrada" }));
+  await assertFails(responder(anonimo()));
+});
+
+test("psicossocial: só a equipe lê respostas, cria links e altera campanhas", async () => {
+  await campanhaPsico();
+  await assertSucceeds(responder(anonimo()));
+  await assertFails(getDoc(doc(anonimo(), `sst_psico_respostas/${TOK}`)));
+  await assertFails(getDocs(collection(anonimo(), "sst_psico_respostas")));
+  await assertFails(getDocs(collection(anonimo(), "sst_psico_tokens")));
+  await assertFails(setDoc(doc(anonimo(), `sst_psico_tokens/${TOK2}`), { c: "c1", g: "ghe1", usado: false }));
+  await assertFails(setDoc(doc(anonimo(), "sst_psico_campanhas/c1"), { status: "Aberta" }));
+  await assertFails(updateDoc(doc(como("admin1"), `sst_psico_respostas/${TOK}`), { r: { SOB1: 5 } }));
+  await assertSucceeds(getDocs(collection(como("user1"), "sst_psico_respostas")));
+  await assertFails(setDoc(doc(como("admin1"), `sst_psico_tokens/${TOK2}`), { c: "c1", g: "ghe1", usado: false, nome: "Maria" }));
+});
+
+test("psicossocial: portal continua funcionando na ETAPA 2", async () => {
+  await usarRegras(RULES_ETAPA2);
+  try{
+    await campanhaPsico();
+    await assertSucceeds(getDoc(doc(anonimo(), `sst_psico_tokens/${TOK}`)));
+    await assertSucceeds(responder(anonimo()));
+    await assertFails(getDocs(collection(anonimo(), "sst_psico_respostas")));
+  } finally {
+    await usarRegras(RULES);
+  }
+});
