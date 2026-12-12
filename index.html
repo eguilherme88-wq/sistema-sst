@@ -781,6 +781,24 @@
   .psi-cell-score{font-size:12px;color:var(--ink-dim);position:absolute;top:4px;left:7px}
   .psi-cell-n{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:14px;color:var(--ink)}
   .psi-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  /* Página de riscos psicossociais: ocupa a largura disponível sem rolagem lateral */
+  #main-content:has(.psi-grid){min-width:0;max-width:none}
+  #main-content:has(.psi-grid) .psi-table{font-size:12.5px;min-width:1180px}
+  #main-content:has(.psi-grid) .psi-table th:nth-child(1){width:150px}#main-content:has(.psi-grid) .psi-table th:nth-child(2){width:130px}
+  #main-content:has(.psi-grid) .psi-table th:nth-child(4){width:140px}#main-content:has(.psi-grid) .psi-table th:nth-child(5),#main-content:has(.psi-grid) .psi-table th:nth-child(6){width:40px}
+  #main-content:has(.psi-grid) .psi-table th:nth-child(7){width:112px}#main-content:has(.psi-grid) .psi-table th:nth-child(9){width:120px}
+  #main-content:has(.psi-grid) .psi-table th:nth-child(10){width:130px}#main-content:has(.psi-grid) .psi-table th:nth-child(11){width:130px}
+  .psi-mx-panel .psi-matrix,.psq-mx{min-width:0;table-layout:auto}
+  .psi-mx-panel .psi-matrix th{min-width:72px;font-family:var(--font-body)}
+  .psi-grid .panel-head{flex-wrap:wrap;gap:4px 12px}.psi-grid .panel-head span{font-size:12px}
+  .psi-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin-bottom:14px}.psi-kpis .pgr-kpi{min-height:84px}
+  .psi-filtros .psi-filter-row{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));padding:12px 16px}
+  .psi-filtros .psi-filter-row .field:first-child{grid-column:span 2}.psi-filtros .psi-filter-row #psi-clear{align-self:end}
+  @media(max-width:520px){.psi-filtros .psi-filter-row .field:first-child{grid-column:auto}}
+  .psi-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));align-items:start}
+  .psi-grid .psi-heat-table{min-width:0}.psi-grid .psi-cell{height:46px}
+  .psi-mx-panel .psi-matrix .psi-matrix-f{white-space:normal;min-width:180px}
+  .psi-como{margin-top:14px}.psi-como>summary{cursor:pointer;padding:12px 16px;font-weight:700;list-style:none}.psi-como>summary::-webkit-details-marker{display:none}.psi-como>summary::after{content:" ▾";color:var(--ink-dim)}.psi-como[open]>summary::after{content:" ▴"}
   .psi-level{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;border:1px solid var(--line)}
   .psi-level.ok{background:color-mix(in srgb,var(--green) 16%,transparent);border-color:color-mix(in srgb,var(--green) 45%,transparent)}
   .psi-level.warn{background:color-mix(in srgb,var(--amber) 18%,transparent);border-color:color-mix(in srgb,var(--amber) 45%,transparent)}
@@ -9216,14 +9234,14 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <div class="page-head"><div><h2>🧠 Matriz de Riscos Psicossociais</h2><div class="sub">Identificação e avaliação dos fatores de risco psicossociais relacionados ao trabalho, integrados ao GRO/PGR (NR-01).</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">${all.length?'<button class="btn secondary" id="psi-print">🖨️ Imprimir matriz</button>':''}${canEdit?'<button class="btn secondary" id="psi-quest">📨 Questionário online</button><button class="btn" id="psi-new">+ Avaliar fator psicossocial</button>':''}</div></div>
 
-      <div class="pgr-dashboard-cards">
+      <div class="pgr-dashboard-cards psi-kpis">
         <div class="stat-card pgr-kpi high"><div class="pgr-kpi-icon">🚨</div><div><div class="num" style="color:var(${altos?'--red':'--green'})">${altos}</div><div class="label">Riscos de nível Alto</div><small>${medios} de nível Médio</small></div></div>
         <div class="stat-card pgr-kpi mapped"><div class="pgr-kpi-icon">🧠</div><div><div class="num">${rows.length}</div><div class="label">Avaliações</div><small>${fatoresAvaliados} de ${PSICO_FATORES.length-1} fatores de referência avaliados</small></div></div>
         <div class="stat-card pgr-kpi medium"><div class="pgr-kpi-icon">🛠️</div><div><div class="num" style="color:var(${atrasadas?'--red':pendentes?'--amber':'--ink'})">${pendentes}</div><div class="label">Ações pendentes</div><small>${atrasadas} com prazo vencido</small></div></div>
         <div class="stat-card pgr-kpi people"><div class="pgr-kpi-icon">👥</div><div><div class="num" style="color:var(--green)">${expostos}</div><div class="label">Pessoas expostas</div><small>Pelos GHEs / setores avaliados</small></div></div>
       </div>
 
-      <div class="panel" style="margin-bottom:14px"><div class="panel-head"><h3>🔎 Filtros de pesquisa</h3><span>${rows.length} de ${all.length} avaliação(ões)${cell?` · célula ${cell.replace('-',' × ')}`:''}</span></div><div class="pgr-filter-row psi-filter-row">
+      <div class="panel psi-filtros" style="margin-bottom:14px"><div class="panel-head"><h3>🔎 Filtros de pesquisa</h3><span>${rows.length} de ${all.length} avaliação(ões)${cell?` · célula ${cell.replace('-',' × ')}`:''}</span></div><div class="pgr-filter-row psi-filter-row">
         <div class="field"><label>Pesquisar</label><input id="psi-search" type="search" value="${empEsc(root.dataset.psiSearch||'')}" placeholder="Fator, GHE, fonte, dano, medida…"></div>
         <div class="field"><label>GHE / Setor</label><select id="psi-unit"><option value="">Todos</option>${usedUnits.map(([k,l])=>`<option value="${empEsc(k)}" ${unitSel===k?'selected':''}>${empEsc(l)}</option>`).join('')}</select></div>
         <div class="field"><label>Fator</label><select id="psi-fator"><option value="">Todos</option>${PSICO_FATORES.map(f=>`<option value="${f.id}" ${fatorSel===f.id?'selected':''}>${f.icon} ${f.nome}</option>`).join('')}</select></div>
@@ -9235,13 +9253,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <div class="psi-grid">
         <div class="panel"><div class="panel-head"><h3>🌡️ Matriz Severidade × Probabilidade</h3><span>Clique numa célula para filtrar</span></div><div style="padding:14px 16px">${psicoHeatmapHtml(rows,cell)}
           <div class="psi-legend"><span class="psi-level ok">🟢 Baixo 1–5</span><span class="psi-level warn">🟠 Médio 6–11</span><span class="psi-level bad">🔴 Alto 12–16</span></div></div></div>
-        <div class="panel"><div class="panel-head"><h3>🧭 Como avaliar</h3></div><div style="padding:14px 16px;font-size:12.5px;line-height:1.55">
-          <p style="margin:0 0 8px">A NR-01 exige que o gerenciamento de riscos ocupacionais abranja os <strong>fatores de risco psicossociais relacionados ao trabalho</strong>, avaliados pela organização do trabalho (demandas, controle, apoio, relações, jornada), e não pela saúde individual do trabalhador.</p>
-          <p style="margin:0 0 8px"><strong>Severidade</strong>: gravidade dos possíveis danos (estresse leve → adoecimento mental incapacitante). <strong>Probabilidade</strong>: frequência e intensidade da exposição, consideradas as medidas já existentes.</p>
-          <p style="margin:0">Use mais de uma fonte de identificação (pesquisa, escuta dos trabalhadores, indicadores de absenteísmo e afastamentos) e garanta a participação dos trabalhadores e o sigilo das respostas individuais.</p></div></div>
+        <div class="panel psi-mx-panel"><div class="panel-head"><h3>🗂️ Matriz Fator × GHE / Setor</h3><span>Maior nível encontrado em cada cruzamento · clique para abrir</span></div><div style="padding:12px 14px">${psicoFactorMatrixHtml(rows)}</div></div>
       </div>
-
-      <div class="panel" style="margin-top:14px"><div class="panel-head"><h3>🗂️ Matriz Fator × GHE / Setor</h3><span>Maior nível encontrado em cada cruzamento · clique para abrir</span></div><div style="padding:12px 14px">${psicoFactorMatrixHtml(rows)}</div></div>
 
       <div class="panel" style="margin-top:14px"><div class="panel-head"><h3>📋 Inventário de riscos psicossociais e plano de ação</h3><span>Ordenado do maior para o menor risco</span></div>
         ${sorted.length?`<div style="overflow:auto"><table class="psi-table"><thead><tr><th>Fator</th><th>GHE / Setor</th><th>Fonte / circunstância</th><th>Possíveis danos</th><th style="text-align:center">S</th><th style="text-align:center">P</th><th>Nível</th><th>Medidas de prevenção</th><th>Responsável / prazo</th><th>Ação</th>${canEdit||canDel?'<th></th>':''}</tr></thead><tbody>
@@ -9257,7 +9270,11 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <td>${psicoStatusChip(r)}</td>
           ${canEdit||canDel?`<td class="row-actions" style="white-space:nowrap">${canEdit?`<button class="action-link" data-psi-edit="${r.id}">Editar</button>`:''} ${canDel?`<button class="action-link" data-psi-del="${r.id}">Remover</button>`:''}</td>`:''}
         </tr>`}).join('')}</tbody></table></div>`:`<div class="empty-state" style="padding:26px">${all.length?'Nenhuma avaliação corresponde aos filtros.':'Nenhum fator psicossocial avaliado ainda. Clique em “+ Avaliar fator psicossocial” para começar.'}</div>`}
-      </div>`;
+      </div>
+      <details class="panel psi-como"><summary>🧭 Como avaliar (NR-01)</summary><div style="padding:4px 16px 14px;font-size:12.5px;line-height:1.55">
+          <p style="margin:0 0 8px">A NR-01 exige que o gerenciamento de riscos ocupacionais abranja os <strong>fatores de risco psicossociais relacionados ao trabalho</strong>, avaliados pela organização do trabalho (demandas, controle, apoio, relações, jornada), e não pela saúde individual do trabalhador.</p>
+          <p style="margin:0 0 8px"><strong>Severidade</strong>: gravidade dos possíveis danos (estresse leve → adoecimento mental incapacitante). <strong>Probabilidade</strong>: frequência e intensidade da exposição, consideradas as medidas já existentes.</p>
+          <p style="margin:0">Use mais de uma fonte de identificação (pesquisa, escuta dos trabalhadores, indicadores de absenteísmo e afastamentos) e garanta a participação dos trabalhadores e o sigilo das respostas individuais.</p></div></details>`;
 
     const rerender=()=>renderPgrPsico(root);
     const bindSel=(id,key)=>root.querySelector(id)?.addEventListener("change",e=>{const v=e.currentTarget.value;if(v)root.dataset[key]=v;else delete root.dataset[key];rerender();});
