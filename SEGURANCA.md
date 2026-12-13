@@ -113,3 +113,7 @@ O questionário anônimo (PGR › Riscos Psicossociais › 📨 Questionário on
 - Limite conhecido: quem envia o convite pelo WhatsApp ou e-mail vê o link na mensagem. Para que nem o remetente veja, o envio teria de ser feito por um servidor (API do WhatsApp Business ou e-mail automático por servidor).
 
 **Para ativar:** publique o `firestore.rules` deste pacote (Console do Firebase › Firestore Database › Regras), como no passo 2 acima. Sem as regras novas, o portal mostra "Link inválido" e a criação de campanha falha com "sem permissão".
+
+### Indicadores do RH
+
+`sst_psico_rh/{token}`: pedido de indicadores enviado ao RH por link (Questionário online › 📈 Indicadores do RH). Guarda só números por GHE (empregados, dias perdidos, afastamentos, desligamentos, horas extras, acidentes, denúncias), observações e o nome de quem preencheu. Quem tem o link lê e altera apenas `dados`, `obs`, `status` (pendente/enviado), `enviadoEm` e `enviadoPor`; a equipe cria, bloqueia e apaga. O campo de afastamentos por transtornos mentais (CID F) fica bloqueado em GHEs com menos de 5 pessoas.
