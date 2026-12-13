@@ -863,6 +863,7 @@
   @media(max-width:1100px){.pi-etapas{grid-template-columns:repeat(4,minmax(0,1fr))}.pi-fases{display:none}}
   @media(max-width:820px){.pi-etapas{grid-template-columns:repeat(2,minmax(0,1fr))}.pi-boxes{grid-template-columns:minmax(0,1fr)}}
   .psq-alerta{border-left:4px solid var(--red);background:var(--panel-2);padding:8px 12px;margin:0 0 8px;border-radius:0 8px 8px 0;font-size:13px}
+  .psq-voz{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-dim)}.psq-voz select{font:inherit;font-size:14px;min-height:40px;max-width:240px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:4px 8px}
   .psq-ass-entrada{display:flex;flex-direction:column;gap:8px;background:var(--panel-2);border-radius:10px;padding:12px 16px;margin:12px 0 0;font-size:14px}
   .psq-ass-q{font-size:clamp(20px,4.6vw,26px);font-weight:700;line-height:1.3;margin:14px 0 10px}
   .psq-ass-ctrl{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.psq-ass-ctrl .btn{min-height:46px}
@@ -9960,17 +9961,35 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const feito = f => psicoQuestoesDo(f.id).every(q => q.c in ans);
     let passo = 0, enviando = false, assist = false, autoLer = true, qi = 0;
     // ---- modo assistido: uma pergunta por tela, áudio, botões grandes e teclas 1 a 5
+    // Voz: o navegador usa as vozes do próprio aparelho. Escolhe a mais natural em
+    // português do Brasil (vozes "Natural"/"Online" do Edge, "Google" do Chrome,
+    // Luciana/Felipe do iPhone) e deixa trocar; a escolha fica guardada no aparelho.
     const fala = (() => {
-      const ok = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window; let voz = null;
-      const escolher = () => { try{ const vs = speechSynthesis.getVoices(); voz = vs.find(v => /^pt[-_]BR/i.test(v.lang)) || vs.find(v => /^pt/i.test(v.lang)) || null; }catch(_){ voz = null; } };
+      const ok = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window; let voz = null, lista = [];
+      const nota = v => (/^pt[-_]BR/i.test(v.lang) ? 20 : /^pt/i.test(v.lang) ? 6 : 0) + (/natural|neural/i.test(v.name) ? 12 : 0) + (/online/i.test(v.name) ? 6 : 0) + (/google/i.test(v.name) ? 8 : 0) + (/francisca|thalita|antonio|luciana|felipe|fernanda|camila|vitória|vitoria/i.test(v.name) ? 3 : 0) + (v.localService === false ? 2 : 0) - (/compact|espeak/i.test(v.name) ? 10 : 0);
+      const escolher = () => {
+        try{
+          lista = speechSynthesis.getVoices().filter(v => /^pt/i.test(v.lang)).sort((x,y) => nota(y) - nota(x));
+          let salva = ""; try{ salva = localStorage.getItem("psq_voz") || ""; }catch(_){}
+          voz = lista.find(v => v.name === salva) || lista[0] || null;
+          document.dispatchEvent(new Event("psq-vozes"));
+        }catch(_){ voz = null; }
+      };
       if(ok){ escolher(); try{ speechSynthesis.onvoiceschanged = escolher; }catch(_){} }
-      return { ok, falar(...textos){ if(!ok) return; try{ speechSynthesis.cancel(); textos.filter(Boolean).forEach(t => { const u = new SpeechSynthesisUtterance(t); u.lang = "pt-BR"; if(voz) u.voice = voz; u.rate = 0.95; speechSynthesis.speak(u); }); }catch(_){} },
+      return { ok,
+        vozes: () => lista, atual: () => voz ? voz.name : "",
+        usar(nome){ voz = lista.find(v => v.name === nome) || voz; try{ localStorage.setItem("psq_voz", voz ? voz.name : ""); }catch(_){} },
+        falar(...textos){ if(!ok) return; try{ speechSynthesis.cancel(); textos.filter(Boolean).forEach(t => { const u = new SpeechSynthesisUtterance(t); u.lang = voz ? voz.lang : "pt-BR"; if(voz) u.voice = voz; u.rate = 1; u.pitch = 1; speechSynthesis.speak(u); }); }catch(_){} },
         parar(){ if(ok) try{ speechSynthesis.cancel(); }catch(_){} } };
     })();
+    const seletorVoz = () => fala.ok && fala.vozes().length > 1 ? `<label class="psq-voz">Voz <select id="psq-voz">${fala.vozes().map(v => `<option value="${E(v.name)}"${v.name === fala.atual() ? " selected" : ""}>${E(v.name.replace(/^Microsoft\s+/,"").replace(/\s+-\s+.*$/,""))}</option>`).join("")}</select></label>` : "";
+    const ligarSeletorVoz = () => { const sel = app.querySelector("#psq-voz"); if(sel) sel.onchange = () => { fala.usar(sel.value); fala.falar("Olá! Esta é a voz que vai ler as perguntas."); }; };
     const ROSTOS = ["😞","🙁","😐","🙂","😄"];
-    const textoPergunta = (q, n) => `Pergunta ${n}. Como você avalia ${q.t.replace(/\?$/,"")}?`;
-    const textoOpcoes = q => `Responda de 1 a 5. 1, muito ruim. 2, ruim. 3, regular. 4, bom. 5, excelente.${PSICO_NA.has(q.f) ? " Ou zero, se não se aplica ao seu trabalho." : ""}`;
-    const INSTRUCOES = "Esta pesquisa é anônima. Suas respostas não são ligadas ao seu nome. Não existe resposta certa ou errada. Pense nos últimos 3 meses de trabalho. Para cada pergunta, escolha uma nota de 1 a 5: 1 é muito ruim e 5 é excelente.";
+    const textoPergunta = q => `Como você avalia ${q.t.replace(/\?$/,"")}?`;
+    // A escala é explicada só na primeira pergunta; nas outras, só a pergunta.
+    // Nas perguntas de trabalho remoto, lembra a opção "não se aplica".
+    const textoOpcoes = (q, i) => i === 0 ? "Para responder, toque num número de 1 a 5. O 1 quer dizer muito ruim, e o 5 quer dizer excelente." : PSICO_NA.has(q.f) && q.c.endsWith("1") ? "Se você não trabalha sozinho nem a distância, toque em não se aplica." : "";
+    const INSTRUCOES = "Olá! Esta pesquisa é sobre como está o seu trabalho, e ela é anônima: ninguém vai saber o que você respondeu. Não existe resposta certa ou errada. Pense nos últimos três meses.";
     let teclas = null;
     const soltarTeclas = () => { if(teclas){ document.removeEventListener("keydown", teclas); teclas = null; } };
     const desenharAssistido = () => {
@@ -9983,21 +10002,22 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         <p class="psq-ass-exp" id="psq-exp-txt" hidden>${E(PSICO_EXPLICA[q.c] || "")}</p>
         <div class="psq-ass-opts" role="group" aria-label="Nota de 1 a 5">${PSICO_NOTAS.map((l,j) => `<button type="button" class="psq-ass-opt n${j+1}" data-av="${j+1}" aria-pressed="${v === j+1}"><span class="r" aria-hidden="true">${ROSTOS[j]}</span><b>${j+1}</b><span class="l">${l}</span></button>`).join("")}</div>
         ${na ? `<button type="button" class="psq-na" data-av="na" aria-pressed="${v === null}" style="width:100%">Não se aplica ao meu trabalho (0)</button>` : ""}
-        <p class="psq-ass-dica">Teclado: <b>1</b> a <b>5</b> responde${na ? " · <b>0</b> não se aplica" : ""} · <b>R</b> repete · <b>E</b> explica · <b>←</b> volta</p>
+        ${seletorVoz() ? `<div style="margin-top:8px">${seletorVoz()}</div>` : ""}<p class="psq-ass-dica">Teclado: <b>1</b> a <b>5</b> responde${na ? " · <b>0</b> não se aplica" : ""} · <b>R</b> repete · <b>E</b> explica · <b>←</b> volta</p>
         <div class="psq-nav"><button class="btn secondary" id="psq-bk">← Voltar</button><button class="btn" id="psq-nx" ${q.c in ans ? "" : "disabled"}>${qi === PSICO_QUESTOES.length-1 ? "Revisar" : "Próxima →"}</button></div></div>`);
-      const ir = d => { fala.parar(); qi += d; if(qi < 0){ qi = 0; passo = 0; assist = false; soltarTeclas(); desenhar(); return; } if(qi >= PSICO_QUESTOES.length){ passo = total + 1; soltarTeclas(); desenhar(); if(autoLer) fala.falar("Todas as perguntas foram respondidas. Confira e toque em Enviar respostas."); return; } desenharAssistido(); if(autoLer){ const nq = PSICO_QUESTOES[qi]; fala.falar(textoPergunta(nq, qi+1), textoOpcoes(nq)); } };
+      const ir = d => { fala.parar(); qi += d; if(qi < 0){ qi = 0; passo = 0; assist = false; soltarTeclas(); desenhar(); return; } if(qi >= PSICO_QUESTOES.length){ passo = total + 1; soltarTeclas(); desenhar(); if(autoLer) fala.falar("Todas as perguntas foram respondidas. Confira e toque em Enviar respostas."); return; } desenharAssistido(); if(autoLer){ const nq = PSICO_QUESTOES[qi]; fala.falar(textoPergunta(nq), textoOpcoes(nq, qi)); } };
       const explicar = () => { const el = app.querySelector("#psq-exp-txt"); if(el) el.hidden = false; fala.falar(PSICO_EXPLICA[q.c] || ""); };
       const responder = val => {
         if(val === "na" && !na) return;
         ans[q.c] = val === "na" ? null : Number(val); guardar();
         app.querySelectorAll("[data-av]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.av === String(val))));
-        fala.falar(val === "na" ? "Não se aplica." : `${val}, ${PSICO_NOTAS[Number(val)-1]}.`);
+        fala.falar(val === "na" ? "Não se aplica." : `${PSICO_NOTAS[Number(val)-1]}.`);
         setTimeout(() => ir(1), 650);
       };
       app.querySelectorAll("[data-av]").forEach(b => b.onclick = () => responder(b.dataset.av));
-      app.querySelector("#psq-ouvir")?.addEventListener("click", () => fala.falar(textoPergunta(q, qi+1), textoOpcoes(q)));
+      app.querySelector("#psq-ouvir")?.addEventListener("click", () => fala.falar(textoPergunta(q), textoOpcoes(q, qi)));
       app.querySelector("#psq-expl").onclick = explicar;
       app.querySelector("#psq-auto")?.addEventListener("click", () => { autoLer = !autoLer; if(!autoLer) fala.parar(); desenharAssistido(); });
+      ligarSeletorVoz();
       app.querySelector("#psq-bk").onclick = () => ir(-1);
       app.querySelector("#psq-nx").onclick = () => ir(1);
       teclas = e => {
@@ -10005,7 +10025,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         const k = e.key;
         if(/^[1-5]$/.test(k)){ e.preventDefault(); responder(k); }
         else if(k === "0" && na){ e.preventDefault(); responder("na"); }
-        else if(/^[rR]$/.test(k)){ e.preventDefault(); fala.falar(textoPergunta(q, qi+1), textoOpcoes(q)); }
+        else if(/^[rR]$/.test(k)){ e.preventDefault(); fala.falar(textoPergunta(q), textoOpcoes(q, qi)); }
         else if(/^[eE]$/.test(k)){ e.preventDefault(); explicar(); }
         else if(k === "ArrowLeft" || k === "Backspace"){ e.preventDefault(); ir(-1); }
         else if((k === "ArrowRight" || k === "Enter") && q.c in ans){ e.preventDefault(); ir(1); }
@@ -10024,13 +10044,16 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <p>Para cada pergunta, escolha de <b>1 (muito ruim)</b> a <b>5 (excelente)</b>.</p>
           <p class="sub" style="font-size:12.5px">Para denúncias, use o canal de denúncias da empresa. Este questionário não tem campo de texto.</p>
           <div class="psq-ass-entrada"><b>Precisa de ajuda para ler?</b><span>No modo assistido, o celular lê cada pergunta em voz alta, uma por vez, com botões grandes. Use fone de ouvido para responder com privacidade.</span>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">${fala.ok ? '<button type="button" class="btn secondary" id="psq-inst">🔊 Ouvir instruções</button>' : ""}<button type="button" class="btn secondary" id="psq-assist">🎧 Modo assistido</button></div></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${fala.ok ? '<button type="button" class="btn secondary" id="psq-inst">🔊 Ouvir instruções</button>' : ""}<button type="button" class="btn secondary" id="psq-assist">🎧 Modo assistido</button><span id="psq-voz-box">${seletorVoz()}</span></div></div>
           <div class="psq-nav"><span></span><button class="btn" id="psq-go">${Object.keys(ans).length ? "Continuar" : "Começar"}</button></div></div>`);
         app.querySelector("#psq-go").onclick = () => { fala.parar(); assist = false; passo = 1; desenhar(); };
-        app.querySelector("#psq-inst")?.addEventListener("click", () => fala.falar(INSTRUCOES));
+        app.querySelector("#psq-inst")?.addEventListener("click", () => fala.falar(INSTRUCOES, "Para cada pergunta, você escolhe um número de 1 a 5. O 1 quer dizer muito ruim, e o 5 quer dizer excelente."));
+        ligarSeletorVoz();
+        // As vozes do aparelho podem chegar depois da tela pronta.
+        document.addEventListener("psq-vozes", () => { const box = app.querySelector("#psq-voz-box"); if(box){ box.innerHTML = seletorVoz(); ligarSeletorVoz(); } });
         app.querySelector("#psq-assist").onclick = () => {
           assist = true; passo = 1; const i = PSICO_QUESTOES.findIndex(q => !(q.c in ans)); qi = i < 0 ? 0 : i;
-          desenhar(); if(autoLer){ const q = PSICO_QUESTOES[qi]; fala.falar(qi === 0 ? INSTRUCOES : "", textoPergunta(q, qi+1), textoOpcoes(q)); }
+          desenhar(); if(autoLer){ const q = PSICO_QUESTOES[qi]; fala.falar(qi === 0 ? INSTRUCOES : "", textoPergunta(q), textoOpcoes(q, qi)); }
         };
         return;
       }
