@@ -863,6 +863,19 @@
   @media(max-width:1100px){.pi-etapas{grid-template-columns:repeat(4,minmax(0,1fr))}.pi-fases{display:none}}
   @media(max-width:820px){.pi-etapas{grid-template-columns:repeat(2,minmax(0,1fr))}.pi-boxes{grid-template-columns:minmax(0,1fr)}}
   .psq-alerta{border-left:4px solid var(--red);background:var(--panel-2);padding:8px 12px;margin:0 0 8px;border-radius:0 8px 8px 0;font-size:13px}
+  .psq-ass-entrada{display:flex;flex-direction:column;gap:8px;background:var(--panel-2);border-radius:10px;padding:12px 16px;margin:12px 0 0;font-size:14px}
+  .psq-ass-q{font-size:clamp(20px,4.6vw,26px);font-weight:700;line-height:1.3;margin:14px 0 10px}
+  .psq-ass-ctrl{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.psq-ass-ctrl .btn{min-height:46px}
+  .psq-ass-exp{background:var(--panel-2);border-left:4px solid var(--yellow);border-radius:0 8px 8px 0;padding:10px 14px;margin:0 0 12px;font-size:15px;line-height:1.45}
+  .psq-ass-opts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:6px 0 10px}
+  .psq-ass-opt{border:3px solid transparent;border-radius:14px;min-height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;font:inherit;color:#fff;padding:8px 2px}
+  .psq-ass-opt .r{font-size:34px;line-height:1}.psq-ass-opt b{font-size:26px;line-height:1.1}.psq-ass-opt .l{font-size:12.5px;font-weight:700;text-align:center;line-height:1.1}
+  .psq-ass-opt.n1{background:#B3342A}.psq-ass-opt.n2{background:#C96524}.psq-ass-opt.n3{background:#E0B52E;color:#14211A}.psq-ass-opt.n4{background:#4E9A55}.psq-ass-opt.n5{background:#1E7B3C}
+  .psq-ass-opt[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 3px var(--yellow);transform:scale(1.04)}
+  .psq-ass-opt:focus-visible,.psq-na:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+  .psq-ass-dica{font-size:12.5px;color:var(--ink-dim);margin:10px 0 0}
+  .psq-ass .psq-nav{flex-wrap:wrap}
+  @media(max-width:420px){.psq-ass-opt{min-height:100px}.psq-ass-opt .r{font-size:28px}.psq-ass-opt .l{font-size:11px}}
   .psq-portal{min-height:100vh;background:var(--base);padding:16px}.psq-wrap{max-width:720px;margin:0 auto}
   .psq-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:var(--shadow)}
   .psq-card h2{margin:6px 0}.psq-box{background:var(--panel-2);border-radius:10px;padding:12px 16px;margin:14px 0}.psq-box p{margin:0 0 6px}.psq-box p:last-child{margin:0}
@@ -9467,6 +9480,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     {c:"JOR2",f:"jornada",t:"a organização e a previsibilidade das escalas e turnos?"},
     {c:"JOR3",f:"jornada",t:"o equilíbrio entre o trabalho e a sua vida pessoal e familiar?"}
   ];
+  // Explicação padrão de cada pergunta (modo assistido e roteiro de quem acompanha):
+  // simples e neutra, a mesma para todos, para não influenciar a resposta.
+  const PSICO_EXPLICA = { "SOB1": "Pense se a quantidade de tarefas cabe no tempo que você tem durante o expediente.", "SOB2": "Pense na velocidade em que o trabalho precisa ser feito todos os dias.", "SOB3": "Pense se o seu trabalho exige lidar com situações difíceis ou com pessoas nervosas ou tristes, e em como isso pesa para você.", "SUB1": "Pense se, no trabalho, você usa o que sabe fazer e tem chance de aprender coisas novas.", "SUB2": "Pense se há tarefas suficientes para ocupar o seu dia, sem ficar parado sem ter o que fazer.", "SUB3": "Pense se você vê sentido e importância no trabalho que faz.", "CON1": "Pense se você pode escolher a melhor maneira de fazer o seu trabalho.", "CON2": "Pense se você pode decidir a velocidade e a ordem em que faz as suas tarefas.", "CON3": "Pense se você é chamado para dar opinião em decisões que mudam o seu trabalho.", "SUP1": "Pense se o seu chefe ou encarregado ajuda quando você tem um problema no trabalho.", "SUP2": "Pense se os colegas se ajudam quando alguém precisa.", "SUP3": "Pense se o seu chefe organiza bem o trabalho: divide as tarefas, planeja e avisa o que precisa ser feito.", "PAP1": "Pense se você sabe bem quais são as suas tarefas e responsabilidades.", "PAP2": "Pense se está claro o que esperam de você e como o seu trabalho é avaliado.", "PAP3": "Pense se as ordens que você recebe de pessoas diferentes combinam entre si ou se uma contradiz a outra.", "REC1": "Pense se o seu trabalho é valorizado e reconhecido pela empresa.", "REC2": "Pense se o salário e os benefícios combinam com o esforço que você faz.", "REC3": "Pense se você tem chance de crescer na empresa, como aprender, mudar de função ou ser promovido.", "JUS1": "Pense se as decisões sobre escalas, promoções e avaliações são justas e se as regras são claras.", "JUS2": "Pense se o trabalho é dividido de forma justa entre as pessoas.", "JUS3": "Pense se os trabalhadores confiam na gestão e se a gestão confia nos trabalhadores.", "MUD1": "Pense se você fica sabendo com tempo das mudanças e das decisões importantes.", "MUD2": "Pense se os trabalhadores são ouvidos antes de uma mudança acontecer.", "MUD3": "Pense se, quando algo muda, você recebe a ajuda e o treinamento de que precisa.", "REL1": "Pense em como é a convivência com os seus colegas.", "REL2": "Pense em como é a convivência com o seu chefe ou encarregado.", "REL3": "Pense se, quando há desentendimentos, eles são resolvidos de forma justa.", "ASS1": "Pense se as pessoas são tratadas com respeito, sem humilhações, gritos, ameaças ou constrangimentos.", "ASS2": "Pense se o ambiente é livre de comentários, toques ou convites de cunho sexual que incomodam.", "ASS3": "Pense se você confia que pode fazer uma denúncia sem sofrer perseguição por isso.", "VIO1": "Pense se você se sente seguro contra ameaças ou agressões de clientes, do público ou de colegas.", "VIO2": "Pense se a empresa está preparada e tem regras claras para agir em casos de violência ou acidentes graves.", "VIO3": "Pense se, depois de uma situação muito difícil, como um acidente ou uma agressão, a empresa oferece apoio.", "REM1": "Se você trabalha sozinho ou a distância, pense se consegue manter contato com a equipe. Se não for o seu caso, escolha não se aplica.", "REM2": "Se você trabalha sozinho ou a distância, pense se consegue ajuda rápido quando precisa. Se não for o seu caso, escolha não se aplica.", "REM3": "Se você trabalha sozinho ou a distância, pense se tem equipamentos, internet e local adequados. Se não for o seu caso, escolha não se aplica.", "COM1": "Pense se você recebe todas as informações de que precisa para fazer o seu trabalho.", "COM2": "Pense se as orientações que você recebe são fáceis de entender.", "COM3": "Pense se você pode dar a sua opinião e se ela é ouvida.", "JOR1": "Pense no tamanho da sua jornada de trabalho, incluindo as horas extras.", "JOR2": "Pense se as escalas e os turnos são bem organizados e avisados com antecedência.", "JOR3": "Pense se sobra tempo e energia para a sua vida pessoal e a sua família." };
   const PSICO_NA = new Set(["isolado"]);              // aceitam "Não se aplica"
   const PSICO_PISO = { assedio: 3, violencia: 3 };    // severidade mínima (3 = Alta)
   const PSICO_SENTINELA = new Set(["assedio","violencia"]);
@@ -9942,8 +9958,63 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     let ans = {}; try{ ans = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; }catch(_){ ans = {}; }
     const guardar = () => { try{ localStorage.setItem(KEY, JSON.stringify(ans)); }catch(_){} };
     const feito = f => psicoQuestoesDo(f.id).every(q => q.c in ans);
-    let passo = 0, enviando = false;
+    let passo = 0, enviando = false, assist = false, autoLer = true, qi = 0;
+    // ---- modo assistido: uma pergunta por tela, áudio, botões grandes e teclas 1 a 5
+    const fala = (() => {
+      const ok = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window; let voz = null;
+      const escolher = () => { try{ const vs = speechSynthesis.getVoices(); voz = vs.find(v => /^pt[-_]BR/i.test(v.lang)) || vs.find(v => /^pt/i.test(v.lang)) || null; }catch(_){ voz = null; } };
+      if(ok){ escolher(); try{ speechSynthesis.onvoiceschanged = escolher; }catch(_){} }
+      return { ok, falar(...textos){ if(!ok) return; try{ speechSynthesis.cancel(); textos.filter(Boolean).forEach(t => { const u = new SpeechSynthesisUtterance(t); u.lang = "pt-BR"; if(voz) u.voice = voz; u.rate = 0.95; speechSynthesis.speak(u); }); }catch(_){} },
+        parar(){ if(ok) try{ speechSynthesis.cancel(); }catch(_){} } };
+    })();
+    const ROSTOS = ["😞","🙁","😐","🙂","😄"];
+    const textoPergunta = (q, n) => `Pergunta ${n}. Como você avalia ${q.t.replace(/\?$/,"")}?`;
+    const textoOpcoes = q => `Responda de 1 a 5. 1, muito ruim. 2, ruim. 3, regular. 4, bom. 5, excelente.${PSICO_NA.has(q.f) ? " Ou zero, se não se aplica ao seu trabalho." : ""}`;
+    const INSTRUCOES = "Esta pesquisa é anônima. Suas respostas não são ligadas ao seu nome. Não existe resposta certa ou errada. Pense nos últimos 3 meses de trabalho. Para cada pergunta, escolha uma nota de 1 a 5: 1 é muito ruim e 5 é excelente.";
+    let teclas = null;
+    const soltarTeclas = () => { if(teclas){ document.removeEventListener("keydown", teclas); teclas = null; } };
+    const desenharAssistido = () => {
+      soltarTeclas();
+      const q = PSICO_QUESTOES[qi], f = psicoFator(q.f), na = PSICO_NA.has(q.f), v = ans[q.c];
+      tela(`<div class="psq-card psq-ass"><div class="psq-meta"><span>Pergunta ${qi+1} de ${PSICO_QUESTOES.length}</span><span>${f.icon} ${E(f.nome)}</span></div>
+        <div class="psq-prog"><i style="width:${qi/PSICO_QUESTOES.length*100}%"></i></div>
+        <p class="psq-ass-q">Como você avalia ${E(q.t)}</p>
+        <div class="psq-ass-ctrl">${fala.ok ? `<button type="button" class="btn secondary" id="psq-ouvir">🔊 Ouvir pergunta</button><button type="button" class="btn secondary" id="psq-expl">💬 Explicar</button><button type="button" class="btn secondary" id="psq-auto" title="Ler cada pergunta automaticamente">${autoLer ? "🔈 Auto: ligada" : "🔇 Auto: desligada"}</button>` : `<button type="button" class="btn secondary" id="psq-expl">💬 Explicar</button>`}</div>
+        <p class="psq-ass-exp" id="psq-exp-txt" hidden>${E(PSICO_EXPLICA[q.c] || "")}</p>
+        <div class="psq-ass-opts" role="group" aria-label="Nota de 1 a 5">${PSICO_NOTAS.map((l,j) => `<button type="button" class="psq-ass-opt n${j+1}" data-av="${j+1}" aria-pressed="${v === j+1}"><span class="r" aria-hidden="true">${ROSTOS[j]}</span><b>${j+1}</b><span class="l">${l}</span></button>`).join("")}</div>
+        ${na ? `<button type="button" class="psq-na" data-av="na" aria-pressed="${v === null}" style="width:100%">Não se aplica ao meu trabalho (0)</button>` : ""}
+        <p class="psq-ass-dica">Teclado: <b>1</b> a <b>5</b> responde${na ? " · <b>0</b> não se aplica" : ""} · <b>R</b> repete · <b>E</b> explica · <b>←</b> volta</p>
+        <div class="psq-nav"><button class="btn secondary" id="psq-bk">← Voltar</button><button class="btn" id="psq-nx" ${q.c in ans ? "" : "disabled"}>${qi === PSICO_QUESTOES.length-1 ? "Revisar" : "Próxima →"}</button></div></div>`);
+      const ir = d => { fala.parar(); qi += d; if(qi < 0){ qi = 0; passo = 0; assist = false; soltarTeclas(); desenhar(); return; } if(qi >= PSICO_QUESTOES.length){ passo = total + 1; soltarTeclas(); desenhar(); if(autoLer) fala.falar("Todas as perguntas foram respondidas. Confira e toque em Enviar respostas."); return; } desenharAssistido(); if(autoLer){ const nq = PSICO_QUESTOES[qi]; fala.falar(textoPergunta(nq, qi+1), textoOpcoes(nq)); } };
+      const explicar = () => { const el = app.querySelector("#psq-exp-txt"); if(el) el.hidden = false; fala.falar(PSICO_EXPLICA[q.c] || ""); };
+      const responder = val => {
+        if(val === "na" && !na) return;
+        ans[q.c] = val === "na" ? null : Number(val); guardar();
+        app.querySelectorAll("[data-av]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.av === String(val))));
+        fala.falar(val === "na" ? "Não se aplica." : `${val}, ${PSICO_NOTAS[Number(val)-1]}.`);
+        setTimeout(() => ir(1), 650);
+      };
+      app.querySelectorAll("[data-av]").forEach(b => b.onclick = () => responder(b.dataset.av));
+      app.querySelector("#psq-ouvir")?.addEventListener("click", () => fala.falar(textoPergunta(q, qi+1), textoOpcoes(q)));
+      app.querySelector("#psq-expl").onclick = explicar;
+      app.querySelector("#psq-auto")?.addEventListener("click", () => { autoLer = !autoLer; if(!autoLer) fala.parar(); desenharAssistido(); });
+      app.querySelector("#psq-bk").onclick = () => ir(-1);
+      app.querySelector("#psq-nx").onclick = () => ir(1);
+      teclas = e => {
+        if(e.ctrlKey || e.metaKey || e.altKey) return;
+        const k = e.key;
+        if(/^[1-5]$/.test(k)){ e.preventDefault(); responder(k); }
+        else if(k === "0" && na){ e.preventDefault(); responder("na"); }
+        else if(/^[rR]$/.test(k)){ e.preventDefault(); fala.falar(textoPergunta(q, qi+1), textoOpcoes(q)); }
+        else if(/^[eE]$/.test(k)){ e.preventDefault(); explicar(); }
+        else if(k === "ArrowLeft" || k === "Backspace"){ e.preventDefault(); ir(-1); }
+        else if((k === "ArrowRight" || k === "Enter") && q.c in ans){ e.preventDefault(); ir(1); }
+      };
+      document.addEventListener("keydown", teclas);
+    };
     const desenhar = () => {
+      if(assist && passo >= 1 && passo <= total){ desenharAssistido(); return; }
+      soltarTeclas();
       if(passo === 0){
         tela(`<div class="psq-card"><img src="${FIXED_SYSTEM_LOGO}" alt="" style="height:36px">
           <h2 style="margin:10px 0 6px">Como está o seu trabalho?</h2>
@@ -9952,8 +10023,15 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <div class="psq-box"><p><b>Esta pesquisa é anônima.</b> Suas respostas não são ligadas ao seu nome, e-mail ou telefone.</p><p>A empresa só vê resultados de grupos com pelo menos ${Number(camp.min)||5} pessoas.</p><p>Não existem respostas certas ou erradas: pense nos últimos 3 meses de trabalho. Esta pesquisa não é uma avaliação individual de desempenho.</p></div>
           <p>Para cada pergunta, escolha de <b>1 (muito ruim)</b> a <b>5 (excelente)</b>.</p>
           <p class="sub" style="font-size:12.5px">Para denúncias, use o canal de denúncias da empresa. Este questionário não tem campo de texto.</p>
+          <div class="psq-ass-entrada"><b>Precisa de ajuda para ler?</b><span>No modo assistido, o celular lê cada pergunta em voz alta, uma por vez, com botões grandes. Use fone de ouvido para responder com privacidade.</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">${fala.ok ? '<button type="button" class="btn secondary" id="psq-inst">🔊 Ouvir instruções</button>' : ""}<button type="button" class="btn secondary" id="psq-assist">🎧 Modo assistido</button></div></div>
           <div class="psq-nav"><span></span><button class="btn" id="psq-go">${Object.keys(ans).length ? "Continuar" : "Começar"}</button></div></div>`);
-        app.querySelector("#psq-go").onclick = () => { passo = 1; desenhar(); };
+        app.querySelector("#psq-go").onclick = () => { fala.parar(); assist = false; passo = 1; desenhar(); };
+        app.querySelector("#psq-inst")?.addEventListener("click", () => fala.falar(INSTRUCOES));
+        app.querySelector("#psq-assist").onclick = () => {
+          assist = true; passo = 1; const i = PSICO_QUESTOES.findIndex(q => !(q.c in ans)); qi = i < 0 ? 0 : i;
+          desenhar(); if(autoLer){ const q = PSICO_QUESTOES[qi]; fala.falar(qi === 0 ? INSTRUCOES : "", textoPergunta(q, qi+1), textoOpcoes(q)); }
+        };
         return;
       }
       if(passo > total){
@@ -9962,8 +10040,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <h2>Revise antes de enviar</h2><p class="sub">Depois de enviar não é possível alterar.</p>
           <ul class="psq-rev">${fatores.map((f,i) => `<li><span>${E(f.nome)}</span><span>${feito(f) ? "Respondido" : "<b>Pendente</b>"} <button class="action-link" data-ir="${i+1}">Alterar</button></span></li>`).join("")}</ul>
           <div class="psq-nav"><button class="btn secondary" id="psq-bk">Voltar</button><button class="btn" id="psq-send" ${pend.length ? "disabled" : ""}>Enviar respostas</button></div></div>`);
-        app.querySelector("#psq-bk").onclick = () => { passo = total; desenhar(); };
-        app.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => { passo = Number(b.dataset.ir); desenhar(); });
+        app.querySelector("#psq-bk").onclick = () => { passo = total; if(assist) qi = PSICO_QUESTOES.length - 1; desenhar(); };
+        app.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => { passo = Number(b.dataset.ir); if(assist) qi = PSICO_QUESTOES.findIndex(q => q.f === fatores[passo-1].id); desenhar(); });
         app.querySelector("#psq-send").onclick = async e => {
           if(enviando) return; enviando = true; e.currentTarget.disabled = true; e.currentTarget.textContent = "Enviando…";
           const r = {}; PSICO_QUESTOES.forEach(q => { if(psicoNotaOk(ans[q.c])) r[q.c] = ans[q.c]; });
@@ -9976,6 +10054,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           }
           try{ localStorage.removeItem(KEY); }catch(_){}
           aviso("✅ Obrigado!", "Suas respostas foram registradas de forma anônima. Você já pode fechar esta página.");
+          if(assist) fala.falar("Obrigado! Suas respostas foram enviadas de forma anônima.");
         };
         return;
       }
