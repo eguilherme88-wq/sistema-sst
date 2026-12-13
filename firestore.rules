@@ -189,6 +189,26 @@ service cloud.firestore {
         && d.r is map && d.r.size() >= 1 && d.r.size() <= 42;
     }
 
+    // Indicadores do RH: quem tem o link (o RH) lê e preenche só os números,
+    // as observações e o próprio nome; a equipe cria, bloqueia e apaga.
+    match /sst_psico_rh/{t} {
+      allow get: if true;
+      allow list: if equipePsico();
+      allow create: if equipePsico()
+        && t.size() >= 24
+        && request.resource.data.keys().hasOnly(['c', 'campanha', 'empresa', 'email', 'nome', 'inicio', 'fim', 'ghes', 'status', 'dados', 'obs', 'criadoEm'])
+        && request.resource.data.status == 'pendente';
+      allow update: if equipePsico() || (
+        resource.data.status in ['pendente', 'enviado']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dados', 'obs', 'status', 'enviadoEm', 'enviadoPor'])
+        && request.resource.data.status in ['pendente', 'enviado']
+        && request.resource.data.dados is map && request.resource.data.dados.size() <= 40
+        && request.resource.data.obs is string && request.resource.data.obs.size() <= 2000
+        && request.resource.data.get('enviadoPor', '') is string && request.resource.data.get('enviadoPor', '').size() <= 120
+      );
+      allow delete: if equipePsico();
+    }
+
     // Qualquer outra coleção fica fechada.
   }
 }

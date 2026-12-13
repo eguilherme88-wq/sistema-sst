@@ -267,3 +267,28 @@ test("psicossocial: portal continua funcionando na ETAPA 2", async () => {
     await usarRegras(RULES);
   }
 });
+
+/* -------------------------- indicadores do RH -------------------------- */
+const TRH = "0123456789abcdef0123456789abcdef0123";
+async function pedidoRH(){
+  await bancoMigrado();
+  await assertSucceeds(setDoc(doc(como("admin1"), `sst_psico_rh/${TRH}`), { c: "c1", campanha: "Piloto", empresa: "ACME", email: "rh@x.com", nome: "", inicio: "2026-01-01", fim: "2026-12-01", ghes: [{ id: "g1", nome: "GHE-1", n: 8 }], status: "pendente", dados: {}, obs: "" }));
+}
+test("RH: quem tem o link lê e preenche os números", async () => {
+  await pedidoRH();
+  const anon = anonimo();
+  await assertSucceeds(getDoc(doc(anon, `sst_psico_rh/${TRH}`)));
+  await assertSucceeds(setDoc(doc(anon, `sst_psico_rh/${TRH}`), { dados: { g1: { emp: 8, dias: 30 } }, obs: "", status: "pendente", enviadoPor: "Ana" }, { merge: true }));
+  await assertSucceeds(setDoc(doc(anon, `sst_psico_rh/${TRH}`), { dados: { g1: { emp: 8, dias: 31 } }, obs: "ok", status: "enviado", enviadoPor: "Ana" }, { merge: true }));
+});
+test("RH: o link não muda campanha, e-mail, GHEs nem destrava pedido bloqueado", async () => {
+  await pedidoRH();
+  const anon = anonimo();
+  await assertFails(setDoc(doc(anon, `sst_psico_rh/${TRH}`), { c: "outra" }, { merge: true }));
+  await assertFails(setDoc(doc(anon, `sst_psico_rh/${TRH}`), { email: "x@y.com" }, { merge: true }));
+  await assertFails(setDoc(doc(anon, `sst_psico_rh/${TRH}`), { dados: {}, obs: "", status: "bloqueado" }, { merge: true }));
+  await assertFails(getDocs(collection(anon, "sst_psico_rh")));
+  await assertFails(setDoc(doc(anon, `sst_psico_rh/ffffffffffffffffffffffffffff`), { c: "c1", status: "pendente" }));
+  await assertSucceeds(setDoc(doc(como("admin1"), `sst_psico_rh/${TRH}`), { status: "bloqueado" }, { merge: true }));
+  await assertFails(setDoc(doc(anon, `sst_psico_rh/${TRH}`), { dados: { g1: { emp: 1 } }, obs: "", status: "enviado" }, { merge: true }));
+});

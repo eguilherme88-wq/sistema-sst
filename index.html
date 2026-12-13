@@ -879,6 +879,13 @@
   .psq-ass-dica{font-size:12.5px;color:var(--ink-dim);margin:10px 0 0}
   .psq-ass .psq-nav{flex-wrap:wrap}
   @media(max-width:420px){.psq-ass-opt{min-height:100px}.psq-ass-opt .r{font-size:28px}.psq-ass-opt .l{font-size:11px}}
+  .rh-ghe{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0}.rh-ghe h3{margin:0 0 10px;font-size:16px}.rh-ghe h3 small{font-weight:400;color:var(--ink-dim)}
+  .rh-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px}
+  .rh-campo{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}.rh-campo small{display:block;font-weight:400;color:var(--ink-dim);font-size:11.5px}
+  .rh-campo input{font:inherit;font-size:16px;min-height:42px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--panel);color:var(--ink);margin-top:auto}
+  .rh-bloq{opacity:.55}
+  @media(max-width:760px){.rh-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.rh-grid{grid-template-columns:minmax(0,1fr)}}
+  .psq-rh-tab{width:100%;border-collapse:collapse;font-size:13px;min-width:720px}.psq-rh-tab th,.psq-rh-tab td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}.psq-rh-tab .num{text-align:right}
   .psq-portal{min-height:100vh;background:var(--base);padding:16px}.psq-wrap{max-width:720px;margin:0 auto}
   .psq-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:var(--shadow)}
   .psq-card h2{margin:6px 0}.psq-box{background:var(--panel-2);border-radius:10px;padding:12px 16px;margin:14px 0}.psq-box p{margin:0 0 6px}.psq-box p:last-child{margin:0}
@@ -1611,8 +1618,15 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
       await b.commit();
     },
     respostas: async c => (await getDocs(query(collection(db, "sst_psico_respostas"), where("c", "==", c)))).docs.map(s => s.data()),
+    // Indicadores do RH (link sem login, um por pedido): sst_psico_rh/{token}
+    rhCriar: async (t, d) => setDoc(doc(db, "sst_psico_rh", t), { ...d, status: "pendente", dados: {}, obs: "", criadoEm: serverTimestamp() }),
+    rhLer: async t => { const s = await getDoc(doc(db, "sst_psico_rh", t)); return s.exists() ? s.data() : null; },
+    rhSalvar: async (t, dados, obs, status, por) => setDoc(doc(db, "sst_psico_rh", t), { dados, obs, status, enviadoPor: por, enviadoEm: serverTimestamp() }, { merge: true }),
+    rhStatus: async (t, status) => setDoc(doc(db, "sst_psico_rh", t), { status }, { merge: true }),
+    rhListar: async c => (await getDocs(query(collection(db, "sst_psico_rh"), where("c", "==", c)))).docs.map(s => ({ id: s.id, ...s.data() })),
+    rhExcluir: async t => deleteDoc(doc(db, "sst_psico_rh", t)),
     excluirCampanha: async c => {
-      for(const col of ["sst_psico_respostas", "sst_psico_tokens"]){
+      for(const col of ["sst_psico_respostas", "sst_psico_tokens", "sst_psico_rh"]){
         const docs = (await getDocs(query(collection(db, col), where("c", "==", c)))).docs;
         for(let i = 0; i < docs.length; i += 400){ const b = writeBatch(db); docs.slice(i, i+400).forEach(s => b.delete(s.ref)); await b.commit(); }
       }
@@ -3270,7 +3284,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
 
   // ---- LOGIN SEGURO: entrada, sessão e ativação --------------------------
   const PORTAL_MODES = () => [isPlacaPortalMode, isFdsPortalMode, isPtePortalMode, isEcPortalMode, isBrigadistaPortalMode,
-    isProcLeituraPortalMode, isTercDocsPortalMode, isAccSignMode, isRemoteVoteMode, isPsicoPortalMode].some(f => { try { return f(); } catch(_) { return false; } });
+    isProcLeituraPortalMode, isTercDocsPortalMode, isAccSignMode, isRemoteVoteMode, isPsicoPortalMode, isPsicoRHMode].some(f => { try { return f(); } catch(_) { return false; } });
 
   // Primeira coisa ao abrir a página: descobre se o login seguro está ativo
   // e, se estiver, só carrega os dados depois de o usuário entrar.
@@ -3278,6 +3292,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     // Questionário psicossocial: não carrega o banco principal; o portal lê só
     // o próprio link e a campanha (coleções sst_psico_*).
     if(isPsicoPortalMode()) { try { await window.partnerAuthPronto; } catch(_) {} renderPsicoPortal(); return; }
+    if(isPsicoRHMode()) { try { await window.partnerAuthPronto; } catch(_) {} renderPsicoRHPortal(); return; }
     // Portais sem login (votação CIPA, terceiros, PET...) seguem como antes.
     if(PORTAL_MODES()) { try { await window.partnerAuthPronto; } catch(_) {} loadState(); return; }
     try {
@@ -9517,6 +9532,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   const psicoQuestoesDo = f => PSICO_QUESTOES.filter(q => q.f === f);
   const psicoLink = token => `${window.location.href.split("#")[0].split("?")[0]}?psico=1&t=${encodeURIComponent(token)}`;
   function isPsicoPortalMode(){ return new URLSearchParams(window.location.search).get("psico") === "1"; }
+  function isPsicoRHMode(){ return new URLSearchParams(window.location.search).get("psicorh") === "1"; }
 
   // Probabilidade (1–4) = % de respondentes desfavoráveis (média do fator ≤ 2,5).
   function psicoProb4(pct){ return pct < 0.10 ? 1 : pct < 0.30 ? 2 : pct < 0.60 ? 3 : 4; }
@@ -9607,6 +9623,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <div class="psq-p-acts">
             ${c.status === "Aberta" ? `<button class="action-link" data-psq-env="${c.id}">📨 Enviar convites</button>` : ""}
             <button class="action-link" data-psq-res="${c.id}">📊 Resultados</button>
+            <button class="action-link" data-psq-rh="${c.id}">📈 Indicadores do RH</button>
             <button class="action-link" data-psq-st="${c.id}">${c.status === "Aberta" ? "⏹️ Encerrar" : "▶️ Reabrir"}</button>
             ${canDel ? `<button class="action-link" data-psq-del="${c.id}">🗑️ Excluir</button>` : ""}
           </div></div>`).join("")
@@ -9616,6 +9633,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       ov.querySelector("#psq-nova").onclick = () => openPsicoNovaCampanha(root);
       ov.querySelectorAll("[data-psq-env]").forEach(b => b.onclick = () => openPsicoEnvio(root, b.dataset.psqEnv));
       ov.querySelectorAll("[data-psq-res]").forEach(b => b.onclick = () => openPsicoResultados(root, b.dataset.psqRes));
+      ov.querySelectorAll("[data-psq-rh]").forEach(b => b.onclick = () => openPsicoRH(root, b.dataset.psqRh));
       ov.querySelectorAll("[data-psq-st]").forEach(b => b.onclick = async () => {
         const c = psicoCampanhas().find(x => x.id === b.dataset.psqSt); if(!c) return;
         const nova = c.status === "Aberta" ? "Encerrada" : "Aberta";
@@ -9723,7 +9741,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const camp = psicoCampanhas().find(c => c.id === campId); if(!camp) return;
     openModal(`<h3>📊 Resultados · ${empEsc(camp.nome)}</h3><div class="empty-state" style="padding:26px">Carregando respostas…</div>`, ov => { ov.querySelector(".modal").style.maxWidth = "1100px"; });
     let resps;
-    try{ const fs = await psicoFsPronto(); resps = await fs.respostas(camp.id); }
+    let rhPed = null;
+    try{ const fs = await psicoFsPronto(); resps = await fs.respostas(camp.id); try{ rhPed = psicoRHEscolher(await fs.rhListar(camp.id)); }catch(_){ rhPed = null; } }
     catch(err){ openModal(`<h3>📊 Resultados</h3><p>Não foi possível ler as respostas: ${empEsc(err?.message||String(err))}</p><div class="modal-actions"><button class="btn secondary" onclick="closeModal()">Fechar</button></div>`); return; }
     const ghes = camp.ghes || [], nGhe = g => resps.filter(r => r.g === g).length, visivel = g => nGhe(g) >= camp.min;
     const fatores = psicoFatoresQ(), canEdit = checkPermission("Master");
@@ -9770,12 +9789,14 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       ${aguardando}
       ${matriz}
       ${alertasHtml}
+      ${psicoRHPainel(rhPed)}
       <details class="psq-como"><summary>Como o cálculo é feito</summary><div class="pgr-hint">Probabilidade: % de respondentes com média do fator ≤ 2,5 (até 9% = 1, 10–29% = 2, 30–59% = 3, 60% ou mais = 4). Severidade: média do grupo (4,0 ou mais = 1, 3,0–3,9 = 2, 2,0–2,9 = 3, abaixo de 2,0 = 4); em Assédio e Eventos violentos nunca fica abaixo de 3. O questionário sozinho não basta para a NR-01: junte o resultado às outras fontes (entrevistas, observação, indicadores).</div></details>
       <div class="modal-actions"><button class="btn secondary" type="button" id="psq-voltar">Voltar</button><button class="btn secondary" type="button" id="psq-atual">🔄 Atualizar</button><button class="btn" type="button" id="psq-pdf">🖨️ Gerar PDF</button></div>`, ov => {
       ov.querySelector(".modal").style.maxWidth = "1100px";
       ov.querySelector("#psq-voltar").onclick = () => openPsicoCampanhas(root);
       ov.querySelector("#psq-atual").onclick = () => openPsicoResultados(root, campId, sel);
-      ov.querySelector("#psq-pdf").onclick = () => psicoRelatorioPdf(camp, resps);
+      ov.querySelector("#psq-pdf").onclick = () => psicoRelatorioPdf(camp, resps, rhPed);
+      ov.querySelector("#psq-rh-pedir")?.addEventListener("click", () => openPsicoRH(root, campId));
       ov.querySelectorAll("[data-psq-cell]").forEach(td => { const go = () => openPsicoResultados(root, campId, td.dataset.psqCell); td.onclick = go; td.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } }; });
       ov.querySelector("#psq-gerar")?.addEventListener("click", () => {
         const [g, fid] = sel.split("|"), r = res[sel];
@@ -9789,7 +9810,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
 
   // Relatório para o PGR (janela de impressão → "Salvar como PDF"). Os alertas
   // sentinela ficam de fora: são só do Comitê de compliance / ética.
-  function psicoRelatorioPdf(camp, resps){
+  function psicoRelatorioPdf(camp, resps, rhPed){
     const E = empEsc, ghes = camp.ghes || [], fatores = psicoFatoresQ();
     const nGhe = g => resps.filter(r => r.g === g).length, vis = ghes.filter(g => nGhe(g) >= camp.min), ocultos = ghes.filter(g => nGhe(g) < camp.min);
     const res = {}; vis.forEach(g => fatores.forEach(f => { const r = psicoCalcular(resps, f.id, g); if(r.n >= camp.min) res[g + "|" + f.id] = r; }));
@@ -9822,6 +9843,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         return `<h3>${E(psicoGheNome(g))} · ${nGhe(g)} respostas de ${psicoConvidados(camp, g)} convidado(s)</h3><table><thead><tr><th>Fator</th><th class="num">Média (1–5)</th><th class="num">% desfav.</th><th class="num">P</th><th class="num">S</th><th class="num">Nível</th><th>Pior pergunta (média)</th></tr></thead><tbody>
           ${linhas.map(({f, r}) => `<tr><td>${E(f.nome)}</td><td class="num">${psicoNum(r.media)}</td><td class="num">${Math.round(r.pct*100)}%</td><td class="num">${r.P}</td><td class="num">${r.S}${r.S > r.S0 ? "*" : ""}</td><td class="num ${r.info.class}">${r.info.label} (${r.info.score})</td><td>${pior(r)}</td></tr>`).join("") || `<tr><td colspan="7" class="none">Nenhum fator com respostas suficientes.</td></tr>`}</tbody></table>`; }).join("")}
       <p><small>* Severidade elevada pelo piso do fator (Assédio e Eventos violentos).</small></p>` : `<h2>Resultado</h2><p>Nenhum GHE atingiu o mínimo de ${camp.min} respostas.</p>`}
+      ${rhPed ? `<h2>Indicadores do RH</h2>${psicoRHTabela(rhPed, true)}` : ""}
       ${ocultos.length ? `<h2>GHEs sem resultado</h2><table><thead><tr><th>GHE</th><th class="num">Respostas</th><th class="num">Convidados</th><th>Motivo</th></tr></thead><tbody>${ocultos.map(g => `<tr><td>${E(psicoGheNome(g))}</td><td class="num">${nGhe(g)}</td><td class="num">${psicoConvidados(camp, g)}</td><td>Menos de ${camp.min} respostas: resultado não exibido para proteger o anonimato. Avaliar por observação do trabalho e conversa com os trabalhadores, ou juntar com outro GHE na próxima aplicação.</td></tr>`).join("")}</tbody></table>` : ""}
       <p style="margin-top:14px"><small>Alertas sentinela (respostas com nota 1 em Assédio e Eventos violentos) não constam deste relatório: são tratados em sigilo pelo Comitê de compliance / ética.</small></p>
       <div class="ass"><div>Responsável pela avaliação</div><div>Responsável pelo PGR</div></div>
@@ -9984,6 +10006,146 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         w.document.open(); w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Infográfico - ${titulo}</title><style>${PSICO_INFO_CSS_PRINT}${PSICO_CALC_CSS}${PSICO_PQ_CSS}${aba === "perguntas" ? "@page{size:A4 portrait;margin:10mm}" : ""}.pc{border:0;border-radius:0}.pi-ver{display:none}</style></head><body>${conteudo}<script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
       };
     });
+  }
+
+  // ---------- indicadores do RH (absenteísmo e outros), por link sem login
+  // O RH recebe um link por e-mail e informa números por GHE (sem nomes). Os
+  // dados ficam em sst_psico_rh/{token} e aparecem nos Resultados e no PDF.
+  const PSICO_RH_CAMPOS = [
+    {k:"emp", t:"Nº médio de empregados no período", d:"Média de pessoas no GHE durante o período."},
+    {k:"dias", t:"Dias perdidos por faltas e atestados", d:"Soma dos dias de ausência de todo o grupo no período."},
+    {k:"af15", t:"Afastamentos acima de 15 dias (INSS)", d:"Quantidade de afastamentos que começaram no período."},
+    {k:"afF", t:"Afastamentos por transtornos mentais (CID F)", d:"Só a quantidade. Fica bloqueado em grupos com menos de 5 pessoas.", min5:true},
+    {k:"dv", t:"Pedidos de demissão", d:""},
+    {k:"de", t:"Demissões pela empresa", d:""},
+    {k:"he", t:"Média de horas extras por pessoa ao mês", d:"Em horas, por exemplo 6,5."},
+    {k:"ac", t:"Acidentes de trabalho", d:"Com ou sem afastamento."},
+    {k:"dn", t:"Denúncias ou reclamações formais", d:"Canal de denúncias, ouvidoria ou CIPA. Só a quantidade."}
+  ];
+  const psicoRHLink = t => `${window.location.href.split("#")[0].split("?")[0]}?psicorh=1&t=${encodeURIComponent(t)}`;
+  const psicoRHNum = v => { const t = String(v ?? "").trim(); if(!t) return null; const n = Number(t.replace(",", ".")); return Number.isFinite(n) && n >= 0 ? n : null; };
+  function psicoRHEscolher(lista){
+    const ok = (lista||[]).filter(p => p.dados && Object.keys(p.dados).length);
+    const t = p => (p.enviadoEm && p.enviadoEm.seconds) || 0;
+    return ok.sort((a,b) => (b.status === "enviado") - (a.status === "enviado") || t(b) - t(a))[0] || null;
+  }
+  function psicoRHDiasUteis(ini, fim){
+    const a = Date.parse(ini), b = Date.parse(fim); if(!(b > a)) return null;
+    return Math.max(1, Math.round((b - a) / 864e5 / 30.44 * 22));
+  }
+  function psicoRHTabela(p, impresso){
+    const E = empEsc, du = psicoRHDiasUteis(p.inicio, p.fim), n = (x, d=1) => x == null ? "—" : psicoNum(x, d);
+    const pct = (a, b) => a == null || !b ? null : a / b * 100;
+    const linhas = (p.ghes||[]).map(g => {
+      const d = (p.dados||{})[g.id] || {}, emp = psicoRHNum(d.emp);
+      const abs = du && emp ? pct(psicoRHNum(d.dias), emp * du) : null;
+      const rot = emp && (psicoRHNum(d.dv) != null || psicoRHNum(d.de) != null) ? pct((psicoRHNum(d.dv)||0) + (psicoRHNum(d.de)||0), emp) : null;
+      return `<tr><td>${E(g.nome)}</td><td class="num">${n(emp,0)}</td><td class="num">${abs == null ? "—" : n(abs) + "%"}</td><td class="num">${n(psicoRHNum(d.af15),0)}</td><td class="num">${(g.n||0) < 5 ? "—" : n(psicoRHNum(d.afF),0)}</td><td class="num">${rot == null ? "—" : n(rot) + "%"}</td><td class="num">${n(psicoRHNum(d.he))}</td><td class="num">${n(psicoRHNum(d.ac),0)}</td><td class="num">${n(psicoRHNum(d.dn),0)}</td></tr>`;
+    }).join("");
+    const enviado = p.enviadoEm && p.enviadoEm.seconds ? new Date(p.enviadoEm.seconds*1000).toLocaleDateString("pt-BR") : "";
+    return `<p style="margin:0 0 6px"><small>Período ${fmtDate(p.inicio)} a ${fmtDate(p.fim)}${du ? ` (cerca de ${du} dias úteis)` : ""} · ${p.status === "enviado" ? "enviado" : "rascunho salvo"}${enviado ? " em " + enviado : ""}${p.enviadoPor ? " por " + E(p.enviadoPor) : ""}</small></p>
+      <div style="overflow-x:auto"><table class="${impresso ? "" : "psq-rh-tab"}"><thead><tr><th>GHE</th><th class="num">Empregados</th><th class="num">Absenteísmo</th><th class="num">Afast. &gt;15 dias</th><th class="num">Afast. CID F</th><th class="num">Rotatividade</th><th class="num">H. extras/mês</th><th class="num">Acidentes</th><th class="num">Denúncias</th></tr></thead><tbody>${linhas}</tbody></table></div>
+      ${p.obs ? `<p style="margin:8px 0 0"><small><b>Observações do RH:</b> ${E(p.obs)}</small></p>` : ""}
+      <p style="margin:6px 0 0"><small>Absenteísmo = dias perdidos ÷ (empregados × dias úteis do período). Rotatividade = desligamentos ÷ empregados. Use junto com o questionário: números altos num GHE reforçam os fatores de risco Médio e Alto.</small></p>`;
+  }
+  function psicoRHPainel(p){
+    return `<div class="panel" style="margin-top:14px"><div class="panel-head"><h3>📈 Indicadores do RH</h3>${p ? "" : '<button class="btn secondary" type="button" id="psq-rh-pedir">Pedir ao RH</button>'}</div>
+      <div style="padding:10px 16px 14px">${p ? psicoRHTabela(p) : '<div class="muted">Nenhum indicador recebido. Peça ao RH os números de absenteísmo, afastamentos, desligamentos, horas extras, acidentes e denúncias por GHE.</div>'}</div></div>`;
+  }
+  function psicoRHMensagem(camp, nome, link, ini, fim){
+    return `Olá${nome ? ", " + nome : ""}!\n\nPara a avaliação dos riscos psicossociais (NR-01) — campanha "${camp.nome}" — precisamos de alguns indicadores do RH por GHE, referentes a ${fmtDate(ini)} a ${fmtDate(fim)}: absenteísmo, afastamentos, desligamentos, horas extras, acidentes de trabalho e denúncias.\n\nPreencha pelo link abaixo (não precisa de login). Você pode salvar e terminar depois:\n${link}\n\nInforme apenas números de cada grupo, sem nomes de pessoas.\n\nObrigado!`;
+  }
+  async function openPsicoRH(root, campId){
+    const camp = psicoCampanhas().find(c => c.id === campId); if(!camp) return;
+    openModal(`<h3>📈 Indicadores do RH · ${empEsc(camp.nome)}</h3><div class="empty-state" style="padding:22px">Carregando…</div>`);
+    let lista = [];
+    try{ const fs = await psicoFsPronto(); lista = await fs.rhListar(campId); }
+    catch(err){ openModal(`<h3>📈 Indicadores do RH</h3><p>Não foi possível carregar: ${empEsc(err?.message||String(err))}</p><div class="modal-actions"><button class="btn secondary" onclick="closeModal()">Fechar</button></div>`); return; }
+    const auto = (() => { const c = tercCfg(); return !!(c.serviceId && c.templateId && c.publicKey); })();
+    const hoje = new Date(), ini = new Date(hoje.getFullYear() - 1, hoje.getMonth(), hoje.getDate());
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    const E = empEsc, canDel = checkPermission("Administrador");
+    const stLabel = p => p.status === "enviado" ? `<span class="status-pill ok"><span class="dot"></span>Enviado${p.enviadoEm?.seconds ? " " + new Date(p.enviadoEm.seconds*1000).toLocaleDateString("pt-BR") : ""}</span>` : p.status === "bloqueado" ? `<span class="status-pill"><span class="dot"></span>Bloqueado</span>` : `<span class="status-pill warn"><span class="dot"></span>Aguardando o RH</span>`;
+    openModal(`<h3>📈 Indicadores do RH · ${E(camp.nome)}</h3>
+      <div class="pgr-hint" style="margin-bottom:12px">O RH recebe um link por e-mail e preenche, sem login, os números de cada GHE da campanha: absenteísmo, afastamentos, desligamentos, horas extras, acidentes e denúncias. Só números do grupo, sem nomes. Os dados aparecem nos Resultados e no PDF.</div>
+      ${lista.length ? `<div class="panel" style="margin-bottom:12px">${lista.map(p => `<div class="psq-camp"><div><strong>${E(p.nome || p.email)}</strong><small class="muted">${E(p.email)} · período ${fmtDate(p.inicio)} a ${fmtDate(p.fim)}</small></div><div>${stLabel(p)}</div>
+        <div class="psq-p-acts"><button class="action-link" data-rh-copiar="${E(p.id)}">🔗 Copiar link</button><button class="action-link" data-rh-mail="${E(p.id)}">✉️ Reenviar</button><button class="action-link" data-rh-bloq="${E(p.id)}">${p.status === "bloqueado" ? "🔓 Liberar edição" : "🔒 Bloquear edição"}</button>${canDel ? `<button class="action-link" data-rh-del="${E(p.id)}">🗑️ Excluir</button>` : ""}</div></div>`).join("")}</div>` : ""}
+      <form id="rh-form" class="panel" style="padding:14px 16px"><h4 style="margin:0 0 10px">Novo pedido ao RH</h4>
+        <div class="field-row"><div class="field"><label>E-mail do RH *</label><input type="email" name="email" required placeholder="rh@empresa.com.br"></div><div class="field"><label>Nome de quem vai preencher</label><input name="nome" placeholder="Opcional"></div></div>
+        <div class="field-row"><div class="field"><label>Período de *</label><input type="date" name="inicio" required value="${iso(ini)}"></div><div class="field"><label>até *</label><input type="date" name="fim" required value="${iso(hoje)}"></div></div>
+        <div class="pgr-hint">GHEs do pedido: ${(camp.ghes||[]).map(g => E(psicoGheNome(g))).join(", ")}</div>
+        <div class="modal-actions" style="margin-top:10px">${auto ? '<button class="btn" type="submit" data-canal="auto">⚡ Enviar por e-mail automático</button>' : ""}<button class="btn ${auto ? "secondary" : ""}" type="submit" data-canal="email">✉️ Abrir e-mail</button><button class="btn secondary" type="submit" data-canal="copiar">🔗 Só copiar o link</button></div>
+      </form>
+      <div class="modal-actions"><button class="btn secondary" type="button" id="psq-voltar">Voltar</button></div>`, ov => {
+      ov.querySelector(".modal").style.maxWidth = "880px";
+      ov.querySelector("#psq-voltar").onclick = () => openPsicoCampanhas(root);
+      const enviar = async (p, canal) => {
+        const link = psicoRHLink(p.id), msg = psicoRHMensagem(camp, p.nome, link, p.inicio, p.fim), assunto = `Indicadores do RH para a avaliação psicossocial${psicoEmpresa() ? " — " + psicoEmpresa() : ""}`;
+        if(canal === "auto") await tercEmailJs(p.email, p.nome || "RH", assunto, msg, link, psicoEmpresa());
+        else if(canal === "email") cipaAbrirMailto(p.email, assunto, msg);
+        else { try{ await navigator.clipboard.writeText(link); alert("Link copiado:\n\n" + link); }catch(_){ prompt("Copie o link:", link); } }
+      };
+      ov.querySelector("#rh-form").addEventListener("submit", async e => {
+        e.preventDefault(); const canal = e.submitter?.dataset.canal || "copiar", fd = new FormData(e.currentTarget);
+        const p = { id: psicoNovoToken(), email: String(fd.get("email")||"").trim(), nome: String(fd.get("nome")||"").trim(), inicio: String(fd.get("inicio")||""), fim: String(fd.get("fim")||"") };
+        if(!(Date.parse(p.fim) > Date.parse(p.inicio))){ alert("A data final precisa ser depois da inicial."); return; }
+        const ghes = (camp.ghes||[]).map(g => { const x = psicoGhe(g); return { id: g, nome: psicoGheNome(g), n: x ? pgrGheEmployees(x).length : 0 }; });
+        e.submitter && (e.submitter.disabled = true);
+        try{ const fs = await psicoFsPronto(); await fs.rhCriar(p.id, { c: camp.id, campanha: camp.nome, empresa: psicoEmpresa(), email: p.email, nome: p.nome, inicio: p.inicio, fim: p.fim, ghes }); }
+        catch(err){ alert("Não foi possível criar o pedido: " + (err?.message||err)); e.submitter && (e.submitter.disabled = false); return; }
+        try{ await enviar(p, canal); }catch(err){ alert("O link foi criado, mas o envio falhou: " + (err?.message||err)); }
+        openPsicoRH(root, campId);
+      });
+      const achar = id => lista.find(p => p.id === id);
+      ov.querySelectorAll("[data-rh-copiar]").forEach(b => b.onclick = () => enviar(achar(b.dataset.rhCopiar), "copiar"));
+      ov.querySelectorAll("[data-rh-mail]").forEach(b => b.onclick = async () => { try{ await enviar(achar(b.dataset.rhMail), auto ? "auto" : "email"); if(auto) alert("E-mail reenviado."); }catch(err){ alert("Falha no envio: " + (err?.message||err)); } });
+      ov.querySelectorAll("[data-rh-bloq]").forEach(b => b.onclick = async () => { const p = achar(b.dataset.rhBloq); b.disabled = true; try{ const fs = await psicoFsPronto(); await fs.rhStatus(p.id, p.status === "bloqueado" ? (Object.keys(p.dados||{}).length ? "enviado" : "pendente") : "bloqueado"); }catch(err){ alert("Não foi possível alterar: " + (err?.message||err)); } openPsicoRH(root, campId); });
+      ov.querySelectorAll("[data-rh-del]").forEach(b => b.onclick = async () => { if(!confirm("Excluir este pedido e os dados que o RH preencheu nele?")) return; try{ const fs = await psicoFsPronto(); await fs.rhExcluir(b.dataset.rhDel); }catch(err){ alert("Não foi possível excluir: " + (err?.message||err)); } openPsicoRH(root, campId); });
+    });
+  }
+
+  // Portal do RH (sem login): ?psicorh=1&t=<token>
+  async function renderPsicoRHPortal(){
+    if(window.__psicoRHIniciado) return; window.__psicoRHIniciado = true;
+    const app = document.getElementById("app"), token = new URLSearchParams(window.location.search).get("t") || "", E = empEsc;
+    const tela = h => { app.innerHTML = `<div class="psq-portal"><div class="psq-wrap" style="max-width:980px">${h}</div></div>`; };
+    const aviso = (t, p) => { tela(`<div class="psq-card" style="text-align:center;margin-top:40px"><h2>${t}</h2><p>${p}</p></div>`); window.scrollTo(0,0); };
+    tela(`<div class="psq-card" style="text-align:center;margin-top:40px">Carregando…</div>`);
+    let fs, p;
+    try{ fs = await psicoFsPronto(15000); p = token ? await fs.rhLer(token) : null; }
+    catch(err){ aviso("Não foi possível abrir", "Verifique a internet e tente de novo. " + E(err?.message||"")); return; }
+    if(!p){ aviso("🔒 Link inválido", "Este link não foi encontrado. Peça um novo link a quem enviou o pedido."); return; }
+    if(p.status === "bloqueado"){ aviso("Edição encerrada", "Os indicadores já foram recebidos e este link não aceita mais alterações. Se precisar corrigir algo, fale com quem enviou o pedido."); return; }
+    const campo = (g, c) => { const v = (p.dados||{})[g.id]?.[c.k]; const bloq = c.min5 && (g.n||0) < 5;
+      return `<label class="rh-campo${bloq ? " rh-bloq" : ""}"><span>${E(c.t)}${c.d ? `<small>${E(c.d)}</small>` : ""}</span><input type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" autocomplete="off" data-g="${E(g.id)}" data-k="${c.k}" value="${bloq || v == null ? "" : E(String(v))}" ${bloq ? 'disabled title="Grupo com menos de 5 pessoas"' : ""} placeholder="${c.k === "emp" && g.n ? g.n : ""}"></label>`; };
+    const desenhar = msg => {
+      tela(`<div class="psq-card"><img src="${FIXED_SYSTEM_LOGO}" alt="" style="height:34px">
+        <h2 style="margin:10px 0 4px">Indicadores do RH · avaliação psicossocial</h2>
+        <div class="sub">${p.empresa ? E(p.empresa) + " · " : ""}${E(p.campanha || "")} · período ${fmtDate(p.inicio)} a ${fmtDate(p.fim)}</div>
+        <div class="psq-box"><p>Informe os números de cada grupo (GHE) no período. <b>Não informe nomes de pessoas.</b> Deixe em branco o que não souber.</p><p>Você pode <b>salvar e terminar depois</b> pelo mesmo link. Quando terminar, clique em <b>Enviar ao SESMT</b>.</p></div>
+        ${msg ? `<div class="psq-box" style="border-left:4px solid var(--green)"><p>${msg}</p></div>` : ""}
+        ${(p.ghes||[]).map(g => `<div class="rh-ghe"><h3>${E(g.nome)}${g.n ? ` <small>· ${g.n} pessoa(s) no cadastro</small>` : ""}</h3><div class="rh-grid">${PSICO_RH_CAMPOS.map(c => campo(g, c)).join("")}</div></div>`).join("")}
+        <div class="field"><label>Observações (opcional)</label><textarea id="rh-obs" rows="3" maxlength="2000" placeholder="Algo que ajude a entender os números, sem nomes de pessoas">${E(p.obs||"")}</textarea></div>
+        <div class="field"><label>Seu nome *</label><input id="rh-por" maxlength="120" value="${E(p.enviadoPor||p.nome||"")}"></div>
+        <div class="psq-nav"><button class="btn secondary" id="rh-rasc">💾 Salvar e continuar depois</button><button class="btn" id="rh-env">📤 Enviar ao SESMT</button></div></div>`);
+      const salvar = async status => {
+        const por = String(app.querySelector("#rh-por").value || "").trim().slice(0,120);
+        if(!por){ alert("Informe o seu nome."); return; }
+        const dados = {};
+        let invalido = null;
+        app.querySelectorAll("input[data-k]").forEach(i => { const v = String(i.value||"").trim(); if(!v || i.disabled) return; const n = psicoRHNum(v); if(n == null){ invalido ||= i; return; } (dados[i.dataset.g] ||= {})[i.dataset.k] = n; });
+        if(invalido){ alert("Use só números (por exemplo 12 ou 6,5)."); invalido.focus(); return; }
+        const obs = String(app.querySelector("#rh-obs").value || "").slice(0,2000);
+        app.querySelectorAll(".psq-nav .btn").forEach(b => b.disabled = true);
+        try{ await fs.rhSalvar(token, dados, obs, status, por); p.dados = dados; p.obs = obs; p.enviadoPor = por; p.status = status; }
+        catch(err){ alert("Não foi possível salvar. " + (/permission|insufficient/i.test(String(err?.code||err?.message||"")) ? "Este link não aceita mais alterações." : "Verifique a internet e tente de novo.")); desenhar(); return; }
+        if(status === "enviado") aviso("✅ Indicadores enviados", "Obrigado! Os números foram enviados ao SESMT. Se precisar corrigir algo, abra o mesmo link de novo.");
+        else { desenhar("Rascunho salvo. Você pode fechar e continuar depois pelo mesmo link."); window.scrollTo(0,0); }
+      };
+      app.querySelector("#rh-rasc").onclick = () => salvar("pendente");
+      app.querySelector("#rh-env").onclick = () => { if(confirm("Enviar os indicadores ao SESMT?")) salvar("enviado"); };
+    };
+    desenhar(p.status === "enviado" ? "Estes indicadores já foram enviados. Você pode corrigir e enviar de novo." : "");
   }
 
   // ---------- portal do funcionário (sem login): ?psico=1&t=<token>
@@ -22487,6 +22649,7 @@ function renderPcmsoDash(root){
 
   function render(){
     if(isPsicoPortalMode()){ renderPsicoPortal(); return; }
+    if(isPsicoRHMode()){ renderPsicoRHPortal(); return; }
     if(!loaded) {
       if(aguardandoLogin) { renderLoginOverlay(); return; }
       loadState();
