@@ -781,6 +781,7 @@
   .psi-cell-score{font-size:12px;color:var(--ink-dim);position:absolute;top:4px;left:7px}
   .psi-cell-n{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:14px;color:var(--ink)}
   .psi-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .psi-mex:not(:empty){margin-bottom:8px}
   /* Página de riscos psicossociais: ocupa a largura disponível sem rolagem lateral */
   #main-content:has(.psi-grid){min-width:0;max-width:none}
   #main-content:has(.psi-grid) .psi-table{font-size:12.5px;min-width:1300px}
@@ -9360,6 +9361,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <div class="modal-actions"><button class="btn secondary" type="button" onclick="closeModal()">Fechar</button></div>`, ov => { ov.querySelector(".modal").style.maxWidth = "640px"; });
   }
 
+  // Medidas existentes mais comuns por fator: checklist na avaliação para marcar o
+  // que a empresa já faz. As marcadas viram linhas "• …" no campo Medidas existentes.
+  const PSICO_MEDIDAS_EXISTENTES = {"sobrecarga": ["Metas e prazos definidos pela capacidade real da equipe", "Dimensionamento da equipe revisado periodicamente", "Controle de horas extras", "Pausas definidas durante a jornada", "Cobertura de férias e ausências", "Canal para avisar a liderança sobre sobrecarga"], "subcarga": ["Rodízio de tarefas", "Treinamentos e capacitação", "Participação em projetos e melhorias", "Plano de desenvolvimento individual", "Aproveitamento de competências em novas atividades"], "controle": ["Trabalhadores participam do planejamento do trabalho", "Autonomia sobre a ordem das tarefas", "Autonomia sobre as pausas", "Reuniões de equipe com espaço para sugestões", "Programa de sugestões com retorno"], "apoio": ["Reuniões periódicas da liderança com a equipe", "Liderança treinada em gestão de pessoas", "Canal para pedir ajuda ou relatar problemas", "Apoio entre colegas (duplas, padrinhos)", "Recursos e ferramentas adequados", "Programa de apoio psicológico (convênio ou PAE)"], "papel": ["Descrição de cargos e responsabilidades atualizada", "Metas e critérios de avaliação comunicados", "Integração e treinamento de novos funcionários", "Procedimentos de trabalho documentados", "Hierarquia e fluxo de ordens definidos"], "reconhecimento": ["Plano de cargos e salários", "Avaliação de desempenho com devolutiva", "Programa de reconhecimento", "Política de promoção interna", "Benefícios revisados periodicamente"], "justica": ["Critérios de promoção e avaliação divulgados", "Regras claras para montar escalas", "Distribuição equilibrada das tarefas", "Canal para contestar decisões", "Políticas aplicadas igualmente a todos"], "mudancas": ["Mudanças comunicadas com antecedência", "Trabalhadores consultados antes das mudanças", "Treinamento antes de novos processos ou sistemas", "Período de adaptação", "Acompanhamento depois da mudança"], "relacionamentos": ["Código de conduta divulgado", "Treinamento de comunicação e convivência", "Procedimento de mediação de conflitos", "Atividades de integração", "Liderança atua nos conflitos"], "assedio": ["Política contra assédio moral e sexual divulgada", "Canal de denúncias com sigilo", "Proteção contra retaliação a quem denuncia", "Treinamento periódico sobre assédio (CIPA)", "Procedimento de apuração das denúncias com prazos", "Comitê de compliance / ética atuante"], "violencia": ["Procedimento para situações de violência e emergência", "Treinamento para lidar com público difícil", "Controle de acesso e segurança patrimonial", "Registro e análise de incidentes", "Apoio psicológico após eventos traumáticos", "Meio rápido de pedir socorro (botão, rádio ou telefone)"], "isolado": ["Contato regular programado com a equipe ou liderança", "Meio de comunicação disponível (rádio ou celular)", "Procedimento de verificação para trabalho isolado", "Equipamentos adequados para trabalho a distância", "Regras de desconexão fora do horário"], "comunicacao": ["DDS ou reuniões com informações do trabalho", "Mural ou grupo oficial de comunicados", "Instruções de trabalho escritas e claras", "Canal de sugestões e feedback", "Retorno às sugestões dos trabalhadores"], "jornada": ["Controle de jornada e horas extras", "Escalas publicadas com antecedência", "Descanso entre jornadas respeitado", "Rodízio justo de turnos e folgas", "Banco de horas com regras claras"], "outro": ["Procedimento específico implantado", "Treinamento sobre o tema", "Canal de comunicação com os trabalhadores", "Acompanhamento pela liderança"]};
   function openPgrPsicoModal(root,id="",pre=null){
     if(!checkPermission("Master")) return;
     const cur=(state.pgrPsicoRisks||[]).find(x=>x.id===id)||null,{ghes,setores}=psicoUnitOptions();
@@ -9387,7 +9391,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
             <option value="1">1 - Rara (exposição excepcional)</option><option value="2">2 - Improvável (ocasional, controles eficazes)</option><option value="3">3 - Provável (frequente, controles parciais)</option><option value="4">4 - Frequente (contínua, sem controles)</option></select></div>
         </div>
         <div class="pgr-hint" id="psi-f-score" style="margin:-4px 0 12px"></div>
-        <div class="field"><label>Medidas existentes</label><textarea name="existentes" rows="2" placeholder="O que já é feito hoje">${empEsc(cur?.existentes||'')}</textarea></div>
+        <div class="field"><label>Medidas existentes</label><div class="psi-mex" id="psi-f-mex"></div><textarea name="existentes" rows="3" placeholder="O que já é feito hoje (marque acima ou escreva aqui)">${empEsc(cur?.existentes||'')}</textarea></div>
         <div class="field"><label>Medidas de prevenção propostas (plano de ação)</label><textarea name="medidas" rows="3" id="psi-f-medidas">${empEsc(cur?.medidas||'')}</textarea>
           <button type="button" class="pgr-link" id="psi-f-sugerir">💡 Inserir medidas sugeridas para este fator</button></div>
         <div class="field-row">
@@ -9405,6 +9409,25 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       sev.value=String(cur?.severidade||2);prob.value=String(cur?.probabilidade||2);
       const paintScore=()=>{const i=calcRiskScore(sev.value,prob.value);scoreEl.innerHTML=`Resultado: ${psicoLevelChip(i)}`;};
       sev.addEventListener("change",paintScore);prob.addEventListener("change",paintScore);paintScore();
+      // Checklist de medidas existentes do fator escolhido, sincronizado com o texto.
+      const mexBox=form.querySelector("#psi-f-mex"),mexTxt=form.querySelector('[name="existentes"]');
+      const mexLinhas=()=>String(mexTxt.value||"").split(/\n/).map(l=>l.trim()).filter(Boolean);
+      const mexLimpa=l=>l.replace(/^[•\-*]\s*/,"").trim();
+      const pintarMex=()=>{
+        const lista=PSICO_MEDIDAS_EXISTENTES[fSel.value]||[];
+        if(!lista.length){mexBox.innerHTML="";return;}
+        const tem=new Set(mexLinhas().map(mexLimpa));
+        mexBox.innerHTML=`<div class="pgr-hint" style="margin:0 0 6px">Marque o que a empresa já faz para este fator:</div><div class="psi-checks">${lista.map(m=>`<label class="pgr-epi-opt${tem.has(m)?" on":""}"><input type="checkbox" data-mex value="${empEsc(m)}" ${tem.has(m)?"checked":""}> ${empEsc(m)}</label>`).join("")}</div>`;
+        mexBox.querySelectorAll("[data-mex]").forEach(i=>i.addEventListener("change",()=>{
+          i.closest("label").classList.toggle("on",i.checked);
+          let linhas=mexLinhas();
+          if(i.checked){ if(!linhas.some(l=>mexLimpa(l)===i.value)) linhas.push("• "+i.value); }
+          else linhas=linhas.filter(l=>mexLimpa(l)!==i.value);
+          mexTxt.value=linhas.join("\n");
+        }));
+      };
+      mexTxt.addEventListener("input",()=>{const tem=new Set(mexLinhas().map(mexLimpa));mexBox.querySelectorAll("[data-mex]").forEach(i=>{i.checked=tem.has(i.value);i.closest("label").classList.toggle("on",i.checked);});});
+      fSel.addEventListener("change",pintarMex);pintarMex();
       fSel.addEventListener("change",()=>{const f=psicoFator(fSel.value);form.querySelector("#psi-f-desc").textContent=fSel.value?f.desc:"Escolha um fator para ver a descrição.";form.querySelector("#psi-f-outro-wrap").style.display=fSel.value==="outro"?"block":"none";});
       form.querySelector("#psi-f-sugerir").addEventListener("click",()=>{const f=psicoFator(fSel.value);if(!fSel.value||!f.medidas){alert("Escolha um fator de referência para ver as medidas sugeridas.");return;}const t=form.querySelector("#psi-f-medidas");if(!t.value.includes(f.medidas))t.value=(t.value.trim()?t.value.trim()+"\n":"")+f.medidas;});
       form.querySelectorAll(".psi-checks input").forEach(i=>i.addEventListener("change",()=>i.closest("label").classList.toggle("on",i.checked)));
