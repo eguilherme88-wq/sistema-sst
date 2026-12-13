@@ -841,6 +841,7 @@
   @media(max-width:820px){.psq-camp{grid-template-columns:minmax(0,1fr)}}
   /* Infográfico (modal) */
   .pi-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+  .pi-link{background:none;border:0;padding:0;color:#F2C230;font:inherit;font-size:12px;text-decoration:underline;cursor:pointer}
   .pi{border-radius:12px;overflow:hidden;background:var(--base);border:1px solid var(--line)}
   .pi-head{background:#14532D;color:#fff;padding:22px 24px;display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
   .pi-head h2{margin:6px 0;font-size:clamp(22px,2.6vw,32px);line-height:1.1;color:#fff}.pi-head p{margin:0;color:#D7E7DC;font-size:14px;max-width:640px}
@@ -9823,7 +9824,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     return `<div class="pi">
       <div class="pi-head"><div><div class="pi-kicker">PGR · NR-01 · Fatores de risco psicossociais</div><h2>Avaliação psicossocial online, passo a passo</h2>
         <p>Um questionário anônimo que mede como as pessoas vivem o trabalho e transforma o resultado em ações no PGR.</p></div>
-        <div class="pi-nums"><div><b>42</b><span>perguntas</span></div><div><b>14</b><span>fatores de risco</span></div><div><b>~10 min</b><span>pelo celular</span></div></div></div>
+        <div class="pi-nums"><div><b>42</b><span>perguntas · <button type="button" class="pi-ver pi-link" id="pi-ver-perg">ver todas</button></span></div><div><b>14</b><span>fatores de risco</span></div><div><b>~10 min</b><span>pelo celular</span></div></div></div>
       <div class="pi-fases"><div class="pi-f-antes">ANTES · preparar e convidar</div><div class="pi-f-durante">DURANTE</div><div class="pi-f-depois">DEPOIS · analisar e agir</div></div>
       <div class="pi-etapas">${PSICO_INFO_ETAPAS.map(e => `<div class="pi-etapa pi-${e.f}"><div class="pi-num">${e.n}</div><h3>${E(e.t)}</h3><p>${E(e.d)}</p>${e.escala ? escala : ""}<small>${E(e.s)}</small></div>`).join("")}</div>
       <div class="pi-boxes">
@@ -9923,21 +9924,41 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         <div class="pc-regra alerta"><b>Alerta sentinela</b>Qualquer nota 1 em Assédio ou Violência gera alerta para o Comitê de compliance / ética, sempre por grupo, nunca por pessoa.</div>
       </div></div>`;
   }
+  // Infográfico · aba "Fatores e perguntas": os 14 fatores com as 3 perguntas e a
+  // explicação padrão de cada uma (tiradas das mesmas listas que o portal usa).
+  function psicoPerguntasHtml(){
+    const E = empEsc;
+    return `<div class="pc"><div class="pc-head"><div class="pc-kick">Questionário psicossocial · 14 fatores · 42 perguntas</div><h2>Fatores e perguntas</h2>
+      <p>Todas as perguntas começam com "Como você avalia…" e são respondidas com uma nota de 1 (muito ruim) a 5 (excelente). Abaixo de cada pergunta está a explicação padrão, a mesma que o botão Explicar lê no celular.</p></div>
+      <div class="pq-grid">${psicoFatoresQ().map(f => `<div class="pq-fator${PSICO_SENTINELA.has(f.id) ? " pq-sent" : ""}">
+        <h3>${f.icon} ${E(f.nome)}</h3>
+        ${PSICO_SENTINELA.has(f.id) ? '<p class="pq-tag pq-tag-a">Severidade mínima 3 · alerta sentinela</p>' : ""}${PSICO_NA.has(f.id) ? '<p class="pq-tag">Aceita "Não se aplica"</p>' : ""}
+        <ol>${psicoQuestoesDo(f.id).map(q => `<li><b>…${E(q.t)}</b><span>${E(PSICO_EXPLICA[q.c] || "")}</span></li>`).join("")}</ol></div>`).join("")}</div></div>`;
+  }
+  const PSICO_PQ_CSS = `
+    .pq-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px 20px 20px}
+    .pq-fator{background:var(--panel,#fff);border:1px solid var(--line,#DDE3DC);border-radius:12px;padding:14px 16px;break-inside:avoid;page-break-inside:avoid}
+    .pq-fator h3{margin:0 0 6px;font-size:16px}.pq-sent{border-left:4px solid #C0392B}
+    .pq-tag{display:inline-block;margin:0 6px 6px 0;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--panel-2,#EEF1EC);color:var(--ink-dim,#5B6660)}.pq-tag-a{background:#F8D3CE;color:#8E1F14}
+    .pq-fator ol{margin:4px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+    .pq-fator li{font-size:13px;line-height:1.4}.pq-fator li b{display:block;font-weight:600}.pq-fator li span{display:block;color:var(--ink-dim,#5B6660);font-size:12px}
+    @media(max-width:820px){.pq-grid{grid-template-columns:minmax(0,1fr)}}`;
   function openPsicoInfografico(aba){
-    aba = aba === "calculo" ? "calculo" : "etapas";
-    const conteudo = aba === "calculo" ? psicoCalculoHtml() : psicoInfograficoHtml();
-    openModal(`<style>${PSICO_CALC_CSS}</style><h3>🗺️ Infográfico · Avaliação psicossocial online</h3>
-      <div class="pi-tabs" role="tablist"><button type="button" role="tab" class="btn ${aba === "etapas" ? "" : "secondary"}" data-pi-aba="etapas" aria-selected="${aba === "etapas"}">Etapas do processo</button><button type="button" role="tab" class="btn ${aba === "calculo" ? "" : "secondary"}" data-pi-aba="calculo" aria-selected="${aba === "calculo"}">Como o risco é calculado</button></div>
+    aba = ["calculo","perguntas"].includes(aba) ? aba : "etapas";
+    const conteudo = aba === "calculo" ? psicoCalculoHtml() : aba === "perguntas" ? psicoPerguntasHtml() : psicoInfograficoHtml();
+    openModal(`<style>${PSICO_CALC_CSS}${PSICO_PQ_CSS}</style><h3>🗺️ Infográfico · Avaliação psicossocial online</h3>
+      <div class="pi-tabs" role="tablist"><button type="button" role="tab" class="btn ${aba === "etapas" ? "" : "secondary"}" data-pi-aba="etapas" aria-selected="${aba === "etapas"}">Etapas do processo</button><button type="button" role="tab" class="btn ${aba === "calculo" ? "" : "secondary"}" data-pi-aba="calculo" aria-selected="${aba === "calculo"}">Como o risco é calculado</button><button type="button" role="tab" class="btn ${aba === "perguntas" ? "" : "secondary"}" data-pi-aba="perguntas" aria-selected="${aba === "perguntas"}">📋 Fatores e perguntas</button></div>
       ${conteudo}
       <div class="modal-actions"><button class="btn secondary" type="button" onclick="closeModal()">Fechar</button><button class="btn" type="button" id="pi-print">🖨️ Imprimir / PDF</button></div>`, ov => {
       ov.querySelector(".modal").style.maxWidth = "1280px";
       ov.querySelectorAll("[data-pi-aba]").forEach(b => b.onclick = () => openPsicoInfografico(b.dataset.piAba));
       ov.querySelector("#pi-ver-calc")?.addEventListener("click", () => openPsicoInfografico("calculo"));
+      ov.querySelector("#pi-ver-perg")?.addEventListener("click", () => openPsicoInfografico("perguntas"));
       ov.querySelector("#pi-print").onclick = () => {
         const w = window.open("", "_blank");
         if(!w){ alert("O navegador bloqueou a janela de impressão. Permita pop-ups para este site e tente novamente."); return; }
-        const titulo = aba === "calculo" ? "Como o risco é calculado" : "Avaliação psicossocial online";
-        w.document.open(); w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Infográfico - ${titulo}</title><style>${PSICO_INFO_CSS_PRINT}${PSICO_CALC_CSS}.pc{border:0;border-radius:0}.pi-ver{display:none}</style></head><body>${conteudo}<script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+        const titulo = aba === "calculo" ? "Como o risco é calculado" : aba === "perguntas" ? "Fatores e perguntas" : "Avaliação psicossocial online";
+        w.document.open(); w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Infográfico - ${titulo}</title><style>${PSICO_INFO_CSS_PRINT}${PSICO_CALC_CSS}${PSICO_PQ_CSS}${aba === "perguntas" ? "@page{size:A4 portrait;margin:10mm}" : ""}.pc{border:0;border-radius:0}.pi-ver{display:none}</style></head><body>${conteudo}<script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
       };
     });
   }
