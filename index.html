@@ -1262,6 +1262,16 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
   window.firebaseApp = firebaseApp;
   window.firestoreDb = db;
   window.firestoreStateRef = doc(db, "sst_erp_state", "main");
+  // Integração com a Análise Crítica da Diretoria (Partner): a chave fica em
+  // sst_config/integracao; o resumo mensal (só números) em integracaoAnaliseCritica/{chave}.
+  window.sstIntegracaoAC = {
+    async ler(){ const s = await getDoc(doc(db, "sst_config", "integracao")); return s.exists() ? (s.data().chave || null) : null; },
+    async definir(chave, antiga){
+      await setDoc(doc(db, "sst_config", "integracao"), { chave, atualizadoEm: serverTimestamp() });
+      if(antiga){ try{ await deleteDoc(doc(db, "integracaoAnaliseCritica", antiga)); }catch(e){ console.warn(e); } }
+    },
+    async publicar(chave, meses){ await setDoc(doc(db, "integracaoAnaliseCritica", chave), { versao: 1, meses, atualizadoEm: serverTimestamp() }); }
+  };
   // ---- ARQUIVOS EMBUTIDOS (fotos, logos, assinaturas) FORA DO DOCUMENTO PRINCIPAL
   // O Firestore aceita no máximo 1 MB por documento e todo o sistema fica em
   // um único documento (sst_erp_state/main). Imagens em base64 ("data:...")
@@ -4481,6 +4491,96 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   // centralizados e compartilhados. Mantém alternativas antigas como
   // segurança extra, caso o Firestore falhe (ex: sem internet no momento).
   // Retorna true/false conforme o salvamento teve sucesso.
+  /* ---------- Integração com a Análise Crítica da Diretoria (Partner) ----------
+     Cumprimento do Plano Anual de Treinamento, mês a mês, só com números:
+     - previstos: treinamentos do plano no mês (inclusive cancelados, que contam como não cumpridos);
+     - cumprimentoMes: realizados ÷ previstos do mês × 100;
+     - cumprimentoAcum: realizados ÷ previstos de janeiro até o mês, no mesmo ano × 100.
+     Só vão meses até o mês atual (meses futuros ainda não podem ser cobrados). */
+  function resumoPlanoTreinamento(){
+    const hoje = new Date(), limite = hoje.getFullYear()*100 + hoje.getMonth() + 1;
+    const pct = (a,b) => b ? Math.round(1000*a/b)/10 : null;
+    const m = {};
+    (Array.isArray(state.annualTrainingPlan) ? state.annualTrainingPlan : []).forEach(p => {
+      const ano = Number(p.ano), mes = Number(p.mes);
+      if(!ano || !(mes >= 1 && mes <= 12) || ano*100+mes > limite) return;
+      const k = ano + "-" + String(mes).padStart(2,"0");
+      const x = m[k] || (m[k] = { previstos:0, realizados:0, cancelados:0 });
+      x.previstos++;
+      const st = p.status || "Planejado";
+      if(st === "Realizado") x.realizados++; else if(st === "Cancelado") x.cancelados++;
+    });
+    // Em cada ano, do primeiro mês com treinamento previsto até dezembro (ou o mês atual),
+    // todo mês recebe o acumulado, mesmo sem treinamento previsto nele.
+    const out = {};
+    [...new Set(Object.keys(m).map(k => k.slice(0,4)))].sort().forEach(ano => {
+      let p = 0, r = 0, comecou = false;
+      for(let mes = 1; mes <= 12 && Number(ano)*100+mes <= limite; mes++){
+        const k = ano + "-" + String(mes).padStart(2,"0"), x = m[k];
+        if(x){ comecou = true; p += x.previstos; r += x.realizados; }
+        if(!comecou) continue;
+        const y = x || { previstos:0, realizados:0, cancelados:0 };
+        out[k] = { ...y, cumprimentoMes: pct(y.realizados, y.previstos), cumprimentoAcum: pct(r, p) };
+      }
+    });
+    return out;
+  }
+  const integAC = { chave: undefined, ultimo: "", timer: null };
+  function podeGerirIntegracaoAC(){ return currentUser?.role === "Administrador" || currentUser?.role === "Master"; }
+  async function chaveIntegracaoAC(forcar){
+    if(!window.sstIntegracaoAC) return null;
+    if(integAC.chave === undefined || forcar){ try{ integAC.chave = await window.sstIntegracaoAC.ler(); }catch(e){ console.warn("Integração Análise Crítica:", e); return null; } }
+    return integAC.chave;
+  }
+  function agendarIntegracaoAC(){ clearTimeout(integAC.timer); integAC.timer = setTimeout(() => publicarIntegracaoAC(false), 2500); }
+  async function publicarIntegracaoAC(forcar){
+    const chave = await chaveIntegracaoAC(false);
+    if(!chave) return false;
+    const meses = resumoPlanoTreinamento(), ass = JSON.stringify(meses);
+    if(!forcar && ass === integAC.ultimo) return true;
+    try{ await window.sstIntegracaoAC.publicar(chave, meses); integAC.ultimo = ass; return true; }
+    catch(e){ console.warn("Integração Análise Crítica:", e); return false; }
+  }
+  function novaChaveIntegracaoAC(){ const a = new Uint8Array(30); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+  async function openIntegracaoACModal(){
+    const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+    const chaveAtual = await chaveIntegracaoAC(true);
+    const valor = chaveAtual ? "modulo-sst:" + chaveAtual : "";
+    openModal(`
+      <h3>🔗 Integração com a Análise Crítica</h3>
+      <p style="margin-top:0">Envia ao app <b>Análise Crítica da Diretoria</b>, mês a mês, o <b>cumprimento do Plano Anual de Treinamento</b>: treinamentos realizados ÷ treinamentos previstos no mês, e o acumulado do ano. Treinamentos cancelados contam como não cumpridos. Só números são enviados: nenhum nome de treinamento ou de funcionário.</p>
+      <p>Gere a chave, copie e cole no app Análise Crítica em <b>Indicadores › Integrar Treinamentos</b>. Os números se atualizam sozinhos a cada alteração no plano.</p>
+      <div class="field"><label for="integ-ac-chave">Chave de integração</label><input id="integ-ac-chave" readonly value="${esc(valor)}" placeholder="Nenhuma chave gerada" style="font-family:Consolas,monospace"></div>
+      <p id="integ-ac-status" role="status" aria-live="polite" style="min-height:1.2em;color:var(--muted,#64748b)"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn secondary" id="integ-ac-fechar">Fechar</button>
+        <button type="button" class="btn secondary" id="integ-ac-copiar">Copiar</button>
+        <button type="button" class="btn" id="integ-ac-gerar">${chaveAtual ? "Gerar nova chave" : "Gerar chave"}</button>
+      </div>`, ov => {
+      const st = t => { const el = ov.querySelector("#integ-ac-status"); if(el) el.textContent = t; };
+      ov.querySelector("#integ-ac-fechar").addEventListener("click", () => window.closeModal());
+      ov.querySelector("#integ-ac-copiar").addEventListener("click", async () => {
+        const v = ov.querySelector("#integ-ac-chave").value; if(!v){ st("Gere a chave primeiro."); return; }
+        try{ await navigator.clipboard.writeText(v); st("Chave copiada. Cole no app Análise Crítica em Indicadores › Integrar Treinamentos."); }
+        catch(e){ ov.querySelector("#integ-ac-chave").select(); st("Selecione a chave e copie com Ctrl+C."); }
+      });
+      ov.querySelector("#integ-ac-gerar").addEventListener("click", async (ev) => {
+        if(integAC.chave && !confirm("Gerar uma nova chave? A chave atual deixa de funcionar e será preciso colar a nova no app Análise Crítica.")) return;
+        const b = ev.currentTarget; b.disabled = true; st("Gerando…");
+        const antiga = integAC.chave, nova = novaChaveIntegracaoAC();
+        try{
+          await window.sstIntegracaoAC.definir(nova, antiga);
+          integAC.chave = nova; integAC.ultimo = "";
+          const ok = await publicarIntegracaoAC(true);
+          ov.querySelector("#integ-ac-chave").value = "modulo-sst:" + nova;
+          b.textContent = "Gerar nova chave";
+          st(ok ? "Chave gerada e resultados enviados. Agora clique em Copiar." : "Chave gerada, mas o envio dos resultados falhou. Publique as regras novas do Firestore.");
+        }catch(e){ st("Não foi possível gerar a chave (" + (e?.code || e?.message || e) + "). Publique as regras novas do Firestore."); }
+        finally{ b.disabled = false; }
+      });
+    });
+  }
+
   async function saveState(){
     let savedToFirestore = false;
     // Modo seguro: a senha nunca é gravada no banco.
@@ -4491,6 +4591,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         const known = (state.fdsList||[]).map(f=>f.id);
         const saved = await window.firestoreSetDoc(JSON.stringify(stateForSave({__fdsKnown: known})));
         savedToFirestore = true;
+        agendarIntegracaoAC();
         if(typeof saved === "string"){
           try{
             const m = JSON.parse(saved);
@@ -8275,7 +8376,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <h2>Plano Anual de Treinamento</h2>
           <div class="sub">Planejamento mensal das capacitações previstas, responsáveis, público-alvo, participantes e situação.</div>
         </div>
-        ${canCreateAnnual ? `<button class="btn" id="btn-new-annual-plan">+ Adicionar Treinamento ao Plano</button>` : ""}
+        <div style="display:flex;gap:10px;flex-wrap:wrap">${podeGerirIntegracaoAC() ? `<button class="btn secondary" id="btn-integracao-ac" type="button" title="Enviar o cumprimento do plano para a Análise Crítica da Diretoria">🔗 Integração Análise Crítica</button>` : ""}${canCreateAnnual ? `<button class="btn" id="btn-new-annual-plan">+ Adicionar Treinamento ao Plano</button>` : ""}</div>
       </div>
 
       <div class="annual-kpis">
@@ -19418,6 +19519,7 @@ function renderPcmsoDash(root){
   function attachMainListeners(root){
     root.querySelector("#btn-new-train")?.addEventListener("click", openTrainingModal);
     root.querySelector("#btn-new-annual-plan")?.addEventListener("click", openAnnualTrainingPlanModal);
+    root.querySelector("#btn-integracao-ac")?.addEventListener("click", openIntegracaoACModal);
     root.querySelector("#btn-new-role-matrix")?.addEventListener("click", ()=>openRoleMatrixModal());
     root.querySelectorAll("[data-view-role-procedures]").forEach(b => b.addEventListener("click", e => {
       openRoleProceduresModal(decodeURIComponent(e.currentTarget.dataset.viewRoleProcedures));
