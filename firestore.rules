@@ -209,6 +209,30 @@ service cloud.firestore {
       allow delete: if equipePsico();
     }
 
+    // ------------------------- integração com a Análise Crítica (Partner)
+    // Chave em sst_config/integracao (só a equipe lê; Administrador ou Master
+    // trocam) e resumo mensal do Plano Anual de Treinamento, só com números,
+    // em integracaoAnaliseCritica/{chave}: lê quem tem a chave, ninguém lista.
+    // Antes de ativar o login seguro, como o resto do banco, fica aberto.
+    function equipeIntegracao() { return ativo() || !exists(caminhoSelo()); }
+    match /sst_config/integracao {
+      allow get: if equipeIntegracao();
+      allow create, update: if (admin() || master() || !exists(caminhoSelo()))
+        && request.resource.data.keys().hasOnly(['chave', 'atualizadoEm'])
+        && request.resource.data.chave is string
+        && request.resource.data.chave.matches('[A-Za-z0-9_-]{32,64}');
+      allow delete: if false;
+    }
+    match /integracaoAnaliseCritica/{chave} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if equipeIntegracao()
+        && get(/databases/$(database)/documents/sst_config/integracao).data.chave == chave
+        && request.resource.data.keys().hasOnly(['versao', 'meses', 'atualizadoEm'])
+        && request.resource.data.meses is map;
+      allow delete: if equipeIntegracao();
+    }
+
     // Qualquer outra coleção fica fechada.
   }
 }
