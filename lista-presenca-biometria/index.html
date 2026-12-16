@@ -214,7 +214,8 @@ body.deslogado #login{display:flex;min-height:100vh;align-items:center;justify-c
           <div><label>Hora término</label><input type="time" id="pFim"></div>
           <div><label>Instrutor / Responsável</label><input id="pInstr"></div>
           <div><label>Local</label><input id="pLocal" placeholder="Ex.: Sala de treinamento"></div>
-          <div><label>Turma / Observação</label><input id="pObs" placeholder="Opcional"></div>
+          <div><label>Turma</label><input id="pTurma" placeholder="Ex.: Turma 1"></div>
+          <div><label>Observação</label><input id="pObs" placeholder="Opcional"></div>
         </div>
         <div class="row" style="margin-top:16px"><button class="btn acc" onclick="abrirSessao()">+ Abrir lista de presença</button></div>
       </div></div>
@@ -711,8 +712,8 @@ function renderPainel(){
       return `<tr><td><b>${esc(t.titulo)}</b>${t.codigo ? `<br><span class="muted" style="font-size:12px">${esc(t.codigo)}</span>` : ''}</td>
       <td>${t.data ? fmtData(t.data) : t.mes ? MESES[t.mes-1] : '-'}</td><td>${t.carga ? esc(t.carga) + 'h' : '-'}</td><td>${esc(t.instrutor) || '-'}</td>
       <td>${t.foraPlano ? '<span class="tag pur">➕ Fora do plano</span>' : t.situacao ? `<span class="tag info">${esc(t.situacao)}</span>` : '-'}</td>
-      <td>${s.realizado ? `<span class="tag ok">✓ ${s.pres} presente(s)</span>` : s.atrasado ? '<span class="tag err">Atrasado</span>' : '<span class="tag warn">Sem lista</span>'}</td>
-      <td><button class="btn sm acc" data-perm="presenca" onclick="novaListaPara('${esc(t.id)}')">Abrir lista</button></td></tr>`; }).join('') + '</table>'
+      <td>${s.realizado ? `<span class="tag ok">✓ ${s.pres} presente(s)</span>${s.ss.length > 1 ? `<br><span class="muted" style="font-size:12px">${s.ss.length} turmas</span>` : ''}` : s.atrasado ? '<span class="tag err">Atrasado</span>' : '<span class="tag warn">Sem lista</span>'}</td>
+      <td><button class="btn sm acc" data-perm="presenca" onclick="novaListaPara('${esc(t.id)}')">${s.ss.length ? '+ Nova turma' : 'Abrir lista'}</button></td></tr>`; }).join('') + '</table>'
     : `<div class="card-b muted" style="text-align:center">Nenhum treinamento encontrado em ${ano}.</div>`;
 }
 /* Carga horária -> minutos. "0.30"/"1.15" (2 casas, < 60) = horas.minutos; "1.5"/"2" = horas decimais. */
@@ -723,6 +724,12 @@ function cargaMin(c){
   return Math.round(parseFloat(v) * 60);
 }
 /* Hora término = hora início + carga horária do treinamento selecionado */
+/* Turmas: várias listas do mesmo treinamento, numeradas Turma 1, Turma 2... */
+const turmaTxt = s => s.turma ? ' · ' + s.turma : '';
+function proxTurma(){
+  const id = $('pTrein').value; if(!id) return;
+  $('pTurma').value = 'Turma ' + (db.sessions.filter(s => s.trainingId === id).length + 1);
+}
 function calcFim(){
   const t = getT($('pTrein').value), ini = $('pIni').value, min = t ? cargaMin(t.carga) : 0;
   if(!ini || !min) return;
@@ -743,29 +750,29 @@ function renderPresenca(){
     const l = ts.filter(t => t.ano === a && !t.foraPlano);
     return l.length ? `<optgroup label="Plano Anual ${a}">` + l.map(t => `<option value="${esc(t.id)}">${t.mes ? MES3[t.mes-1] + ' · ' : ''}${esc(t.codigo ? t.codigo + ' – ' : '')}${esc(t.titulo)}${t.carga ? ' (' + esc(t.carga) + 'h)' : ''}</option>`).join('') + '</optgroup>' : ''; }).join('');
   $('pTrein').value = sel;
-  $('pTrein').onchange = () => { const t = getT($('pTrein').value); if(t){ $('pInstr').value = t.instrutor || $('pInstr').value; if(t.data) $('pData').value = t.data; $('pCat').value = lpCategoria(t.tipo); } calcFim(); };
+  $('pTrein').onchange = () => { const t = getT($('pTrein').value); if(t){ $('pInstr').value = t.instrutor || $('pInstr').value; if(t.data) $('pData').value = t.data; $('pCat').value = lpCategoria(t.tipo); } proxTurma(); calcFim(); };
   if(!$('pUni').value) $('pUni').value = db.config.unidade || 'UVS Jlle';
   $('pIni').oninput = $('pIni').onchange = calcFim;
   if(!$('pData').value) $('pData').value = hoje();
   const ab = db.sessions.filter(s => s.status === 'aberta');
   $('sessoesAbertas').innerHTML = ab.length ? `<div class="card"><div class="card-h">⏳ Listas em andamento</div><table><tr><th>Treinamento</th><th>Data</th><th>Presentes</th><th></th></tr>` +
-    ab.map(s => `<tr><td><b>${esc(s.t.titulo)}</b></td><td>${fmtData(s.data)}</td><td>${s.presencas.length}</td><td><button class="btn sm acc" onclick="sessaoAtiva='${s.id}';mostrarSessao()">Continuar</button></td></tr>`).join('') + '</table></div>' : '';
+    ab.map(s => `<tr><td><b>${esc(s.t.titulo)}</b>${s.turma ? ` <span class="tag info">${esc(s.turma)}</span>` : ''}</td><td>${fmtData(s.data)}</td><td>${s.presencas.length}</td><td><button class="btn sm acc" onclick="sessaoAtiva='${s.id}';mostrarSessao()">Continuar</button></td></tr>`).join('') + '</table></div>' : '';
 }
 function abrirSessao(){ if(!exigir('presenca')) return;
   const t = getT($('pTrein').value);
   if(!t) return toast('Selecione o treinamento.', 'err');
   if(!$('pData').value) return toast('Informe a data.', 'err');
   const s = {id:uid(), trainingId:t.id, t:{foraPlano:!!t.foraPlano, motivo:t.motivo || '', titulo:t.titulo, codigo:t.codigo, tipo:t.tipo, carga:t.carga, mes:t.mes, ano:t.ano, publico:t.publico, conteudo:t.conteudo},
-    data:$('pData').value, ini:$('pIni').value, fim:$('pFim').value, instrutor:$('pInstr').value.trim(), local:$('pLocal').value.trim(), obs:$('pObs').value.trim(), categoria:$('pCat').value, unidade:$('pUni').value.trim(),
+    data:$('pData').value, ini:$('pIni').value, fim:$('pFim').value, instrutor:$('pInstr').value.trim(), local:$('pLocal').value.trim(), obs:$('pObs').value.trim(), turma:$('pTurma').value.trim(), categoria:$('pCat').value, unidade:$('pUni').value.trim(),
     status:'aberta', abertaEm:new Date().toISOString(), abertaPor:usuario?.nome || '', previstos:(t.participantes || []).slice(), presencas:[]};
   db.sessions.push(s); touchSes(s); save(); sessaoAtiva = s.id;
-  ['pIni','pFim','pInstr','pLocal','pObs'].forEach(i => $(i).value = '');
+  ['pIni','pFim','pInstr','pLocal','pObs','pTurma'].forEach(i => $(i).value = '');
   mostrarSessao(); toast('Lista de presença aberta');
 }
 function mostrarSessao(atualizacao){
   const s = db.sessions.find(x => x.id === sessaoAtiva); if(!s) return;
   $('pAbrir').classList.add('hidden'); $('pAtiva').classList.remove('hidden');
-  $('saTitulo').textContent = s.t.titulo;
+  $('saTitulo').textContent = s.t.titulo + turmaTxt(s);
   $('saInfo').textContent = `${fmtData(s.data)}${s.ini ? ' · ' + s.ini + (s.fim ? '–' + s.fim : '') : ''}${s.t.carga ? ' · ' + s.t.carga + 'h' : ''} · Instrutor: ${s.instrutor || '-'} · Local: ${s.local || '-'}`;
   $('saCont').textContent = s.presencas.length + ' presente(s)';
   $('saLista').innerHTML = s.presencas.length ? '<table>' + s.presencas.slice().reverse().map(p =>
@@ -819,7 +826,7 @@ function renderHist(){
   selAnos($('hAno'), renderHist);
   const ss = db.sessions.filter(s => s.data.startsWith($('hAno').value)).sort((a,b) => b.data.localeCompare(a.data));
   $('hLista').innerHTML = ss.length ? `<table><tr><th>Data</th><th>Treinamento</th><th>Instrutor</th><th>Local</th><th>Presentes</th><th>Status</th><th></th></tr>` +
-    ss.map(s => `<tr><td>${fmtData(s.data)}</td><td><b>${esc(s.t.titulo)}</b></td><td>${esc(s.instrutor)}</td><td>${esc(s.local)}</td><td>${s.presencas.length}</td>
+    ss.map(s => `<tr><td>${fmtData(s.data)}</td><td><b>${esc(s.t.titulo)}</b>${s.turma ? ` <span class="tag info">${esc(s.turma)}</span>` : ''}</td><td>${esc(s.instrutor)}</td><td>${esc(s.local)}</td><td>${s.presencas.length}</td>
       <td>${s.status === 'aberta' ? '<span class="tag warn">Aberta</span>' : '<span class="tag ok">Encerrada</span>'}</td>
       <td style="white-space:nowrap"><button class="btn sm" data-perm="exportar" onclick="imprimirSessao('${s.id}')">🖨️</button>
       ${s.status === 'aberta' ? `<button class="btn sm acc" data-perm="presenca" onclick="sessaoAtiva='${s.id}';abrirAba('presenca')">Continuar</button>` : ''}
@@ -835,7 +842,7 @@ function renderHistFunc(){
   const rows = db.sessions.flatMap(s => s.presencas.filter(p => p.empId === id).map(p => ({s,p}))).sort((a,b) => b.s.data.localeCompare(a.s.data));
   const h = rows.reduce((a,r) => a + (parseFloat(r.s.t.carga) || 0), 0);
   $('hFuncLista').innerHTML = rows.length ? `<p style="margin-top:0"><b>${rows.length}</b> treinamento(s) · <b>${h}</b> horas</p><table><tr><th>Data</th><th>Treinamento</th><th>C.H.</th><th>Assinatura</th></tr>` +
-    rows.map(({s,p}) => `<tr><td>${fmtData(s.data)}</td><td>${esc(s.t.titulo)}</td><td>${esc(s.t.carga)}h</td><td>${fmtDT(p.ts)} · ${p.metodo}</td></tr>`).join('') + '</table>'
+    rows.map(({s,p}) => `<tr><td>${fmtData(s.data)}</td><td>${esc(s.t.titulo + turmaTxt(s))}</td><td>${esc(s.t.carga)}h</td><td>${fmtDT(p.ts)} · ${p.metodo}</td></tr>`).join('') + '</table>'
     : '<span class="muted">Sem treinamentos registrados.</span>';
 }
 function excluirSessao(id){ if(!exigir('excluir')) return;
@@ -844,8 +851,8 @@ function excluirSessao(id){ if(!exigir('excluir')) return;
   touchSes(s); db.sessions = db.sessions.filter(x => x.id !== id); save(); renderHist();
 }
 function exportCSV(){ if(!exigir('exportar')) return;
-  const L = [['Data','Código','Treinamento','Tipo','Carga Horária','Instrutor','Local','Matrícula','Nome','Setor','Cargo','Data/Hora Assinatura','Método','ID Credencial','Hash Assinatura']];
-  db.sessions.forEach(s => s.presencas.forEach(p => L.push([fmtData(s.data), s.t.codigo, s.t.titulo, s.t.tipo, s.t.carga, s.instrutor, s.local, p.matricula, p.nome, p.setor, p.cargo, fmtDT(p.ts), p.metodo, p.credId, p.sigHash])));
+  const L = [['Data','Código','Treinamento','Turma','Tipo','Carga Horária','Instrutor','Local','Matrícula','Nome','Setor','Cargo','Data/Hora Assinatura','Método','ID Credencial','Hash Assinatura']];
+  db.sessions.forEach(s => s.presencas.forEach(p => L.push([fmtData(s.data), s.t.codigo, s.t.titulo, s.turma || '', s.t.tipo, s.t.carga, s.instrutor, s.local, p.matricula, p.nome, p.setor, p.cargo, fmtDT(p.ts), p.metodo, p.credId, p.sigHash])));
   baixar('﻿' + L.map(l => l.map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(';')).join('\r\n'), `presencas_treinamentos_${hoje()}.csv`, 'text/csv;charset=utf-8');
 }
 
@@ -865,7 +872,7 @@ function imprimirSessao(id){ if(!exigir('exportar')) return;
   const s = db.sessions.find(x => x.id === id), t = s.t;
   const empresa = db.config.empresa || (sst || db.sstCache)?.empresa || '';
   const cat = s.categoria || lpCategoria(t.tipo), ck = n => (n === cat ? '☒' : '☐') + ' ' + n;
-  const tema = (t.codigo ? t.codigo + ' – ' : '') + (t.titulo || '');
+  const tema = (t.codigo ? t.codigo + ' – ' : '') + (t.titulo || '') + (s.turma ? ' – ' + s.turma : '');
   const horario = s.ini ? s.ini + (s.fim ? ' às ' + s.fim : '') : '';
   const naoAss = (s.previstos || []).filter(id => !s.presencas.some(p => p.empId === id)).map(id => (getE(id) || {nome:'(funcionário não encontrado)'}).nome);
   const obs = [s.obs, t.foraPlano ? 'Treinamento fora do Plano Anual' + (t.motivo ? ' – ' + t.motivo : '') : '',
