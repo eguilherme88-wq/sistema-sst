@@ -123,16 +123,28 @@ body.deslogado #login{display:flex;min-height:100vh;align-items:center;justify-c
 #printArea{display:none}
 @media print{
   body{background:#fff;display:block;color:#000}
-  header,.layout,footer,#toast,.modal-bg{display:none!important}
-  #printArea{display:block!important;font-size:12px;color:#000}
-  #printArea table{font-size:11px}#printArea th{background:#eee!important;color:#000;font-family:inherit;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  #printArea td,#printArea th{border:1px solid #999;padding:5px}
-  @page{margin:14mm}
+  header,.layout,footer,#toast,.modal-bg,#login{display:none!important}
+  #printArea{display:block!important;color:#000;font-family:Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  @page{size:A4 landscape;margin:19mm 6mm 10mm 6mm}
 }
-.p-head{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px}
-.p-info{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 14px;margin-bottom:12px}
-.p-info b{display:block;font-size:10px;text-transform:uppercase;color:#444}
-.p-sign{display:flex;gap:60px;margin-top:50px}.p-sign div{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px}
+/* Lista de presença — layout do modelo PAF-AE-02-IMP-03 (LISTA_DE_PRESENÇA.xlsx) */
+.lp-folha{page-break-after:always;break-after:page;width:100%}
+.lp-folha:last-child{page-break-after:auto;break-after:auto}
+.lp-folha table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0}
+.lp-folha td,.lp-folha th{border:1px solid #000;font-family:inherit;vertical-align:middle;font-weight:normal;padding:0 3px;font-size:7.5pt;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:none;color:#000;text-transform:none;letter-spacing:0}
+.lp-cab td{height:5mm}
+.lp-cab .lp-tit{position:relative;text-align:center;font-weight:bold;font-size:12pt}
+.lp-cab .lp-tit img{position:absolute;left:3mm;top:50%;transform:translateY(-50%);height:12mm}
+.lp-cab .lp-l{border-right:none}.lp-cab .lp-v{border-left:none}.lp-cab .lp-d{text-align:right}
+.lp-info{margin-top:2.5mm!important}.lp-info td{height:4.6mm}
+.lp-info .lp-ck{text-align:center;border-left:none;border-right:none}.lp-info .lp-ckl{text-align:left;border-left:none;border-right:none}
+.lp-part{margin-top:2.5mm!important}
+.lp-part th{font-weight:bold!important;text-align:center;height:6.5mm}
+.lp-part td{height:5.3mm;font-size:8pt}
+.lp-part .lp-n{text-align:center;font-size:6.5pt;padding:0;text-overflow:clip}
+.lp-part .lp-as{text-align:center;font-size:6.5pt}
+.lp-obs{margin-top:2.5mm!important}.lp-obs td{height:14mm;vertical-align:top;font-weight:bold;font-size:8pt;padding-top:1mm;white-space:normal}
+.lp-rod{margin-top:1mm;font-weight:bold;font-size:7.5pt}
 </style>
 </head>
 <body>
@@ -817,26 +829,54 @@ function exportCSV(){ if(!exigir('exportar')) return;
 }
 
 /* ============================ IMPRESSÃO ============================ */
+const LP_LINHAS = 20, LP_CODIGO = 'PAF-AE-02-IMP-03';
+const LP_COLS = '<colgroup><col style="width:2.4%"><col style="width:17.38%"><col style="width:7.36%"><col style="width:16.43%"><col style="width:18.62%"><col style="width:16.22%"><col style="width:6.88%"><col style="width:14.71%"></colgroup>';
+function lpCategoria(tipo){
+  const t = String(tipo || '').toLowerCase();
+  if(/palestra|dds|di[aá]logo/.test(t)) return 'Palestra';
+  if(/workshop/.test(t)) return 'Workshop';
+  if(/curso|online/.test(t)) return 'Curso';
+  if(/evento/.test(t)) return 'Evento';
+  if(/outro/.test(t)) return 'Outros';
+  return 'Treinamento';
+}
 function imprimirSessao(id){ if(!exigir('exportar')) return;
   const s = db.sessions.find(x => x.id === id), t = s.t;
-  $('printArea').innerHTML = `
-    <div class="p-head"><div><h2 style="margin:0">LISTA DE PRESENÇA – TREINAMENTO</h2><div>${esc(db.config.empresa)}${db.config.unidade ? ' · ' + esc(db.config.unidade) : ''}</div></div>
-      <div style="text-align:right;font-size:11px">Partner · Sistema Modular de SST<br>Emitido em ${fmtDT(new Date().toISOString())} · Lista ${s.status === 'aberta' ? 'ABERTA' : 'ENCERRADA'}</div></div>
-    <div class="p-info">
-      <div style="grid-column:span 2"><b>Treinamento</b>${esc(t.codigo ? t.codigo + ' – ' : '')}${esc(t.titulo)}</div><div><b>Tipo</b>${esc(t.tipo) || '-'}</div>
-      <div><b>Data</b>${fmtData(s.data)} ${s.ini ? s.ini + (s.fim ? ' às ' + s.fim : '') : ''}</div><div><b>Carga horária</b>${esc(t.carga) || '-'} h</div><div><b>Local</b>${esc(s.local) || '-'}</div>
-      <div><b>Instrutor</b>${esc(s.instrutor) || '-'}</div><div><b>Plano anual</b>${t.foraPlano ? 'FORA DO PLANO' + (t.motivo ? ' – ' + esc(t.motivo) : '') : (t.mes ? MESES[t.mes-1] + '/' : '') + esc(t.ano)}</div><div><b>Participantes</b>${s.presencas.length}</div><div><b>Lista aberta por</b>${esc(s.abertaPor) || '-'}</div><div><b>Encerrada por</b>${esc(s.encerradaPor) || '-'}</div><div><b>Turma / Obs.</b>${esc(s.obs) || '-'}</div>
-      ${t.conteudo ? `<div style="grid-column:span 3"><b>Conteúdo programático</b>${esc(t.conteudo)}</div>` : ''}
-    </div>
-    <table><tr><th>Nº</th><th>Matrícula</th><th>Nome</th><th>Setor</th><th>Cargo</th><th>Data/Hora</th><th>Assinatura</th></tr>
-    ${s.presencas.map((p,i) => `<tr><td>${i+1}</td><td>${esc(p.matricula)}</td><td>${esc(p.nome)}</td><td>${esc(p.setor)}</td><td>${esc(p.cargo)}</td><td>${fmtDT(p.ts)}</td>
-      <td>${p.metodo === 'BIOMETRIA' ? `✓ Biometria verificada<br><span style="font-size:9px">Cred. ${esc(p.credId.slice(0,10))}… · Hash ${esc(p.sigHash)}</span>` : 'SIMULADA (teste)'}</td></tr>`).join('')}
-    </table>
-    ${(s.previstos || []).filter(id => !s.presencas.some(p => p.empId === id)).length ? `<h3 style="margin:16px 0 6px;font-size:13px">Previstos no Plano Anual que não assinaram</h3>
-    <table><tr><th>Matrícula</th><th>Nome</th><th>Setor</th><th>Cargo</th></tr>${(s.previstos || []).filter(id => !s.presencas.some(p => p.empId === id)).map(id => { const e = getE(id) || {nome:'(funcionário não encontrado)'};
-      return `<tr><td>${esc(e.matricula)}</td><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td>${esc(e.cargo)}</td></tr>`; }).join('')}</table>` : ''}
-    <div class="p-sign"><div>${esc(s.instrutor) || '&nbsp;'}<br>Instrutor</div><div>&nbsp;<br>Responsável RH / SESMT</div></div>`;
-  setTimeout(() => window.print(), 100);
+  const empresa = db.config.empresa || (sst || db.sstCache)?.empresa || '';
+  const cat = lpCategoria(t.tipo), ck = n => (n === cat ? '☒' : '☐') + ' ' + n;
+  const tema = (t.codigo ? t.codigo + ' – ' : '') + (t.titulo || '');
+  const horario = s.ini ? s.ini + (s.fim ? ' às ' + s.fim : '') : '';
+  const naoAss = (s.previstos || []).filter(id => !s.presencas.some(p => p.empId === id)).map(id => (getE(id) || {nome:'(funcionário não encontrado)'}).nome);
+  const obs = [s.obs, t.foraPlano ? 'Treinamento fora do Plano Anual' + (t.motivo ? ' – ' + t.motivo : '') : '',
+    naoAss.length ? 'Previstos que não assinaram: ' + naoAss.join(', ') : '', 'Lista ' + (s.status === 'aberta' ? 'ABERTA' : 'ENCERRADA') + ' · emitida em ' + fmtDT(new Date().toISOString())].filter(Boolean).join(' · ');
+  const ass = p => p.metodo === 'BIOMETRIA' ? `✓ Biometria · ${fmtDT(p.ts)} · ${esc(String(p.sigHash || '').slice(0,8))}` : `Simulada (teste) · ${fmtDT(p.ts)}`;
+  const lista = s.presencas, total = Math.max(1, Math.ceil(lista.length / LP_LINHAS));
+  let h = '';
+  for(let f = 0; f < total; f++){
+    h += `<div class="lp-folha">
+      <table class="lp-cab">${LP_COLS}
+        <tr><td class="lp-tit" colspan="6" rowspan="3"><img src="icons/logo-lista-presenca.png" alt="">LISTA DE PRESENÇA</td><td class="lp-l">Data:</td><td class="lp-v">${fmtData(s.data)}</td></tr>
+        <tr><td class="lp-l">Unidade:</td><td class="lp-v">${esc(db.config.unidade)}</td></tr>
+        <tr><td class="lp-l">Folha:</td><td class="lp-v lp-d">${f + 1} - ${total}</td></tr></table>
+      <table class="lp-info">${LP_COLS}
+        <tr><td colspan="2"><b>Categoria da ação:</b></td><td class="lp-ck">${ck('Palestra')}</td><td class="lp-ck">${ck('Treinamento')}</td><td class="lp-ck">${ck('Workshop')}</td><td class="lp-ck">${ck('Curso')}</td><td class="lp-ckl">${ck('Evento')}</td><td class="lp-ckl" style="border-right:1px solid #000">${ck('Outros')}</td></tr>
+        <tr><td colspan="5"><b>Tema da ação:</b> ${esc(tema)}</td><td colspan="3"><b>Instituição / Facilitador:</b> ${esc(s.instrutor)}</td></tr>
+        <tr><td colspan="5"><b>Local:</b> ${esc(s.local)}</td><td><b>Horário:</b> ${esc(horario)}</td><td colspan="2"><b>Carga horária:</b> ${t.carga ? esc(t.carga) + 'h' : ''}</td></tr></table>
+      <table class="lp-part">${LP_COLS}
+        <tr><th class="lp-n">Nº</th><th>NOME COMPLETO</th><th>MATRÍCULA</th><th>ÁREA</th><th>CARGO</th><th>EMPRESA</th><th colspan="2">ASSINATURA</th></tr>`;
+    for(let i = f * LP_LINHAS; i < (f + 1) * LP_LINHAS; i++){
+      const p = lista[i];
+      h += p ? `<tr><td class="lp-n">${i+1}</td><td>${esc(p.nome)}</td><td>${esc(p.matricula)}</td><td>${esc(p.setor)}</td><td>${esc(p.cargo)}</td><td>${esc(empresa)}</td><td class="lp-as" colspan="2">${ass(p)}</td></tr>`
+             : `<tr><td class="lp-n">${i+1}</td><td></td><td></td><td></td><td></td><td></td><td colspan="2"></td></tr>`;
+    }
+    h += '</table>';
+    if(f === total - 1) h += `<table class="lp-obs"><tr><td>OBSERVAÇÕES: <span style="font-weight:normal">${esc(obs)}</span></td></tr></table>`;
+    h += `<div class="lp-rod">${LP_CODIGO}</div></div>`;
+  }
+  $('printArea').innerHTML = h;
+  const img = $('printArea').querySelector('img');
+  const go = () => setTimeout(() => window.print(), 100);
+  if(img && !img.complete){ img.onload = img.onerror = go; } else go();
 }
 
 /* ============================ BIOMETRIA – TELA ============================ */
