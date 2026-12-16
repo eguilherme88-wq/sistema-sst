@@ -16327,6 +16327,9 @@ function renderPcmsoDash(root){
               <option ${!registro||registro.tipo==='Obrigatório'?'selected':''}>Obrigatório</option>
               <option ${registro?.tipo==='Recomendado'?'selected':''}>Recomendado</option>
               <option ${registro?.tipo==='Instrução Operacional'?'selected':''}>Instrução Operacional</option>
+              <option ${registro?.tipo==='Avançado'?'selected':''}>Avançado</option>
+              <option ${registro?.tipo==='Básico'?'selected':''}>Básico</option>
+              <option ${registro?.tipo==='Não Aplicável'?'selected':''}>Não Aplicável</option>
             </select>
           </div>
         </div>
