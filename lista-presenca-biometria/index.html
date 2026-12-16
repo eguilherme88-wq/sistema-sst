@@ -787,18 +787,22 @@ function mostrarSessao(atualizacao){
   $('saSetor').innerHTML = '<option value="">Todos os setores</option>' + [...new Set(dados().employees.map(e => e.setor).filter(Boolean))].sort().map(x => `<option ${x===sv?'selected':''}>${esc(x)}</option>`).join('');
   renderBuscaAssinar();
 }
+/* Quem já assinou outra turma do mesmo treinamento não pode assinar de novo (evita duplicidade) */
+function outraTurma(s, empId){
+  return db.sessions.find(x => x.id !== s.id && x.trainingId && x.trainingId === s.trainingId && x.presencas.some(p => p.empId === empId));
+}
 function renderBuscaAssinar(){
   const q = $('saBusca').value.toLowerCase().trim(), setor = $('saSetor').value, pend = $('saPend').checked;
   const s = db.sessions.find(x => x.id === sessaoAtiva); if(!s) return;
   const prev = s.previstos || [], soPrev = prev.length && $('saPrev').checked;
   const todos = dados().employees;
-  const es = todos.filter(e => (e.nome + ' ' + e.matricula + ' ' + e.cargo).toLowerCase().includes(q) && (!setor || e.setor === setor) && (!pend || !s.presencas.some(p => p.empId === e.id)) && (!soPrev || prev.includes(e.id)))
+  const es = todos.filter(e => (e.nome + ' ' + e.matricula + ' ' + e.cargo).toLowerCase().includes(q) && (!setor || e.setor === setor) && (!pend || (!s.presencas.some(p => p.empId === e.id) && !outraTurma(s, e.id))) && (!soPrev || prev.includes(e.id)))
     .sort((a,b) => a.nome.localeCompare(b.nome));
   $('saResInfo').textContent = `${es.length} de ${todos.length} funcionário(s)`;
-  $('saRes').innerHTML = es.length ? es.map(e => { const ja = s.presencas.some(p => p.empId === e.id), tem = temBio(e);
-    return `<div ${!ja && tem ? `onclick="assinarFunc('${esc(e.id)}')"` : 'style="cursor:default"'}>
+  $('saRes').innerHTML = es.length ? es.map(e => { const ja = s.presencas.some(p => p.empId === e.id), ot = !ja && outraTurma(s, e.id), tem = temBio(e);
+    return `<div ${!ja && !ot && tem ? `onclick="assinarFunc('${esc(e.id)}')"` : 'style="cursor:default"'}>
       <span class="who"><span class="av sm" style="background:${corAv(e.nome)}">${iniciais(e.nome)}</span><span><b>${esc(e.nome)}</b>${prev.includes(e.id) ? ' <span class="tag pur" style="font-size:10px">previsto</span>' : ''}<small>${esc(e.matricula)} · ${esc(e.cargo)} · ${esc(e.setor)}</small></span></span>
-      ${ja ? '<span class="tag ok">✓ Assinou</span>' : !tem ? `<button class="btn sm" data-perm="bioCad" onclick="event.stopPropagation();cadastrarBioNaLista('${esc(e.id)}')" title="Cadastrar biometria agora">🖐️ Cadastrar biometria</button>` : '<span class="tag info">Assinar 🖐️</span>'}</div>`; }).join('')
+      ${ja ? '<span class="tag ok">✓ Assinou</span>' : ot ? `<span class="tag warn" title="Já participou deste treinamento">Assinou na ${esc(ot.turma || 'outra turma')}</span>` : !tem ? `<button class="btn sm" data-perm="bioCad" onclick="event.stopPropagation();cadastrarBioNaLista('${esc(e.id)}')" title="Cadastrar biometria agora">🖐️ Cadastrar biometria</button>` : '<span class="tag info">Assinar 🖐️</span>'}</div>`; }).join('')
     : '<div class="muted" style="cursor:default">Nenhum funcionário encontrado.</div>';
 }
 async function cadastrarBioNaLista(id){ await cadastrarBiometria(id); if(temBio(getE(id))) renderBuscaAssinar(); }
@@ -809,6 +813,8 @@ function registrar(r){
   const s = db.sessions.find(x => x.id === sessaoAtiva), e = getE(r.empId);
   if(!s || s.status !== 'aberta') return toast('Lista não está aberta.', 'err');
   if(s.presencas.some(p => p.empId === r.empId)) return toast(`${e.nome} já assinou esta lista.`, 'info');
+  const ot = outraTurma(s, r.empId);
+  if(ot) return toast(`${e.nome} já participou deste treinamento na ${ot.turma || 'outra turma'} (${fmtData(ot.data)}). Não é possível assinar duas turmas.`, 'err');
   s.presencas.push({empId:r.empId, nome:e.nome, matricula:e.matricula, setor:e.setor, cargo:e.cargo, ts:new Date().toISOString(), metodo:r.metodo, origemBio:r.origem || '', credId:r.credId, sigHash:r.sigHash, sigOk:r.sigOk, registradoPor:usuario?.nome || ''});
   touchSes(s); save(); mostrarSessao(); toast(`✓ Presença registrada: ${e.nome}`);
 }
