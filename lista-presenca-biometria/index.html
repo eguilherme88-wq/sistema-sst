@@ -207,6 +207,8 @@ body.deslogado #login{display:flex;min-height:100vh;align-items:center;justify-c
           <div style="grid-column:span 3"><label>Treinamento</label>
             <div class="row" style="flex-wrap:nowrap"><select id="pTrein"></select>
             <button class="btn" data-perm="extras" style="white-space:nowrap" onclick="formExtra(null,true)">➕ Treinamento fora do plano</button></div></div>
+          <div><label>Categoria da ação</label><select id="pCat"><option>Palestra</option><option selected>Treinamento</option><option>Workshop</option><option>Curso</option><option>Evento</option><option>Outros</option></select></div>
+          <div><label>Unidade</label><input id="pUni" placeholder="Ex.: UVS Jlle"></div>
           <div><label>Data</label><input type="date" id="pData"></div>
           <div><label>Hora início</label><input type="time" id="pIni"></div>
           <div><label>Hora término</label><input type="time" id="pFim"></div>
@@ -741,7 +743,8 @@ function renderPresenca(){
     const l = ts.filter(t => t.ano === a && !t.foraPlano);
     return l.length ? `<optgroup label="Plano Anual ${a}">` + l.map(t => `<option value="${esc(t.id)}">${t.mes ? MES3[t.mes-1] + ' · ' : ''}${esc(t.codigo ? t.codigo + ' – ' : '')}${esc(t.titulo)}${t.carga ? ' (' + esc(t.carga) + 'h)' : ''}</option>`).join('') + '</optgroup>' : ''; }).join('');
   $('pTrein').value = sel;
-  $('pTrein').onchange = () => { const t = getT($('pTrein').value); if(t){ $('pInstr').value = t.instrutor || $('pInstr').value; if(t.data) $('pData').value = t.data; } calcFim(); };
+  $('pTrein').onchange = () => { const t = getT($('pTrein').value); if(t){ $('pInstr').value = t.instrutor || $('pInstr').value; if(t.data) $('pData').value = t.data; $('pCat').value = lpCategoria(t.tipo); } calcFim(); };
+  if(!$('pUni').value) $('pUni').value = db.config.unidade || 'UVS Jlle';
   $('pIni').oninput = $('pIni').onchange = calcFim;
   if(!$('pData').value) $('pData').value = hoje();
   const ab = db.sessions.filter(s => s.status === 'aberta');
@@ -753,7 +756,7 @@ function abrirSessao(){ if(!exigir('presenca')) return;
   if(!t) return toast('Selecione o treinamento.', 'err');
   if(!$('pData').value) return toast('Informe a data.', 'err');
   const s = {id:uid(), trainingId:t.id, t:{foraPlano:!!t.foraPlano, motivo:t.motivo || '', titulo:t.titulo, codigo:t.codigo, tipo:t.tipo, carga:t.carga, mes:t.mes, ano:t.ano, publico:t.publico, conteudo:t.conteudo},
-    data:$('pData').value, ini:$('pIni').value, fim:$('pFim').value, instrutor:$('pInstr').value.trim(), local:$('pLocal').value.trim(), obs:$('pObs').value.trim(),
+    data:$('pData').value, ini:$('pIni').value, fim:$('pFim').value, instrutor:$('pInstr').value.trim(), local:$('pLocal').value.trim(), obs:$('pObs').value.trim(), categoria:$('pCat').value, unidade:$('pUni').value.trim(),
     status:'aberta', abertaEm:new Date().toISOString(), abertaPor:usuario?.nome || '', previstos:(t.participantes || []).slice(), presencas:[]};
   db.sessions.push(s); touchSes(s); save(); sessaoAtiva = s.id;
   ['pIni','pFim','pInstr','pLocal','pObs'].forEach(i => $(i).value = '');
@@ -861,7 +864,7 @@ function lpCategoria(tipo){
 function imprimirSessao(id){ if(!exigir('exportar')) return;
   const s = db.sessions.find(x => x.id === id), t = s.t;
   const empresa = db.config.empresa || (sst || db.sstCache)?.empresa || '';
-  const cat = lpCategoria(t.tipo), ck = n => (n === cat ? '☒' : '☐') + ' ' + n;
+  const cat = s.categoria || lpCategoria(t.tipo), ck = n => (n === cat ? '☒' : '☐') + ' ' + n;
   const tema = (t.codigo ? t.codigo + ' – ' : '') + (t.titulo || '');
   const horario = s.ini ? s.ini + (s.fim ? ' às ' + s.fim : '') : '';
   const naoAss = (s.previstos || []).filter(id => !s.presencas.some(p => p.empId === id)).map(id => (getE(id) || {nome:'(funcionário não encontrado)'}).nome);
@@ -874,7 +877,7 @@ function imprimirSessao(id){ if(!exigir('exportar')) return;
     h += `<div class="lp-folha">
       <table class="lp-cab">${LP_COLS}
         <tr><td class="lp-tit" colspan="6" rowspan="3"><img src="icons/logo-lista-presenca.png" alt="">LISTA DE PRESENÇA</td><td class="lp-l">Data:</td><td class="lp-v">${fmtData(s.data)}</td></tr>
-        <tr><td class="lp-l">Unidade:</td><td class="lp-v">${esc(db.config.unidade)}</td></tr>
+        <tr><td class="lp-l">Unidade:</td><td class="lp-v">${esc(s.unidade ?? (db.config.unidade || 'UVS Jlle'))}</td></tr>
         <tr><td class="lp-l">Folha:</td><td class="lp-v lp-d">${f + 1} - ${total}</td></tr></table>
       <table class="lp-info">${LP_COLS}
         <tr><td colspan="2"><b>Categoria da ação:</b></td><td class="lp-ck">${ck('Palestra')}</td><td class="lp-ck">${ck('Treinamento')}</td><td class="lp-ck">${ck('Workshop')}</td><td class="lp-ck">${ck('Curso')}</td><td class="lp-ckl">${ck('Evento')}</td><td class="lp-ckl" style="border-right:1px solid #000">${ck('Outros')}</td></tr>
