@@ -8904,9 +8904,11 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       var foot = function(){ var n = doc.internal.getNumberOfPages(); doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(110); doc.text("Página " + n, W-10, doc.internal.pageSize.getHeight()-6, { align:"right" }); doc.text(D.emitido, 10, doc.internal.pageSize.getHeight()-6); doc.setTextColor(0); };
       var base = { styles:{ fontSize:8, cellPadding:1.8, lineColor:[190,190,190], lineWidth:0.1 }, headStyles:{ fillColor:[235,235,235], textColor:20, fontStyle:"bold" }, margin:{ left:10, right:10, bottom:12 }, didDrawPage: foot };
       if(D.resumo.length > 1){ doc.autoTable(Object.assign({}, base, { startY:y, head:[["Funcionário","Matrícula","Setor","Realizados","Pendentes","Cumprimento"]], body:D.resumo })); y = doc.lastAutoTable.finalY + 5; }
-      doc.autoTable(Object.assign({}, base, { startY:y, head:[["Funcionário","Matrícula","Procedimento","Realizado?","Data da realização","Próxima realização"]], body:D.linhas,
-        columnStyles:{ 0:{cellWidth:48}, 1:{cellWidth:22}, 3:{cellWidth:20}, 4:{cellWidth:28}, 5:{cellWidth:32} },
-        didParseCell: function(c){ if(c.section === "body" && c.column.index === 3){ c.cell.styles.fontStyle = "bold"; c.cell.styles.textColor = c.cell.raw === "Sim" ? [46,125,50] : [180,83,9]; } } }));
+      doc.autoTable(Object.assign({}, base, { startY:y, head:[["Funcionário","Matrícula","Procedimento","Tipo","Realizado?","Data da realização","Próxima realização"]], body:D.linhas,
+        columnStyles:{ 0:{cellWidth:46}, 1:{cellWidth:20}, 3:{cellWidth:22}, 4:{cellWidth:20}, 5:{cellWidth:28}, 6:{cellWidth:30} },
+        didParseCell: function(c){
+          if(c.section === "body" && c.column.index === 3){ c.cell.styles.fontStyle = "bold"; c.cell.styles.textColor = c.cell.raw === "Básico" ? [46,158,91] : c.cell.raw === "Avançado" ? [176,120,0] : [60,60,60]; }
+          if(c.section === "body" && c.column.index === 4){ c.cell.styles.fontStyle = "bold"; c.cell.styles.textColor = c.cell.raw === "Sim" ? [46,125,50] : [180,83,9]; } } }));
       doc.save(D.arquivo);
     }catch(e){ alert("Falha ao gerar o PDF: " + (e && e.message || e)); }
     btn.disabled = false; btn.textContent = "⬇️ Baixar PDF";
@@ -8916,9 +8918,11 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function printRoleComplianceFromScreen(ov, cargo){
     const E = empEsc, sel = ov.querySelector('#role-employee-filter'), empId = sel?.value || '';
     const emp = empId ? (state.employees||[]).find(e => e.id === empId) : null;
+    const tipoPorId = new Map((state.roleMatrix||[]).map(m => [m.id, m.tipo]));
     const rows = [...ov.querySelectorAll('[data-compliance-row]')].filter(r => r.style.display !== 'none').map(r => {
       const c = r.cells, done = r.querySelector('.compliance-done').checked, d = r.querySelector('.compliance-date').value;
-      return { nome: c[0].querySelector('strong')?.textContent || '', setor: c[0].querySelector('.muted')?.textContent || '', mat: c[1].textContent, proc: c[2].textContent, done, d, prox: r.querySelector('.compliance-next').textContent };
+      const tipo = (tipoPorId.get(r.dataset.matrixId) || 'Obrigatório');
+      return { nome: c[0].querySelector('strong')?.textContent || '', setor: c[0].querySelector('.muted')?.textContent || '', mat: c[1].textContent, proc: c[2].textContent, tipo, done, d, prox: r.querySelector('.compliance-next').textContent };
     });
     if(!rows.length){ alert('Não há linhas para o relatório neste filtro.'); return; }
     const feitos = rows.filter(x => x.done).length, pend = rows.length - feitos, pct = Math.round(feitos / rows.length * 100);
@@ -8930,13 +8934,13 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const rel = { titulo: 'Relatório de Acompanhamento de Procedimentos', meta: metaTxt, naoSalvo, total: rows.length, feitos, pend, pct,
       emitido: `Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}${currentUser?.name?` por ${currentUser.name}`:''}`,
       resumo: [...porFunc.values()].map(g => [g.nome, g.mat, g.setor, String(g.f), String(g.t-g.f), Math.round(g.f/g.t*100)+'%']),
-      linhas: rows.map(x => [x.nome + (x.setor?`\n${x.setor}`:''), x.mat, x.proc, x.done?'Sim':'Não', x.done&&x.d?fmtDate(x.d):'—', x.prox]),
+      linhas: rows.map(x => [x.nome + (x.setor?`\n${x.setor}`:''), x.mat, x.proc, x.tipo, x.done?'Sim':'Não', x.done&&x.d?fmtDate(x.d):'—', x.prox]),
       arquivo: `Acompanhamento - ${(emp?emp.nome:cargo).replace(/[\\/:*?"<>|]+/g,'-')}.pdf` };
     const relJson = JSON.stringify(rel).replace(/</g,'\\u003c');
     w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Acompanhamento - ${E(cargo)}${emp?` - ${E(emp.nome)}`:''}</title><style>
       *{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,sans-serif;color:#202124;margin:24px}h1{font-size:20px;margin:6px 0 4px}h2{font-size:14px;margin:18px 0 8px}.meta{color:#555;font-size:12px;margin-bottom:12px}
       table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #bbb;padding:6px;text-align:left;vertical-align:top}th{background:#eee}tr{break-inside:avoid}thead{display:table-header-group}
-      .res{display:flex;gap:10px;margin:8px 0 4px}.res div{flex:1;border:1px solid #ccc;border-radius:6px;padding:8px 10px}.res b{display:block;font-size:18px}.ok{color:#2e7d32;font-weight:700}.pd{color:#b45309;font-weight:700}
+      .res{display:flex;gap:10px;margin:8px 0 4px}.res div{flex:1;border:1px solid #ccc;border-radius:6px;padding:8px 10px}.res b{display:block;font-size:18px}.ok{color:#2e7d32;font-weight:700}.pd{color:#b45309;font-weight:700}.nv{display:inline-block;padding:1px 6px;border-radius:3px;font-weight:700;background:#f5b700;color:#1d2329}.nv.b{background:#2e9e5b;color:#fff}
       .bar{height:8px;background:#eee;border-radius:99px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:#2e7d32}.aviso{border:1px solid #e0a100;background:#fff8e1;padding:6px 10px;font-size:11px;margin-bottom:8px}
       .rel-bar{position:sticky;top:0;background:#fff;display:flex;gap:8px;align-items:center;padding:8px 0 10px;border-bottom:1px solid #ddd;margin-bottom:10px;z-index:5}.rel-bar button{font:700 13px Arial;padding:9px 14px;border-radius:6px;border:1px solid #bbb;background:#f3f3f3;cursor:pointer}.rel-bar button.pri{background:#e5a100;border-color:#e5a100;color:#fff}.rel-bar small{color:#666}
       @page{size:landscape;margin:10mm}@media print{body{margin:0}.rel-bar{display:none}}</style></head><body>
@@ -8947,8 +8951,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       ${naoSalvo?'<div class="aviso">⚠️ Este relatório inclui marcações feitas na tela que ainda não foram salvas no sistema.</div>':''}
       <div class="res"><div>Procedimentos<b>${rows.length}</b></div><div>Realizados<b class="ok">${feitos}</b></div><div>Pendentes<b class="pd">${pend}</b></div><div>Cumprimento<b>${pct}%</b><div class="bar"><i style="width:${pct}%"></i></div></div></div>
       ${porFunc.size > 1 ? `<h2>Resumo por funcionário</h2><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Setor</th><th>Realizados</th><th>Pendentes</th><th>Cumprimento</th></tr></thead><tbody>${[...porFunc.values()].map(g=>`<tr><td>${E(g.nome)}</td><td>${E(g.mat)}</td><td>${E(g.setor)}</td><td>${g.f}</td><td>${g.t-g.f}</td><td>${Math.round(g.f/g.t*100)}%</td></tr>`).join('')}</tbody></table>` : ''}
-      <h2>Acompanhamento</h2><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Procedimento</th><th>Realizado?</th><th>Data da realização</th><th>Próxima realização</th></tr></thead><tbody>
-      ${rows.map(x=>`<tr><td><strong>${E(x.nome)}</strong><br><span style="color:#666">${E(x.setor)}</span></td><td>${E(x.mat)}</td><td>${E(x.proc)}</td><td class="${x.done?'ok':'pd'}">${x.done?'Sim':'Não'}</td><td>${x.done&&x.d?fmtDate(x.d):'—'}</td><td>${E(x.prox)}</td></tr>`).join('')}</tbody></table>
+      <h2>Acompanhamento</h2><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Procedimento</th><th>Tipo</th><th>Realizado?</th><th>Data da realização</th><th>Próxima realização</th></tr></thead><tbody>
+      ${rows.map(x=>`<tr><td><strong>${E(x.nome)}</strong><br><span style="color:#666">${E(x.setor)}</span></td><td>${E(x.mat)}</td><td>${E(x.proc)}</td><td><span class="nv${x.tipo==='Básico'?' b':''}">${E(x.tipo)}</span></td><td class="${x.done?'ok':'pd'}">${x.done?'Sim':'Não'}</td><td>${x.done&&x.d?fmtDate(x.d):'—'}</td><td>${E(x.prox)}</td></tr>`).join('')}</tbody></table>
       <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"><\/script><script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"><\/script>
       <script>window.__REL=${relJson};document.getElementById("rel-dl").onclick=(${__relBaixarPdf.toString()});<\/script></body></html>`);
     w.document.close();
@@ -8970,13 +8974,13 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       const rec=roleComplianceRecord(emp.id,m.id);
       const done=!!rec?.realizado;
       const next=done?roleNextTrainingDate(m,rec.dataRealizacao):'';
-      return `<tr><td>${emp.nome||'—'}</td><td>${emp.matricula||'—'}</td><td>${m.procedimento||'—'}</td><td>${done?'Realizado':'Pendente'}</td><td>${done?fmtDate(rec.dataRealizacao):'—'}</td><td>${next?fmtDate(next):(done?'Não se aplica':'—')}</td></tr>`;
+      return `<tr><td>${emp.nome||'—'}</td><td>${emp.matricula||'—'}</td><td>${m.procedimento||'—'}</td><td>${m.tipo||'Obrigatório'}</td><td>${done?'Realizado':'Pendente'}</td><td>${done?fmtDate(rec.dataRealizacao):'—'}</td><td>${next?fmtDate(next):(done?'Não se aplica':'—')}</td></tr>`;
     })).join('');
     w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Matriz - ${cargo}</title><style>
       body{font-family:Arial,sans-serif;color:#202124;margin:24px}h1{font-size:22px;margin:0 0 5px}h2{font-size:16px;margin:24px 0 8px}.meta{color:#666;font-size:12px;margin-bottom:18px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #bbb;padding:7px;text-align:left;vertical-align:top}th{background:#eee}@page{size:landscape;margin:10mm}@media print{button{display:none}}
       </style></head><body>${reportLogoImgTag(84, "treino-acompanhamento")}<h1>Relatório de Acompanhamento de Procedimentos</h1><div class="meta">Cargo: <strong>${cargo}</strong>${filtroTxt ? ` · ${filtroTxt} · ${procedimentos.length} procedimento${procedimentos.length === 1 ? '' : 's'}` : ''}${funcionarioSelecionado?` · Funcionário: <strong>${funcionarioSelecionado.nome||'—'}</strong> · Matrícula: <strong>${funcionarioSelecionado.matricula||'—'}</strong>`:' · Todos os funcionários'} · Emitido em ${new Date().toLocaleString('pt-BR')}</div>
       <h2>Procedimentos vinculados</h2><table><thead><tr><th>Procedimento</th><th>Tipo</th><th>Carga</th><th>Periodicidade</th><th>Detalhamento</th></tr></thead><tbody>${procedureRows||'<tr><td colspan="5">Nenhum procedimento.</td></tr>'}</tbody></table>
-      <h2>Acompanhamento dos funcionários</h2><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Procedimento</th><th>Situação</th><th>Realizado em</th><th>Próxima realização</th></tr></thead><tbody>${employeeRows||'<tr><td colspan="6">Nenhum funcionário deste cargo.</td></tr>'}</tbody></table>
+      <h2>Acompanhamento dos funcionários</h2><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Procedimento</th><th>Tipo</th><th>Situação</th><th>Realizado em</th><th>Próxima realização</th></tr></thead><tbody>${employeeRows||'<tr><td colspan="7">Nenhum funcionário deste cargo.</td></tr>'}</tbody></table>
       <script>window.onload=()=>setTimeout(()=>window.print(),250);<\/script></body></html>`);
     w.document.close();
   }
