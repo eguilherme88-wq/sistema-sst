@@ -2,7 +2,7 @@
    Usa prefixo próprio de cache e só atua dentro da própria pasta (scope),
    para não interferir em outros apps publicados no mesmo domínio. */
 const PREFIXO = 'partner-lista-presenca-biometria-';
-const VERSAO = PREFIXO + 'v7';
+const VERSAO = PREFIXO + 'v8';
 const ARQUIVOS = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/logo-lista-presenca.png'];
 
