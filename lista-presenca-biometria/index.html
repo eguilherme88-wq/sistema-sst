@@ -145,6 +145,9 @@ body.deslogado #login{display:flex;min-height:100vh;align-items:center;justify-c
 .lp-part .lp-as{text-align:center;font-size:6.5pt}
 .lp-obs{margin-top:2.5mm!important}.lp-obs td{height:14mm;vertical-align:top;font-weight:bold;font-size:8pt;padding-top:1mm;white-space:normal}
 .lp-rod{margin-top:1mm;font-weight:bold;font-size:7.5pt}
+.lp-prev{background:#9ca3af;padding:12px;border-radius:8px;max-height:72vh;overflow:auto}
+.lp-prev-zoom{display:flex;flex-direction:column;align-items:center;gap:12px}
+.lp-papel{width:297mm!important;min-height:210mm;padding:19mm 6mm 10mm 6mm;background:#fff;color:#000;box-shadow:0 2px 8px rgba(0,0,0,.35);font-family:Arial,Helvetica,sans-serif}
 </style>
 </head>
 <body>
@@ -874,8 +877,23 @@ function imprimirSessao(id){ if(!exigir('exportar')) return;
     h += `<div class="lp-rod">${LP_CODIGO}</div></div>`;
   }
   $('printArea').innerHTML = h;
+  visualizarImpressao(h, total);
+}
+/* Pré-visualização: mostra as folhas A4 como sairão na impressão antes de imprimir */
+function visualizarImpressao(h, total){
+  modal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <h3 style="margin:0">🖨️ Visualizar impressão <span class="muted" style="font-size:13px;font-weight:400">· ${total} folha(s) · A4 paisagem</span></h3>
+      <div style="display:flex;gap:8px"><button class="btn" onclick="fecharModal()">Fechar</button><button class="btn grn" onclick="imprimirAgora()">🖨️ Imprimir</button></div></div>
+    <div id="lpPrev" class="lp-prev"><div class="lp-prev-zoom">${h.replace(/class="lp-folha"/g, 'class="lp-folha lp-papel"')}</div></div>`);
+  const m = $('modalRoot').querySelector('.modal'); m.style.maxWidth = '1180px'; m.style.width = '96vw';
+  const ajustar = () => { const p = $('lpPrev'); if(!p) return; const z = p.querySelector('.lp-prev-zoom');
+    const larg = z.firstElementChild ? z.firstElementChild.offsetWidth : 1; z.style.zoom = Math.min(1, (p.clientWidth - 24) / larg); };
+  ajustar(); window.addEventListener('resize', ajustar, {once:true});
+}
+function imprimirAgora(){
+  fecharModal();
   const img = $('printArea').querySelector('img');
-  const go = () => setTimeout(() => window.print(), 100);
+  const go = () => setTimeout(() => window.print(), 150);
   if(img && !img.complete){ img.onload = img.onerror = go; } else go();
 }
 
