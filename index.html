@@ -8543,7 +8543,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   function plProcsDoCargo(cargo){
     const c = String(cargo||"").trim();
-    return roleMatrixVisible().filter(m => String(m.cargo||"").trim() === c && (m.tipo||"Obrigatório") === "Obrigatório")
+    return roleMatrixVisible().filter(m => String(m.cargo||"").trim() === c && ["Obrigatório","Avançado","Básico"].includes(m.tipo||"Obrigatório"))
       .slice().sort((a,b) => String(a.procCodigo||a.procedimento).localeCompare(String(b.procCodigo||b.procedimento), "pt-BR", {numeric:true}));
   }
   const plLidoEm = (empId, m) => { const r = roleComplianceRecord(empId, m.id); return r?.realizado ? (r.dataRealizacao || "—") : ""; };
@@ -16324,11 +16324,8 @@ function renderPcmsoDash(root){
           <div class="field">
             <label>Tipo de Requisito</label>
             <select name="tipo">
-              <option ${!registro||registro.tipo==='Obrigatório'?'selected':''}>Obrigatório</option>
-              <option ${registro?.tipo==='Recomendado'?'selected':''}>Recomendado</option>
-              <option ${registro?.tipo==='Instrução Operacional'?'selected':''}>Instrução Operacional</option>
               <option ${registro?.tipo==='Avançado'?'selected':''}>Avançado</option>
-              <option ${registro?.tipo==='Básico'?'selected':''}>Básico</option>
+              <option ${!['Avançado','Não Aplicável'].includes(registro?.tipo)?'selected':''}>Básico</option>
               <option ${registro?.tipo==='Não Aplicável'?'selected':''}>Não Aplicável</option>
             </select>
           </div>
