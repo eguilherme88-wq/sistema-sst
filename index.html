@@ -385,6 +385,7 @@
   .rm-tree li{display:flex;align-items:center;gap:8px;padding:5px 8px;font-size:13px;border-left:1px dashed var(--line);margin-left:7px;padding-left:14px;position:relative}
   .rm-tree li::before{content:"";position:absolute;left:0;top:50%;width:10px;border-top:1px dashed var(--line)}
   .rm-tree li .ca-tag{margin-left:auto}
+  .ca-tag.nivel-basico{background:#2e9e5b;color:#fff}
   .rm-tree mark{background:var(--yellow);color:#111;border-radius:3px;padding:0 2px}
   .rm-view-toggle{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
   .rm-view-toggle button{border:0;background:transparent;color:var(--ink);padding:9px 14px;cursor:pointer;font:inherit;font-weight:600}
@@ -7797,7 +7798,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       body.innerHTML = funcNode + (ordem.length ? ordem.map(g => {
         const arr = grupos.get(g).slice().sort((a,b) => String(a.procedimento||'').localeCompare(String(b.procedimento||''),'pt-BR',{numeric:true}));
         return `<details class="rm-group" ${qProc?'open':''}><summary><span class="rm-caret">▶</span>📂 ${empEsc(g)}<span class="rm-count">${arr.length}</span></summary>
-          <ul class="rm-children" style="border-left:0;padding-left:0">${arr.map(m => `<li>📄 <span>${hl(m.procedimento || '—')}</span>${m.tipo && m.tipo!=='Obrigatório' ? `<span class="ca-tag">${empEsc(m.tipo)}</span>` : ''}${m.cargaHoraria?`<span class="rm-count" style="margin-left:6px">${empEsc(m.cargaHoraria)}</span>`:''}</li>`).join('')}</ul></details>`;
+          <ul class="rm-children" style="border-left:0;padding-left:0">${arr.map(m => `<li>📄 <span>${hl(m.procedimento || '—')}</span>${m.tipo && m.tipo!=='Obrigatório' ? `<span class="ca-tag${m.tipo==='Básico'?' nivel-basico':''}">${empEsc(m.tipo)}</span>` : ''}${m.cargaHoraria?`<span class="rm-count" style="margin-left:6px">${empEsc(m.cargaHoraria)}</span>`:''}</li>`).join('')}</ul></details>`;
       }).join('') : '<div class="empty" style="padding:10px">Nenhum procedimento.</div>');
       body.querySelector('[data-rm-tree-track]')?.addEventListener('click', ev => openRoleEmployeeTrackingModal(decodeURIComponent(ev.currentTarget.dataset.rmTreeTrack)));
       body.querySelectorAll('[data-rm-tree-emp]').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); openRoleEmployeeTrackingModal(decodeURIComponent(b.dataset.rmCargoEmp), b.dataset.rmTreeEmp); }));
@@ -9097,19 +9098,22 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     openModal(`
       <h3>Procedimentos do cargo: ${cargo}</h3>
       <div style="font-size:12px;color:var(--ink-dim);margin-bottom:14px;">${procedimentos.length} procedimento${procedimentos.length === 1 ? '' : 's'} vinculado${procedimentos.length === 1 ? '' : 's'} · ${funcionarios.length} funcionário${funcionarios.length === 1 ? '' : 's'} com este cargo.</div>
-      ${procedimentos.length > 8 ? `<div class="field" style="margin:0 0 10px"><label>Pesquisar procedimento neste cargo</label><input id="role-proc-modal-search" type="search" placeholder="Código ou nome do procedimento..."></div>` : ""}<div class="role-procedure-toolbar"><button type="button" class="btn secondary" data-role-pdf>📄 Salvar em PDF</button><button type="button" class="btn" data-role-employees>👥 Vincular e acompanhar funcionários</button></div>
+      ${procedimentos.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 10px">${procedimentos.length > 8 ? `<div class="field" style="margin:0;flex:1 1 260px"><label>Pesquisar procedimento neste cargo</label><input id="role-proc-modal-search" type="search" placeholder="Código ou nome do procedimento..."></div>` : ""}<div class="field" style="margin:0;flex:0 0 200px"><label>Tipo</label><select id="role-proc-modal-tipo"><option value="">Todos os tipos</option>${[...new Set(procedimentos.map(m => m.tipo || 'Obrigatório'))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(t => `<option value="${empEsc(t)}">${empEsc(t)} (${procedimentos.filter(m => (m.tipo || 'Obrigatório') === t).length})</option>`).join('')}</select></div></div>` : ""}<div class="role-procedure-toolbar"><button type="button" class="btn secondary" data-role-pdf>📄 Salvar em PDF</button><button type="button" class="btn" data-role-employees>👥 Vincular e acompanhar funcionários</button></div>
       ${procedimentos.length ? `<div class="table-wrap"><table>
         <thead><tr><th>Procedimento / Treinamento</th><th>Tipo</th><th>Carga Horária</th><th>Periodicidade</th><th>Detalhamento</th>${allowActions ? '<th>Ações</th>' : ''}</tr></thead>
-        <tbody>${procedimentos.map(m=>`<tr><td><strong>${m.procedimento || '—'}</strong></td><td><span class="ca-tag">${m.tipo || 'Obrigatório'}</span></td><td>${m.cargaHoraria || '—'}</td><td>${m.reciclagemMeses ? m.reciclagemMeses + ' meses' : 'Não se aplica'}</td><td style="font-size:12px;color:var(--ink-dim);">${m.descricao || '—'}</td>${allowActions ? `<td><div style="display:flex;gap:10px;flex-wrap:wrap;"><button type="button" class="action-link" data-modal-edit-matrix="${m.id}">Editar</button><button type="button" class="action-link danger-link" data-modal-del-matrix="${m.id}">Remover</button></div></td>` : ''}</tr>`).join('')}</tbody>
+        <tbody>${procedimentos.map(m=>`<tr data-tipo="${empEsc(m.tipo || 'Obrigatório')}"><td><strong>${m.procedimento || '—'}</strong></td><td><span class="ca-tag${m.tipo === 'Básico' ? ' nivel-basico' : ''}">${m.tipo || 'Obrigatório'}</span></td><td>${m.cargaHoraria || '—'}</td><td>${m.reciclagemMeses ? m.reciclagemMeses + ' meses' : 'Não se aplica'}</td><td style="font-size:12px;color:var(--ink-dim);">${m.descricao || '—'}</td>${allowActions ? `<td><div style="display:flex;gap:10px;flex-wrap:wrap;"><button type="button" class="action-link" data-modal-edit-matrix="${m.id}">Editar</button><button type="button" class="action-link danger-link" data-modal-del-matrix="${m.id}">Remover</button></div></td>` : ''}</tr>`).join('')}</tbody>
       </table></div>` : '<div class="empty">Nenhum procedimento vinculado a este cargo.</div>'}
       <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Fechar</button></div>
     `, ov => {
       ov.querySelector('.modal')?.classList.add('role-procedures-modal');
-      ov.querySelector('#role-proc-modal-search')?.addEventListener('input', e => {
-        const semAcento = v => String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-        const q = semAcento(e.target.value);
-        ov.querySelectorAll('.table-wrap tbody tr').forEach(tr => { tr.style.display = !q || semAcento(tr.cells[0]?.textContent).includes(q) ? '' : 'none'; });
-      });
+      const semAcento = v => String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+      const filtrarProcs = () => {
+        const q = semAcento(ov.querySelector('#role-proc-modal-search')?.value);
+        const tipo = ov.querySelector('#role-proc-modal-tipo')?.value || '';
+        ov.querySelectorAll('.table-wrap tbody tr').forEach(tr => { tr.style.display = (!q || semAcento(tr.cells[0]?.textContent).includes(q)) && (!tipo || tr.dataset.tipo === tipo) ? '' : 'none'; });
+      };
+      ov.querySelector('#role-proc-modal-search')?.addEventListener('input', filtrarProcs);
+      ov.querySelector('#role-proc-modal-tipo')?.addEventListener('change', filtrarProcs);
       ov.querySelector('[data-role-pdf]')?.addEventListener('click',()=>printRoleProceduresPdf(cargo));
       ov.querySelector('[data-role-employees]')?.addEventListener('click',()=>openRoleEmployeeTrackingModal(cargo));
       ov.querySelectorAll('[data-modal-edit-matrix]').forEach(btn=>btn.addEventListener('click',()=>openRoleMatrixModal(btn.dataset.modalEditMatrix)));
