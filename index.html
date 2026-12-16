@@ -8953,8 +8953,14 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <script>window.__REL=${relJson};document.getElementById("rel-dl").onclick=(${__relBaixarPdf.toString()});<\/script></body></html>`);
     w.document.close();
   }
-  function printRoleProceduresPdf(cargo, employeeId=''){
-    const procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo);
+  function printRoleProceduresPdf(cargo, employeeId='', filtro={}){
+    // filtro: { tipo, q } da janela "Procedimentos do cargo" (o PDF sai como a lista filtrada).
+    const semAcentoPdf = v => String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+    const fTipo = filtro.tipo || '', fQ = semAcentoPdf(filtro.q);
+    const procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo
+      && (!fTipo || (m.tipo || 'Obrigatório') === fTipo)
+      && (!fQ || semAcentoPdf(m.procedimento).includes(fQ)));
+    const filtroTxt = [fTipo ? `Tipo: <strong>${empEsc(fTipo)}</strong>` : '', filtro.q ? `Pesquisa: <strong>${empEsc(filtro.q)}</strong>` : ''].filter(Boolean).join(' · ');
     const funcionarios = (state.employees || []).filter(e => String(e.cargo || '').trim() === cargo && (!employeeId || e.id === employeeId));
     const funcionarioSelecionado = employeeId ? funcionarios[0] : null;
     const w = window.open('', '_blank');
@@ -8968,7 +8974,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     })).join('');
     w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Matriz - ${cargo}</title><style>
       body{font-family:Arial,sans-serif;color:#202124;margin:24px}h1{font-size:22px;margin:0 0 5px}h2{font-size:16px;margin:24px 0 8px}.meta{color:#666;font-size:12px;margin-bottom:18px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #bbb;padding:7px;text-align:left;vertical-align:top}th{background:#eee}@page{size:landscape;margin:10mm}@media print{button{display:none}}
-      </style></head><body>${reportLogoImgTag(84, "treino-acompanhamento")}<h1>Relatório de Acompanhamento de Procedimentos</h1><div class="meta">Cargo: <strong>${cargo}</strong>${funcionarioSelecionado?` · Funcionário: <strong>${funcionarioSelecionado.nome||'—'}</strong> · Matrícula: <strong>${funcionarioSelecionado.matricula||'—'}</strong>`:' · Todos os funcionários'} · Emitido em ${new Date().toLocaleString('pt-BR')}</div>
+      </style></head><body>${reportLogoImgTag(84, "treino-acompanhamento")}<h1>Relatório de Acompanhamento de Procedimentos</h1><div class="meta">Cargo: <strong>${cargo}</strong>${filtroTxt ? ` · ${filtroTxt} · ${procedimentos.length} procedimento${procedimentos.length === 1 ? '' : 's'}` : ''}${funcionarioSelecionado?` · Funcionário: <strong>${funcionarioSelecionado.nome||'—'}</strong> · Matrícula: <strong>${funcionarioSelecionado.matricula||'—'}</strong>`:' · Todos os funcionários'} · Emitido em ${new Date().toLocaleString('pt-BR')}</div>
       <h2>Procedimentos vinculados</h2><table><thead><tr><th>Procedimento</th><th>Tipo</th><th>Carga</th><th>Periodicidade</th><th>Detalhamento</th></tr></thead><tbody>${procedureRows||'<tr><td colspan="5">Nenhum procedimento.</td></tr>'}</tbody></table>
       <h2>Acompanhamento dos funcionários</h2><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Procedimento</th><th>Situação</th><th>Realizado em</th><th>Próxima realização</th></tr></thead><tbody>${employeeRows||'<tr><td colspan="6">Nenhum funcionário deste cargo.</td></tr>'}</tbody></table>
       <script>window.onload=()=>setTimeout(()=>window.print(),250);<\/script></body></html>`);
@@ -9114,7 +9120,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       };
       ov.querySelector('#role-proc-modal-search')?.addEventListener('input', filtrarProcs);
       ov.querySelector('#role-proc-modal-tipo')?.addEventListener('change', filtrarProcs);
-      ov.querySelector('[data-role-pdf]')?.addEventListener('click',()=>printRoleProceduresPdf(cargo));
+      ov.querySelector('[data-role-pdf]')?.addEventListener('click',()=>printRoleProceduresPdf(cargo, '', { tipo: ov.querySelector('#role-proc-modal-tipo')?.value || '', q: ov.querySelector('#role-proc-modal-search')?.value || '' }));
       ov.querySelector('[data-role-employees]')?.addEventListener('click',()=>openRoleEmployeeTrackingModal(cargo));
       ov.querySelectorAll('[data-modal-edit-matrix]').forEach(btn=>btn.addEventListener('click',()=>openRoleMatrixModal(btn.dataset.modalEditMatrix)));
       ov.querySelectorAll('[data-modal-del-matrix]').forEach(btn => btn.addEventListener('click', async () => {
