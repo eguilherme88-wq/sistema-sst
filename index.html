@@ -8915,29 +8915,32 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   // Relatório a partir da tela de acompanhamento: mesmas linhas, filtro e valores
   // (inclusive marcações ainda não salvas).
-  function printRoleComplianceFromScreen(ov, cargo){
-    const E = empEsc, sel = ov.querySelector('#role-employee-filter'), empId = sel?.value || '';
+  // Matriz Catarinense = procedimentos com "JV" no nome/código; os demais = Matriz Corporativo.
+  const procEhJV = nome => /(^|[^A-Za-z0-9])JV([^A-Za-z0-9]|$)/i.test(String(nome||''));
+  const MATRIZ_NOMES = { catarinense: 'Matriz Catarinense', corporativo: 'Matriz Corporativo' };
+  function printRoleComplianceFromScreen(ov, cargo, matriz=''){
+    const E = empEsc, matrizNome = MATRIZ_NOMES[matriz] || '', sel = ov.querySelector('#role-employee-filter'), empId = sel?.value || '';
     const emp = empId ? (state.employees||[]).find(e => e.id === empId) : null;
     const tipoPorId = new Map((state.roleMatrix||[]).map(m => [m.id, m.tipo]));
     const rows = [...ov.querySelectorAll('[data-compliance-row]')].filter(r => r.style.display !== 'none').map(r => {
       const c = r.cells, done = r.querySelector('.compliance-done').checked, d = r.querySelector('.compliance-date').value;
       const tipo = (tipoPorId.get(r.dataset.matrixId) || 'Obrigatório');
       return { nome: c[0].querySelector('strong')?.textContent || '', setor: c[0].querySelector('.muted')?.textContent || '', mat: c[1].textContent, proc: c[2].textContent, tipo, done, d, prox: r.querySelector('.compliance-next').textContent };
-    });
-    if(!rows.length){ alert('Não há linhas para o relatório neste filtro.'); return; }
+    }).filter(x => !matriz || (matriz === 'catarinense' ? procEhJV(x.proc) : !procEhJV(x.proc)));
+    if(!rows.length){ alert(`Não há procedimentos${matrizNome?` da ${matrizNome}`:''} para o relatório neste filtro.`); return; }
     const feitos = rows.filter(x => x.done).length, pend = rows.length - feitos, pct = Math.round(feitos / rows.length * 100);
     const naoSalvo = [...ov.querySelectorAll('[data-compliance-row]')].some(r => { const done = r.querySelector('.compliance-done').checked, d = r.querySelector('.compliance-date').value; return `${done?'1':'0'}|${done?d:''}` !== r.dataset.ini; });
     const porFunc = new Map(); rows.forEach(x => { const k = x.nome + '|' + x.mat; if(!porFunc.has(k)) porFunc.set(k, { nome:x.nome, mat:x.mat, setor:x.setor, t:0, f:0 }); const g = porFunc.get(k); g.t++; if(x.done) g.f++; });
     const w = window.open('', '_blank'); if(!w){ alert('O navegador bloqueou a janela do PDF. Permita pop-ups e tente novamente.'); return; }
     const agora = new Date();
-    const metaTxt = `Cargo: ${cargo} · ${emp?`Funcionário: ${emp.nome} · Matrícula: ${emp.matricula||'—'}${emp.setor?` · Setor: ${emp.setor}`:''}`:'Todos os funcionários'}`;
-    const rel = { titulo: 'Relatório de Acompanhamento de Procedimentos', meta: metaTxt, naoSalvo, total: rows.length, feitos, pend, pct,
+    const metaTxt = `${matrizNome?matrizNome+' · ':''}Cargo: ${cargo} · ${emp?`Funcionário: ${emp.nome} · Matrícula: ${emp.matricula||'—'}${emp.setor?` · Setor: ${emp.setor}`:''}`:'Todos os funcionários'}`;
+    const rel = { titulo: 'Relatório de Acompanhamento de Procedimentos' + (matrizNome ? ' · ' + matrizNome : ''), meta: metaTxt, naoSalvo, total: rows.length, feitos, pend, pct,
       emitido: `Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}${currentUser?.name?` por ${currentUser.name}`:''}`,
       resumo: [...porFunc.values()].map(g => [g.nome, g.mat, g.setor, String(g.f), String(g.t-g.f), Math.round(g.f/g.t*100)+'%']),
       linhas: rows.map(x => [x.nome + (x.setor?`\n${x.setor}`:''), x.mat, x.proc, x.tipo, x.done?'Sim':'Não', x.done&&x.d?fmtDate(x.d):'—', x.prox]),
-      arquivo: `Acompanhamento - ${(emp?emp.nome:cargo).replace(/[\\/:*?"<>|]+/g,'-')}.pdf` };
+      arquivo: `Acompanhamento${matrizNome?' - '+matrizNome:''} - ${(emp?emp.nome:cargo).replace(/[\\/:*?"<>|]+/g,'-')}.pdf` };
     const relJson = JSON.stringify(rel).replace(/</g,'\\u003c');
-    w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Acompanhamento - ${E(cargo)}${emp?` - ${E(emp.nome)}`:''}</title><style>
+    w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Acompanhamento${matrizNome?` - ${E(matrizNome)}`:''} - ${E(cargo)}${emp?` - ${E(emp.nome)}`:''}</title><style>
       *{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,sans-serif;color:#202124;margin:24px}h1{font-size:20px;margin:6px 0 4px}h2{font-size:14px;margin:18px 0 8px}.meta{color:#555;font-size:12px;margin-bottom:12px}
       table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #bbb;padding:6px;text-align:left;vertical-align:top}th{background:#eee}tr{break-inside:avoid}thead{display:table-header-group}
       .res{display:flex;gap:10px;margin:8px 0 4px}.res div{flex:1;border:1px solid #ccc;border-radius:6px;padding:8px 10px}.res b{display:block;font-size:18px}.ok{color:#2e7d32;font-weight:700}.pd{color:#b45309;font-weight:700}.nv{display:inline-block;padding:1px 6px;border-radius:3px;font-weight:700;background:#f5b700;color:#1d2329}.nv.b{background:#2e9e5b;color:#fff}
@@ -8946,8 +8949,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       @page{size:landscape;margin:10mm}@media print{body{margin:0}.rel-bar{display:none}}</style></head><body>
       <div class="rel-bar"><button class="pri" id="rel-dl">⬇️ Baixar PDF</button><button onclick="window.print()">🖨️ Imprimir</button><small>"Baixar PDF" salva o arquivo direto na pasta Downloads.</small></div>
       ${reportLogoImgTag(70, "treino-acompanhamento")}
-      <h1>Relatório de Acompanhamento de Procedimentos</h1>
-      <div class="meta">Cargo: <strong>${E(cargo)}</strong> · ${emp?`Funcionário: <strong>${E(emp.nome)}</strong> · Matrícula: <strong>${E(emp.matricula||'—')}</strong>${emp.setor?` · Setor: <strong>${E(emp.setor)}</strong>`:''}`:'Todos os funcionários'} · Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}${currentUser?.name?` por ${E(currentUser.name)}`:''}</div>
+      <h1>Relatório de Acompanhamento de Procedimentos${matrizNome?` · ${E(matrizNome)}`:''}</h1>
+      <div class="meta">${matrizNome?`Matriz: <strong>${E(matrizNome)}</strong> · `:''}Cargo: <strong>${E(cargo)}</strong> · ${emp?`Funcionário: <strong>${E(emp.nome)}</strong> · Matrícula: <strong>${E(emp.matricula||'—')}</strong>${emp.setor?` · Setor: <strong>${E(emp.setor)}</strong>`:''}`:'Todos os funcionários'} · Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}${currentUser?.name?` por ${E(currentUser.name)}`:''}</div>
       ${naoSalvo?'<div class="aviso">⚠️ Este relatório inclui marcações feitas na tela que ainda não foram salvas no sistema.</div>':''}
       <div class="res"><div>Procedimentos<b>${rows.length}</b></div><div>Realizados<b class="ok">${feitos}</b></div><div>Pendentes<b class="pd">${pend}</b></div><div>Cumprimento<b>${pct}%</b><div class="bar"><i style="width:${pct}%"></i></div></div></div>
       ${porFunc.size > 1 ? `<h2>Resumo por funcionário</h2><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Setor</th><th>Realizados</th><th>Pendentes</th><th>Cumprimento</th></tr></thead><tbody>${[...porFunc.values()].map(g=>`<tr><td>${E(g.nome)}</td><td>${E(g.mat)}</td><td>${E(g.setor)}</td><td>${g.f}</td><td>${g.t-g.f}</td><td>${Math.round(g.f/g.t*100)}%</td></tr>`).join('')}</tbody></table>` : ''}
@@ -8995,7 +8998,10 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <div style="font-size:12px;color:var(--ink-dim);margin-bottom:14px;">Os funcionários abaixo foram selecionados automaticamente porque possuem este cargo. Marque os procedimentos já realizados e informe a data.</div>
       ${funcionarios.length ? `<div class="role-procedure-toolbar" style="align-items:flex-end;justify-content:space-between;">
         <div class="field" style="margin:0;min-width:300px;flex:1;max-width:520px;"><label>Filtrar por funcionário</label><select id="role-employee-filter"><option value="">Todos os funcionários</option>${funcionarios.map(emp=>`<option value="${emp.id}">${emp.nome||'—'} · Matrícula ${emp.matricula||'—'}</option>`).join('')}</select></div>
-        <button type="button" class="btn secondary" id="role-compliance-pdf">📄 Gerar relatório PDF</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn secondary" id="role-compliance-pdf-cat" title="Procedimentos com JV">📄 Matriz Catarinense <span class="role-matriz-count" style="display:inline-block;min-width:22px;padding:1px 8px;margin-left:4px;border-radius:99px;background:var(--amber,#e5a100);color:#fff;font-weight:700;">${procedimentos.filter(p=>procEhJV(p.procedimento)).length}</span></button>
+          <button type="button" class="btn secondary" id="role-compliance-pdf-corp" title="Demais procedimentos (sem JV)">📄 Matriz Corporativo <span class="role-matriz-count" style="display:inline-block;min-width:22px;padding:1px 8px;margin-left:4px;border-radius:99px;background:var(--amber,#e5a100);color:#fff;font-weight:700;">${procedimentos.filter(p=>!procEhJV(p.procedimento)).length}</span></button>
+        </div>
       </div>` : ''}
       <form id="role-compliance-form">
         ${funcionarios.length && procedimentos.length ? `<div class="role-bulk-bar" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:12px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);">
@@ -9077,7 +9083,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       };
       employeeFilter?.addEventListener('change',applyEmployeeFilter);
       if(empSel && employeeFilter && [...employeeFilter.options].some(o=>o.value===empSel)) employeeFilter.value=empSel;
-      ov.querySelector('#role-compliance-pdf')?.addEventListener('click',()=>printRoleComplianceFromScreen(ov,cargo));
+      ov.querySelector('#role-compliance-pdf-cat')?.addEventListener('click',()=>printRoleComplianceFromScreen(ov,cargo,'catarinense'));
+      ov.querySelector('#role-compliance-pdf-corp')?.addEventListener('click',()=>printRoleComplianceFromScreen(ov,cargo,'corporativo'));
       applyEmployeeFilter();
       ov.querySelector('[data-back-role-procedures]')?.addEventListener('click',()=>openRoleProceduresModal(cargo));
       ov.querySelector('#role-compliance-form')?.addEventListener('submit',async e=>{
