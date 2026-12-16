@@ -7640,7 +7640,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <div><button class="btn secondary" id="role-matrix-clear">🧹 Limpar</button></div>
         </div>
         ${inativosOcultos ? `<div class="note" style="margin:0 16px 14px">🚫 ${roleMatrixInactiveCodes().size} procedimento${roleMatrixInactiveCodes().size===1?'':'s'} inativo${roleMatrixInactiveCodes().size===1?'':'s'} no Cadastro de Procedimentos não ${roleMatrixInactiveCodes().size===1?'aparece':'aparecem'} na matriz (${inativosOcultos.toLocaleString('pt-BR')} vínculo${inativosOcultos===1?'':'s'} oculto${inativosOcultos===1?'':'s'}). Reative o procedimento para voltar a exibi-lo.</div>` : ''}
-        ${qProc ? `<div class="note" style="margin:0 16px 14px">Mostrando os cargos que têm o procedimento pesquisado. A coluna "Procedimentos vinculados" continua mostrando o total do cargo.</div>` : ''}
+        ${qProc ? `<div class="note" style="margin:0 16px 14px">Mostrando os cargos que têm o procedimento pesquisado. As colunas de procedimentos (local e corporativos) continuam mostrando o total do cargo.</div>` : ''}
       </div>
       <div class="panel">
         ${view==='arvore' ? (listaFiltrada.length ? renderRoleMatrixTree(listaFiltrada, qProc, normalizeText, root.dataset.rmTreeBy || 'setor') : '<div class="empty">Nenhum cargo encontrado para esta pesquisa.</div>') : listaFiltrada.length ? renderRoleMatrixTable(listaFiltrada, checkPermission("Administrador")) : (all.length ? '<div class="empty">Nenhum cargo encontrado para esta pesquisa.</div>' : renderRoleMatrixTable(all, false))}
@@ -8553,12 +8553,17 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     });
   }
 
+  // Matriz Catarinense / Local = procedimentos com "JV" no nome/código; os demais = Matriz Corporativo.
+  function procEhJV(nome){ return /(^|[^A-Za-z0-9])JV([^A-Za-z0-9]|$)/i.test(String(nome||'')); }
+  const ROLE_MATRIZ_FILTRO = { local: { nome: 'Procedimentos local', ok: m => procEhJV(m.procedimento) }, corporativo: { nome: 'Procedimentos corporativos', ok: m => !procEhJV(m.procedimento) } };
   function renderRoleMatrixTable(list, allowActions=false){
     if(!list || list.length === 0) return `<div class="empty">Nenhum procedimento por função mapeado na matriz.</div>`;
     const cargos = [...new Set(list.map(m => String(m.cargo || '').trim()).filter(Boolean))]
       .sort((a,b) => a.localeCompare(b, 'pt-BR'));
     const totais = new Map();
-    list.forEach(m => { const c = String(m.cargo || '').trim(); totais.set(c, (totais.get(c) || 0) + 1); });
+    const totLocal = new Map(), totCorp = new Map();
+    list.forEach(m => { const c = String(m.cargo || '').trim(); totais.set(c, (totais.get(c) || 0) + 1); const t = procEhJV(m.procedimento) ? totLocal : totCorp; t.set(c, (t.get(c) || 0) + 1); });
+    const linkMatriz = (cargo, n, matriz) => n ? `<button type="button" class="action-link" data-view-role-procedures="${encodeURIComponent(cargo)}" data-role-matriz="${matriz}" title="Ver somente os ${ROLE_MATRIZ_FILTRO[matriz].nome.toLowerCase()} deste cargo" style="font-weight:700;">${n} procedimento${n === 1 ? '' : 's'}</button>` : `<span style="color:var(--ink-dim);">— nenhum</span>`;
     // Mesma regra da tela "Funcionários vinculados": cargo do funcionário igual ao cargo da matriz.
     const funcs = new Map();
     (state.employees || []).forEach(e => { const c = String(e.cargo || '').trim(); if(c) funcs.set(c, (funcs.get(c) || 0) + 1); });
@@ -8568,7 +8573,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         <button type="button" class="btn secondary" id="rm-remove-selected" style="margin-left:auto;" disabled>🗑️ Remover selecionados</button>
       </div>` : ''}
       <table>
-        <thead><tr>${allowActions?'<th style="width:44px"><input type="checkbox" id="rm-sel-all" title="Selecionar todos os cargos listados" style="width:auto;cursor:pointer"></th>':''}<th>Cargo / Função</th><th>Funcionários vinculados</th><th>Procedimentos vinculados</th><th>Procedimentos</th>${allowActions?'<th>Ações</th>':''}</tr></thead>
+        <thead><tr>${allowActions?'<th style="width:44px"><input type="checkbox" id="rm-sel-all" title="Selecionar todos os cargos listados" style="width:auto;cursor:pointer"></th>':''}<th>Cargo / Função</th><th>Funcionários vinculados</th><th>Procedimentos local</th><th>Procedimentos corporativos</th><th>Procedimentos</th>${allowActions?'<th>Ações</th>':''}</tr></thead>
         <tbody>
           ${cargos.map(cargo=>{
             const total = totais.get(cargo) || 0;
@@ -8577,8 +8582,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
               ${allowActions?`<td><input type="checkbox" class="rm-sel" data-rm-sel="${encodeURIComponent(cargo)}" style="width:auto;cursor:pointer" aria-label="Selecionar ${empEsc(cargo)}"></td>`:''}
               <td><strong>${cargo}</strong></td>
               <td>${(() => { const n = funcs.get(cargo) || 0; return n ? `<button type="button" class="action-link" data-role-emp-count="${encodeURIComponent(cargo)}" title="Ver os funcionários deste cargo" style="font-weight:700;">👥 ${n} funcionário${n===1?'':'s'}</button>` : `<span style="color:var(--ink-dim);">— nenhum</span>`; })()}</td>
-              <td>${total} procedimento${total === 1 ? '' : 's'}</td>
-              <td><button type="button" class="btn secondary" data-view-role-procedures="${encodeURIComponent(cargo)}">👁️ Ver procedimentos</button></td>
+              <td>${linkMatriz(cargo, totLocal.get(cargo) || 0, 'local')}</td>
+              <td>${linkMatriz(cargo, totCorp.get(cargo) || 0, 'corporativo')}</td>
+              <td><button type="button" class="btn secondary" data-view-role-procedures="${encodeURIComponent(cargo)}" title="${total} procedimento${total === 1 ? '' : 's'} no total">👁️ Ver procedimentos</button></td>
               ${allowActions?`<td><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn secondary" data-edit-role-cargo="${encodeURIComponent(cargo)}">✏️ Editar</button></div></td>`:''}
             </tr>
           `;}).join("")}
@@ -8915,8 +8921,6 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   // Relatório a partir da tela de acompanhamento: mesmas linhas, filtro e valores
   // (inclusive marcações ainda não salvas).
-  // Matriz Catarinense = procedimentos com "JV" no nome/código; os demais = Matriz Corporativo.
-  const procEhJV = nome => /(^|[^A-Za-z0-9])JV([^A-Za-z0-9]|$)/i.test(String(nome||''));
   const MATRIZ_NOMES = { catarinense: 'Matriz Catarinense', corporativo: 'Matriz Corporativo' };
   function printRoleComplianceFromScreen(ov, cargo, matriz=''){
     const E = empEsc, matrizNome = MATRIZ_NOMES[matriz] || '', sel = ov.querySelector('#role-employee-filter'), empId = sel?.value || '';
@@ -8964,10 +8968,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     // filtro: { tipo, q } da janela "Procedimentos do cargo" (o PDF sai como a lista filtrada).
     const semAcentoPdf = v => String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
     const fTipo = filtro.tipo || '', fQ = semAcentoPdf(filtro.q);
+    const mfPdf = ROLE_MATRIZ_FILTRO[filtro.matriz];
     const procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo
+      && (!mfPdf || mfPdf.ok(m))
       && (!fTipo || (m.tipo || 'Obrigatório') === fTipo)
       && (!fQ || semAcentoPdf(m.procedimento).includes(fQ)));
-    const filtroTxt = [fTipo ? `Tipo: <strong>${empEsc(fTipo)}</strong>` : '', filtro.q ? `Pesquisa: <strong>${empEsc(filtro.q)}</strong>` : ''].filter(Boolean).join(' · ');
+    const filtroTxt = [mfPdf ? `Matriz: <strong>${empEsc(mfPdf.nome)}</strong>` : '', fTipo ? `Tipo: <strong>${empEsc(fTipo)}</strong>` : '', filtro.q ? `Pesquisa: <strong>${empEsc(filtro.q)}</strong>` : ''].filter(Boolean).join(' · ');
     const funcionarios = (state.employees || []).filter(e => String(e.cargo || '').trim() === cargo && (!employeeId || e.id === employeeId));
     const funcionarioSelecionado = employeeId ? funcionarios[0] : null;
     const w = window.open('', '_blank');
@@ -9108,12 +9114,13 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     });
   }
 
-  function openRoleProceduresModal(cargo){
-    const procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo);
+  function openRoleProceduresModal(cargo, matriz=''){
+    const mf = ROLE_MATRIZ_FILTRO[matriz];
+    const procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo && (!mf || mf.ok(m)));
     const funcionarios = (state.employees || []).filter(e => String(e.cargo || '').trim() === cargo);
     const allowActions = checkPermission("Administrador");
     openModal(`
-      <h3>Procedimentos do cargo: ${cargo}</h3>
+      <h3>${mf ? mf.nome : 'Procedimentos'} do cargo: ${cargo}</h3>
       <div style="font-size:12px;color:var(--ink-dim);margin-bottom:14px;">${procedimentos.length} procedimento${procedimentos.length === 1 ? '' : 's'} vinculado${procedimentos.length === 1 ? '' : 's'} · ${funcionarios.length} funcionário${funcionarios.length === 1 ? '' : 's'} com este cargo.</div>
       ${procedimentos.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 10px">${procedimentos.length > 8 ? `<div class="field" style="margin:0;flex:1 1 260px"><label>Pesquisar procedimento neste cargo</label><input id="role-proc-modal-search" type="search" placeholder="Código ou nome do procedimento..."></div>` : ""}<div class="field" style="margin:0;flex:0 0 200px"><label>Tipo</label><select id="role-proc-modal-tipo"><option value="">Todos os tipos</option>${[...new Set(procedimentos.map(m => m.tipo || 'Obrigatório'))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(t => `<option value="${empEsc(t)}">${empEsc(t)} (${procedimentos.filter(m => (m.tipo || 'Obrigatório') === t).length})</option>`).join('')}</select></div></div>` : ""}<div class="role-procedure-toolbar"><button type="button" class="btn secondary" data-role-pdf>📄 Salvar em PDF</button><button type="button" class="btn" data-role-employees>👥 Vincular e acompanhar funcionários</button></div>
       ${procedimentos.length ? `<div class="table-wrap"><table>
@@ -9131,7 +9138,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       };
       ov.querySelector('#role-proc-modal-search')?.addEventListener('input', filtrarProcs);
       ov.querySelector('#role-proc-modal-tipo')?.addEventListener('change', filtrarProcs);
-      ov.querySelector('[data-role-pdf]')?.addEventListener('click',()=>printRoleProceduresPdf(cargo, '', { tipo: ov.querySelector('#role-proc-modal-tipo')?.value || '', q: ov.querySelector('#role-proc-modal-search')?.value || '' }));
+      ov.querySelector('[data-role-pdf]')?.addEventListener('click',()=>printRoleProceduresPdf(cargo, '', { matriz, tipo: ov.querySelector('#role-proc-modal-tipo')?.value || '', q: ov.querySelector('#role-proc-modal-search')?.value || '' }));
       ov.querySelector('[data-role-employees]')?.addEventListener('click',()=>openRoleEmployeeTrackingModal(cargo));
       ov.querySelectorAll('[data-modal-edit-matrix]').forEach(btn=>btn.addEventListener('click',()=>openRoleMatrixModal(btn.dataset.modalEditMatrix)));
       ov.querySelectorAll('[data-modal-del-matrix]').forEach(btn => btn.addEventListener('click', async () => {
@@ -19628,7 +19635,7 @@ function renderPcmsoDash(root){
     root.querySelector("#btn-integracao-ac")?.addEventListener("click", openIntegracaoACModal);
     root.querySelector("#btn-new-role-matrix")?.addEventListener("click", ()=>openRoleMatrixModal());
     root.querySelectorAll("[data-view-role-procedures]").forEach(b => b.addEventListener("click", e => {
-      openRoleProceduresModal(decodeURIComponent(e.currentTarget.dataset.viewRoleProcedures));
+      openRoleProceduresModal(decodeURIComponent(e.currentTarget.dataset.viewRoleProcedures), e.currentTarget.dataset.roleMatriz || '');
     }));
     root.querySelectorAll("[data-edit-role-cargo]").forEach(b=>b.addEventListener("click",e=>{
       const cargo=decodeURIComponent(e.currentTarget.dataset.editRoleCargo);
