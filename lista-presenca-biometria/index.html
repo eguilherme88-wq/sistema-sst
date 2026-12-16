@@ -713,6 +713,20 @@ function renderPainel(){
       <td><button class="btn sm acc" data-perm="presenca" onclick="novaListaPara('${esc(t.id)}')">Abrir lista</button></td></tr>`; }).join('') + '</table>'
     : `<div class="card-b muted" style="text-align:center">Nenhum treinamento encontrado em ${ano}.</div>`;
 }
+/* Carga horária -> minutos. "0.30"/"1.15" (2 casas, < 60) = horas.minutos; "1.5"/"2" = horas decimais. */
+function cargaMin(c){
+  const v = String(c ?? '').replace(/[^\d.,]/g, '').replace(',', '.'), m = v.match(/^(\d+)(?:\.(\d+))?$/);
+  if(!m) return 0;
+  if(m[2] && m[2].length === 2 && +m[2] < 60) return +m[1] * 60 + +m[2];
+  return Math.round(parseFloat(v) * 60);
+}
+/* Hora término = hora início + carga horária do treinamento selecionado */
+function calcFim(){
+  const t = getT($('pTrein').value), ini = $('pIni').value, min = t ? cargaMin(t.carga) : 0;
+  if(!ini || !min) return;
+  const [h, mi] = ini.split(':').map(Number), tot = (h * 60 + mi + min) % 1440;
+  $('pFim').value = String(Math.floor(tot / 60)).padStart(2, '0') + ':' + String(tot % 60).padStart(2, '0');
+}
 function novaListaPara(id){ if(!exigir('presenca')) return; abrirAba('presenca'); $('pTrein').value = id; $('pTrein').onchange(); }
 
 /* ============================ PRESENÇA ============================ */
@@ -727,7 +741,8 @@ function renderPresenca(){
     const l = ts.filter(t => t.ano === a && !t.foraPlano);
     return l.length ? `<optgroup label="Plano Anual ${a}">` + l.map(t => `<option value="${esc(t.id)}">${t.mes ? MES3[t.mes-1] + ' · ' : ''}${esc(t.codigo ? t.codigo + ' – ' : '')}${esc(t.titulo)}${t.carga ? ' (' + esc(t.carga) + 'h)' : ''}</option>`).join('') + '</optgroup>' : ''; }).join('');
   $('pTrein').value = sel;
-  $('pTrein').onchange = () => { const t = getT($('pTrein').value); if(t){ $('pInstr').value = t.instrutor || $('pInstr').value; if(t.data) $('pData').value = t.data; } };
+  $('pTrein').onchange = () => { const t = getT($('pTrein').value); if(t){ $('pInstr').value = t.instrutor || $('pInstr').value; if(t.data) $('pData').value = t.data; } calcFim(); };
+  $('pIni').oninput = $('pIni').onchange = calcFim;
   if(!$('pData').value) $('pData').value = hoje();
   const ab = db.sessions.filter(s => s.status === 'aberta');
   $('sessoesAbertas').innerHTML = ab.length ? `<div class="card"><div class="card-h">⏳ Listas em andamento</div><table><tr><th>Treinamento</th><th>Data</th><th>Presentes</th><th></th></tr>` +
