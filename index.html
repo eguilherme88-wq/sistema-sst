@@ -3336,7 +3336,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       try {
         const perfil = await window.partnerAuth.entrar(userInp, passInp);
         const ok = await entrarComPerfil(perfil, false);
-        if(ok && !perfil.mustChangePassword) setTimeout(() => maybeOfferBiometricLogin(currentUser.id), 400);
+        if(ok && !perfil.mustChangePassword) setTimeout(() => { if(currentUser) maybeOfferBiometricLogin(currentUser.id); }, 400);
       } catch(err) {
         const e2 = document.getElementById("login-error");
         if(e2){ e2.style.display = "block"; e2.innerText = window.partnerAuth.mensagemErro(err); }
@@ -4026,7 +4026,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         await saveState();
         window.closeModal();
         render();
-        setTimeout(() => maybeOfferBiometricLogin(currentUser.id), 400);
+        setTimeout(() => { if(currentUser) maybeOfferBiometricLogin(currentUser.id); }, 400);
       });
     });
   }
