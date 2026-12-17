@@ -722,10 +722,34 @@
   .job-table th .ico{margin-right:5px;}
   .job-table .c-cargo{width:19%;}.job-table .c-desc{width:17%;}.job-table .c-setores{width:19%;}.job-table .c-procs{width:17%;}.job-table .c-pessoas{width:16%;}
   .job-procs b{display:block;font-size:13.5px;line-height:1.3}.job-procs small{display:block;color:var(--ink-dim);font-size:11.5px;margin:2px 0 6px}
-  .modal.job-proc-modal{max-width:1180px;width:calc(100vw - 32px);max-height:94vh}
+  .modal.job-proc-modal{max-width:1320px;width:calc(100vw - 32px);max-height:94vh}
   .job-proc-modal table{width:100%;min-width:0!important;table-layout:auto;font-size:13px}.job-proc-modal th,.job-proc-modal td{white-space:normal;overflow-wrap:anywhere;padding:7px 10px;vertical-align:middle}
   .job-proc-modal .jp-list{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
-  .job-proc-modal tr.jp-off td{opacity:.45;text-decoration:line-through}.job-table .c-acoes{width:104px;}
+  .job-proc-modal tr.jp-off td{opacity:.45;text-decoration:line-through}
+  .job-proc-modal .jp-duo{display:grid;grid-template-columns:minmax(0,1fr) 140px minmax(0,1.15fr);gap:14px;align-items:stretch}
+  .job-proc-modal .jp-col{display:flex;flex-direction:column;min-width:0}
+  .job-proc-modal .jp-col h4{margin:0 0 8px}.job-proc-modal .jp-col h4 small{font-weight:600;color:var(--ink-dim)}
+  .job-proc-modal .jp-col .jp-list{max-height:52vh;min-height:300px;flex:1}
+  .job-proc-modal .jp-filtros{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:8px;margin:0 0 8px}.job-proc-modal .jp-filtros .field{margin:0}
+  .job-proc-modal .jp-meio{display:flex;flex-direction:column;justify-content:center;gap:10px}
+  .job-proc-modal .jp-meio .btn{width:100%;justify-content:center}
+  .job-proc-modal .jp-duo table{table-layout:fixed;font-size:12.5px}
+  .job-proc-modal .jp-duo th,.job-proc-modal .jp-duo td{padding:6px 8px}
+  .job-proc-modal .jp-duo th:nth-child(1),.job-proc-modal .jp-duo td:nth-child(1){width:36px!important;text-align:center}
+  .job-proc-modal .jp-duo th:nth-child(4),.job-proc-modal .jp-duo td:nth-child(4){width:86px!important}
+  .job-proc-modal #jp-lista-d th:nth-child(3),.job-proc-modal #jp-lista-d td:nth-child(3){width:112px!important}
+  .job-proc-modal #jp-lista-a th:nth-child(3),.job-proc-modal #jp-lista-a td:nth-child(3){width:178px!important}
+  .job-proc-modal .jp-meio .btn{min-width:0;padding-left:8px;padding-right:8px;box-sizing:border-box}
+  .job-proc-modal tr.jp-sel td{background:rgba(37,99,235,.08)}
+  .job-proc-modal tbody tr{cursor:default;user-select:none}
+  .job-proc-modal .jp-mud{display:inline-block;margin-left:4px;padding:0 6px;border-radius:5px;font-size:10px;font-weight:700;background:rgba(100,116,139,.15);color:var(--ink-dim)}
+  .job-proc-modal .jp-flag{display:inline-flex;align-items:center;gap:4px;margin:0 6px 0 0;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:800;cursor:pointer;border:1px solid var(--line);color:var(--ink-dim)}
+  .job-proc-modal .jp-flag input{width:auto;margin:0}
+  .job-proc-modal .jp-flag.b.on{background:#2e9e5b;border-color:#2e9e5b;color:#fff}
+  .job-proc-modal .jp-flag.a.on{background:#f5b700;border-color:#f5b700;color:#1d2329}
+  .job-proc-modal .jp-nivel-todos{font-size:12px;color:var(--ink-dim);margin:0 0 8px}
+  .job-proc-modal .jp-nivel-todos button{border:1px solid var(--line);background:transparent;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;cursor:pointer;color:inherit}
+  @media (max-width:900px){.job-proc-modal .jp-duo{grid-template-columns:1fr}.job-proc-modal .jp-meio{flex-direction:row;flex-wrap:wrap}.job-proc-modal .jp-meio .btn{width:auto;flex:1}}.job-table .c-acoes{width:104px;}
   .job-desc{font-size:12.5px;line-height:1.5;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
   .job-desc.open{display:block;-webkit-line-clamp:unset;}
   .job-more{all:unset;cursor:pointer;margin-top:4px;font-size:11px;font-weight:700;color:var(--ink-dim);text-decoration:underline;display:inline-block;}
@@ -11673,53 +11697,135 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     return (state.employees||[]).filter(e => normalizeText(e.cargo||e.funcao) === key);
   }
   // Cadastro de Cargos · procedimentos do cargo conforme a Matriz de Procedimento por Função.
-  // Permite excluir vínculos (desmarcar) e incluir outros procedimentos do Cadastro de Procedimentos.
+  // Duas colunas: à esquerda os procedimentos que podem ser incluídos, à direita os
+  // vinculados (com o nível Básico/Avançado). As setas do meio incluem e desvinculam.
+  // Nada é gravado até clicar em Salvar.
   function openJobProceduresModal(cargo, onSaved){
     ensureProcedureCatalog();
     const E = empEsc, pode = checkPermission("Master"), key = normalizeText(cargo);
     const codeOf = m => normalizeText(m.procCodigo || String(m.procedimento||'').split(' - ')[0]);
-    const atuais = roleMatrixVisible().filter(m => normalizeText(String(m.cargo||'').trim()) === key)
-      .slice().sort((a,b) => String(a.procCodigo||a.procedimento).localeCompare(String(b.procCodigo||b.procedimento), 'pt-BR', {numeric:true}));
-    const jaTem = new Set(atuais.map(codeOf));
-    const disponiveis = (state.procedureCatalog||[]).filter(p => p.ativo !== false && !jaTem.has(normalizeText(p.codigo)))
-      .slice().sort((a,b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', {numeric:true}));
+    const cmp = (a,b) => String(a.label).localeCompare(String(b.label), 'pt-BR', {numeric:true});
     const ehLocal = (cod, nome) => procEhJV(cod) || procEhJV(nome);
+    const atuais = roleMatrixVisible().filter(m => normalizeText(String(m.cargo||'').trim()) === key);
+    // Um item por procedimento: "ligado" diz em que coluna está; "orig" é o vínculo já gravado.
+    const itens = new Map();
+    atuais.forEach(m => { const c = codeOf(m); if(itens.has(c)) return;
+      itens.set(c, { k:c, label:m.procedimento||m.procCodigo, local:ehLocal(m.procCodigo, m.procedimento), orig:m, cat:null, tipo:m.tipo||"Obrigatório", ligado:true, sel:false }); });
+    (state.procedureCatalog||[]).forEach(p => { const c = normalizeText(p.codigo), it = itens.get(c);
+      if(it){ it.cat = p; return; }
+      if(p.ativo === false) return;
+      itens.set(c, { k:c, label:procedureLabel(p), local:ehLocal(p.codigo, p.titulo), orig:null, cat:p, tipoCat:p.tipo || procedureTipoFromCode(p.codigo), tipo:"Básico", ligado:false, sel:false }); });
+    const lista = [...itens.values()].sort(cmp);
     const nvTag = t => { const c = t === "Básico" ? "background:#2e9e5b;color:#fff" : t === "Avançado" ? "background:#f5b700;color:#1d2329" : "background:#64748b;color:#fff"; return `<span style="display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:800;${c}">${E(t||"Obrigatório")}</span>`; };
     const mtTag = l => `<small style="color:var(--ink-dim);font-weight:700">${l?"Local":"Corporativo"}</small>`;
-    const filtros = id => `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 8px"><div class="field" style="margin:0;flex:1 1 260px"><label>Pesquisar</label><input type="search" data-jp-q="${id}" placeholder="Código ou nome do procedimento..."></div><div class="field" style="margin:0;flex:0 0 210px"><label>Matriz</label><select data-jp-m="${id}"><option value="">Local e corporativo</option><option value="local">Procedimento local (JV)</option><option value="corporativo">Procedimento corporativo</option></select></div>${id==='d'?`<div class="field" style="margin:0;flex:0 0 190px"><label>Nível dos incluídos</label><select id="jp-nivel"><option>Básico</option><option>Avançado</option><option>Obrigatório</option></select></div>`:''}</div>`;
-    const linhasAtuais = atuais.map(m => { const l = ehLocal(m.procCodigo, m.procedimento); return `<tr data-jp-row="a" data-l="${l?1:0}" data-txt="${E(normalizeText(m.procedimento||m.procCodigo))}">${pode?`<td><input type="checkbox" class="jp-keep" data-id="${E(m.id)}" checked style="width:auto"></td>`:''}<td><strong>${E(m.procedimento||m.procCodigo)}</strong></td><td>${nvTag(m.tipo)}</td><td>${mtTag(l)}</td></tr>`; }).join('');
-    const linhasDisp = disponiveis.map(p => { const l = ehLocal(p.codigo, p.titulo); return `<tr data-jp-row="d" data-l="${l?1:0}" data-txt="${E(normalizeText(procedureLabel(p)))}"><td><input type="checkbox" class="jp-add" data-id="${E(p.id)}" style="width:auto"></td><td><strong>${E(procedureLabel(p))}</strong></td><td>${E(p.tipo || procedureTipoFromCode(p.codigo))}</td><td>${mtTag(l)}</td></tr>`; }).join('');
+    const filtros = id => `<div class="jp-filtros"><div class="field"><label>Pesquisar</label><input type="search" data-jp-q="${id}" placeholder="Código ou nome do procedimento..."></div><div class="field"><label>Matriz</label><select data-jp-m="${id}"><option value="">Local e corporativo</option><option value="local">Procedimento local (JV)</option><option value="corporativo">Procedimento corporativo</option></select></div></div>`;
+
+    // Somente leitura (sem permissão): só a lista dos vinculados.
+    if(!pode){
+      const vinc = lista.filter(x => x.ligado);
+      openModal(`
+        <h3>📑 Procedimentos do cargo · ${E(cargo)}</h3>
+        <div style="font-size:12px;color:var(--ink-dim);margin-bottom:12px;">Conforme a Matriz de Procedimento por Função.</div>
+        <h4 style="margin:6px 0 8px">Vinculados (${vinc.length})</h4>
+        ${vinc.length ? `<div class="jp-list"><table><thead><tr><th>Procedimento</th><th style="width:130px">Nível</th><th style="width:110px">Matriz</th></tr></thead><tbody>${vinc.map(x => `<tr><td><strong>${E(x.label)}</strong></td><td>${nvTag(x.tipo)}</td><td>${mtTag(x.local)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhum procedimento vinculado a este cargo na matriz.</div>'}
+        <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Fechar</button></div>
+      `, ov => ov.querySelector('.modal')?.classList.add('job-proc-modal'));
+      return;
+    }
+
     openModal(`
       <h3>📑 Procedimentos do cargo · ${E(cargo)}</h3>
-      <div style="font-size:12px;color:var(--ink-dim);margin-bottom:12px;">Conforme a Matriz de Procedimento por Função.${pode?" Desmarque para excluir um procedimento do cargo e marque na lista de baixo para incluir outros. Nada é gravado até clicar em Salvar.":""}</div>
-      <h4 style="margin:6px 0 8px">Vinculados (${atuais.length})</h4>
-      ${atuais.length ? `${filtros('a')}<div class="jp-list"><table><thead><tr>${pode?'<th style="width:70px">Manter</th>':''}<th>Procedimento</th><th style="width:130px">Nível</th><th style="width:110px">Matriz</th></tr></thead><tbody>${linhasAtuais}</tbody></table></div>` : '<div class="empty">Nenhum procedimento vinculado a este cargo na matriz.</div>'}
-      ${pode ? `<h4 style="margin:16px 0 8px">Incluir procedimentos (<span id="jp-n-sel">0</span> selecionado(s))</h4>
-      ${disponiveis.length ? `${filtros('d')}<div class="jp-list"><table><thead><tr><th style="width:70px">Incluir</th><th>Procedimento</th><th style="width:110px">Tipo</th><th style="width:110px">Matriz</th></tr></thead><tbody>${linhasDisp}</tbody></table></div>` : '<div class="empty">Todos os procedimentos ativos já estão vinculados a este cargo.</div>'}` : ''}
-      <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">${pode?'Cancelar':'Fechar'}</button>${pode?'<button type="button" class="btn" id="jp-save">💾 Salvar alterações</button>':''}</div>
+      <div style="font-size:12px;color:var(--ink-dim);margin-bottom:12px;">Conforme a Matriz de Procedimento por Função. Marque os procedimentos e use <strong>▶</strong> para incluir ou <strong>◀</strong> para desvincular. Nos vinculados, escolha o nível <strong>Básico</strong> ou <strong>Avançado</strong>. Nada é gravado até clicar em Salvar.</div>
+      <div class="jp-duo">
+        <section class="jp-col">
+          <h4>Incluir procedimentos <small>(<span id="jp-n-d">0</span> · <span id="jp-s-d">0</span> marcado(s))</small></h4>
+          ${filtros('d')}
+          <div class="jp-list" id="jp-lista-d"></div>
+        </section>
+        <div class="jp-meio">
+          <div class="field" style="margin:0"><label>Nível ao incluir</label><select id="jp-nivel"><option>Básico</option><option>Avançado</option></select></div>
+          <button type="button" class="btn" id="jp-incluir" title="Incluir os marcados">Incluir ▶</button>
+          <button type="button" class="btn secondary" id="jp-tirar" title="Desvincular os marcados">◀ Desvincular</button>
+        </div>
+        <section class="jp-col">
+          <h4 style="display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;justify-content:space-between">Vinculados <small>(<span id="jp-n-a">0</span> · <span id="jp-s-a">0</span> marcado(s))</small><span class="jp-nivel-todos" style="margin:0;font-weight:500">Todos os visíveis: <button type="button" class="jp-nv-all" data-nv="Básico">Básico</button> <button type="button" class="jp-nv-all" data-nv="Avançado">Avançado</button></span></h4>
+          ${filtros('a')}
+          <div class="jp-list" id="jp-lista-a"></div>
+        </section>
+      </div>
+      <div id="jp-resumo" style="font-size:12px;color:var(--ink-dim);margin-top:10px;"></div>
+      <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button type="button" class="btn" id="jp-save">💾 Salvar alterações</button></div>
     `, ov => {
       ov.querySelector('.modal')?.classList.add('job-proc-modal');
-      const filtrar = id => { const q = normalizeText(ov.querySelector(`[data-jp-q="${id}"]`)?.value || ''), mt = ov.querySelector(`[data-jp-m="${id}"]`)?.value || '';
-        ov.querySelectorAll(`[data-jp-row="${id}"]`).forEach(tr => { tr.style.display = (!q || tr.dataset.txt.includes(q)) && (!mt || (mt === 'local') === (tr.dataset.l === '1')) ? '' : 'none'; }); };
-      ov.querySelectorAll('[data-jp-q]').forEach(i => i.addEventListener('input', () => filtrar(i.dataset.jpQ)));
-      ov.querySelectorAll('[data-jp-m]').forEach(i => i.addEventListener('change', () => filtrar(i.dataset.jpM)));
-      ov.querySelectorAll('.jp-keep').forEach(c => c.addEventListener('change', () => c.closest('tr').classList.toggle('jp-off', !c.checked)));
-      ov.querySelectorAll('.jp-add').forEach(c => c.addEventListener('change', () => { ov.querySelector('#jp-n-sel').textContent = ov.querySelectorAll('.jp-add:checked').length; }));
-      ov.querySelector('#jp-save')?.addEventListener('click', async () => {
-        const remover = [...ov.querySelectorAll('.jp-keep:not(:checked)')].map(c => c.dataset.id);
-        const incluir = [...ov.querySelectorAll('.jp-add:checked')].map(c => (state.procedureCatalog||[]).find(p => p.id === c.dataset.id)).filter(Boolean);
-        if(!remover.length && !incluir.length){ closeModal(); return; }
-        if(remover.length && !confirm(`Excluir ${remover.length} procedimento(s) do cargo "${cargo}"? Os registros de acompanhamento desses vínculos também serão removidos.`)) return;
+      const val = sel => ov.querySelector(sel)?.value || '';
+      const visivel = (x, id) => { const q = normalizeText(val(`[data-jp-q="${id}"]`)), mt = val(`[data-jp-m="${id}"]`);
+        return (!q || normalizeText(x.label).includes(q)) && (!mt || (mt === 'local') === x.local); };
+      const linhaD = x => `<tr data-k="${E(x.k)}" class="${x.sel?'jp-sel':''}"><td style="width:34px"><input type="checkbox" class="jp-chk" ${x.sel?'checked':''} style="width:auto"></td><td><strong>${E(x.label)}</strong>${x.orig?' <small class="jp-mud">desvinculado</small>':''}</td><td style="width:80px">${E(x.tipoCat || (x.cat && (x.cat.tipo || procedureTipoFromCode(x.cat.codigo))) || '')}</td><td style="width:90px">${mtTag(x.local)}</td></tr>`;
+      const linhaA = x => { const nv = n => `<label class="jp-flag ${x.tipo===n?'on':''} ${n==='Básico'?'b':'a'}"><input type="checkbox" class="jp-nv" data-nv="${n}" ${x.tipo===n?'checked':''}> ${n}</label>`;
+        const mud = !x.orig ? ' <small class="jp-mud">novo</small>' : (x.tipo !== (x.orig.tipo||'Obrigatório') ? ' <small class="jp-mud">nível alterado</small>' : '');
+        return `<tr data-k="${E(x.k)}" class="${x.sel?'jp-sel':''}"><td style="width:34px"><input type="checkbox" class="jp-chk" ${x.sel?'checked':''} style="width:auto"></td><td><strong>${E(x.label)}</strong>${mud}${x.tipo!=='Básico'&&x.tipo!=='Avançado'?` <small class="jp-mud">${E(x.tipo)}</small>`:''}</td><td style="width:190px;white-space:nowrap">${nv('Básico')}${nv('Avançado')}</td><td style="width:90px">${mtTag(x.local)}</td></tr>`; };
+      const desenhar = id => {
+        const ligado = id === 'a', box = ov.querySelector(`#jp-lista-${id}`);
+        const todos = lista.filter(x => x.ligado === ligado), vis = todos.filter(x => visivel(x, id));
+        const marcados = todos.filter(x => x.sel).length;
+        ov.querySelector(`#jp-n-${id}`).textContent = todos.length;
+        ov.querySelector(`#jp-s-${id}`).textContent = marcados;
+        const allOn = vis.length && vis.every(x => x.sel);
+        box.innerHTML = vis.length
+          ? `<table><thead><tr><th style="width:34px"><input type="checkbox" class="jp-all" title="Marcar todos os visíveis" ${allOn?'checked':''} style="width:auto"></th><th>Procedimento</th><th>${ligado?'Nível':'Tipo'}</th><th>Matriz</th></tr></thead><tbody>${vis.map(ligado ? linhaA : linhaD).join('')}</tbody></table>`
+          : `<div class="empty" style="margin:12px">${todos.length ? 'Nenhum procedimento com estes filtros.' : ligado ? 'Nenhum procedimento vinculado.' : 'Todos os procedimentos ativos já estão vinculados.'}</div>`;
+      };
+      const resumo = () => {
+        const inc = lista.filter(x => x.ligado && !x.orig).length, rem = lista.filter(x => !x.ligado && x.orig).length;
+        const alt = lista.filter(x => x.ligado && x.orig && x.tipo !== (x.orig.tipo||'Obrigatório')).length;
+        ov.querySelector('#jp-resumo').textContent = (inc||rem||alt) ? `Alterações ainda não salvas: ${inc} a incluir · ${rem} a desvincular · ${alt} com nível alterado.` : '';
+      };
+      const tudo = () => { desenhar('d'); desenhar('a'); resumo(); };
+      const doK = k => itens.get(k);
+      ['d','a'].forEach(id => {
+        const box = ov.querySelector(`#jp-lista-${id}`);
+        box.addEventListener('change', e => {
+          const t = e.target, tr = t.closest('tr');
+          if(t.classList.contains('jp-all')){ lista.filter(x => x.ligado === (id==='a') && visivel(x, id)).forEach(x => x.sel = t.checked); desenhar(id); return; }
+          if(t.classList.contains('jp-chk') && tr){ const x = doK(tr.dataset.k); if(x){ x.sel = t.checked; desenhar(id); } return; }
+          if(t.classList.contains('jp-nv') && tr){ const x = doK(tr.dataset.k); if(x){ if(t.checked) x.tipo = t.dataset.nv; desenhar(id); resumo(); } }
+        });
+        // Duplo clique move o item direto para a outra coluna.
+        box.addEventListener('dblclick', e => { const tr = e.target.closest('tbody tr'); if(!tr || e.target.closest('.jp-flag, input')) return; const x = doK(tr.dataset.k); if(!x) return;
+          x.ligado = !x.ligado; x.sel = false; if(x.ligado && !x.orig) x.tipo = val('#jp-nivel') || 'Básico'; tudo(); });
+        ov.querySelector(`[data-jp-q="${id}"]`).addEventListener('input', () => desenhar(id));
+        ov.querySelector(`[data-jp-m="${id}"]`).addEventListener('change', () => desenhar(id));
+      });
+      ov.querySelector('#jp-incluir').addEventListener('click', () => {
+        const nv = val('#jp-nivel') || 'Básico', mv = lista.filter(x => !x.ligado && x.sel);
+        if(!mv.length){ alert('Marque na lista da esquerda os procedimentos que quer incluir.'); return; }
+        mv.forEach(x => { x.ligado = true; x.sel = false; if(!x.orig) x.tipo = nv; }); tudo();
+      });
+      ov.querySelector('#jp-tirar').addEventListener('click', () => {
+        const mv = lista.filter(x => x.ligado && x.sel);
+        if(!mv.length){ alert('Marque na lista da direita os procedimentos que quer desvincular.'); return; }
+        mv.forEach(x => { x.ligado = false; x.sel = false; }); tudo();
+      });
+      ov.querySelectorAll('.jp-nv-all').forEach(b => b.addEventListener('click', () => {
+        lista.filter(x => x.ligado && visivel(x, 'a')).forEach(x => x.tipo = b.dataset.nv); tudo();
+      }));
+      tudo();
+      ov.querySelector('#jp-save').addEventListener('click', async () => {
+        const remover = lista.filter(x => !x.ligado && x.orig).map(x => x.orig.id);
+        const incluir = lista.filter(x => x.ligado && !x.orig && x.cat);
+        const alterar = lista.filter(x => x.ligado && x.orig && x.tipo !== (x.orig.tipo||'Obrigatório'));
+        if(!remover.length && !incluir.length && !alterar.length){ closeModal(); return; }
+        if(remover.length && !confirm(`Desvincular ${remover.length} procedimento(s) do cargo "${cargo}"? Os registros de acompanhamento desses vínculos também serão removidos.`)) return;
         if(!Array.isArray(state.roleMatrix)) state.roleMatrix = [];
         const rm = new Set(remover);
         if(rm.size){
           state.roleMatrix = state.roleMatrix.filter(x => !rm.has(x.id));
           state.roleTrainingCompliance = (state.roleTrainingCompliance || []).filter(x => !rm.has(x.matrixId));
         }
-        const nivel = ov.querySelector('#jp-nivel')?.value || 'Básico';
-        incluir.forEach(p => state.roleMatrix.push({ id: uid("mtx"), cargo, procedimento: procedureLabel(p), procCodigo: p.codigo, tipo: nivel, cargaHoraria: "", reciclagemMeses: null, descricao: "" }));
+        alterar.forEach(x => { const m = state.roleMatrix.find(r => r.id === x.orig.id); if(m) m.tipo = x.tipo; });
+        incluir.forEach(x => state.roleMatrix.push({ id: uid("mtx"), cargo, procedimento: procedureLabel(x.cat), procCodigo: x.cat.codigo, tipo: x.tipo, cargaHoraria: "", reciclagemMeses: null, descricao: "" }));
         await saveState(); closeModal();
-        alert(`✅ Procedimentos do cargo atualizados.${incluir.length?`\n• ${incluir.length} incluído(s)`:""}${remover.length?`\n• ${remover.length} excluído(s)`:""}`);
+        alert(`✅ Procedimentos do cargo atualizados.${incluir.length?`\n• ${incluir.length} incluído(s)`:""}${remover.length?`\n• ${remover.length} desvinculado(s)`:""}${alterar.length?`\n• ${alterar.length} com nível alterado`:""}`);
         if(onSaved) onSaved();
       });
     });
