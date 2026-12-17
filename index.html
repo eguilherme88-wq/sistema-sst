@@ -9410,11 +9410,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function printRoleComplianceFromScreen(ov, cargo, matriz=''){
     const E = empEsc, matrizNome = MATRIZ_NOMES[matriz] || '', sel = ov.querySelector('#role-employee-filter'), empId = sel?.value || '';
     const emp = empId ? (state.employees||[]).find(e => e.id === empId) : null;
-    const tipoPorId = new Map((state.roleMatrix||[]).map(m => [m.id, m.tipo]));
+    const tipoPorId = new Map((state.roleMatrix||[]).map(m => [m.id, m.tipo])), mPorId = new Map((state.roleMatrix||[]).map(m => [m.id, m]));
     const rows = [...ov.querySelectorAll('[data-compliance-row]')].filter(r => r.style.display !== 'none').map(r => {
       const c = r.cells, done = r.querySelector('.compliance-done').checked, d = r.querySelector('.compliance-date').value;
-      const tipo = (tipoPorId.get(r.dataset.matrixId) || 'Obrigatório');
-      return { nome: c[0].querySelector('strong')?.textContent || '', setor: c[0].querySelector('.muted')?.textContent || '', mat: c[1].textContent, proc: c[2].textContent, tipo, done, d, prox: r.querySelector('.compliance-next').textContent };
+      const m = mPorId.get(r.dataset.matrixId), empR = (state.employees||[]).find(e => e.id === r.dataset.employeeId);
+      const tipo = m ? rmTipo(m, empR) : (tipoPorId.get(r.dataset.matrixId) || 'Obrigatório');
+      return { nome: c[0].querySelector('strong')?.textContent || '', setor: (c[0].querySelector('.muted')?.textContent || '') + (String(empR?.especificacao||'').trim() ? ` · Especificação: ${String(empR.especificacao).trim()}` : ''), mat: c[1].textContent, proc: c[2].textContent, tipo, done, d, prox: r.querySelector('.compliance-next').textContent };
     }).filter(x => !matriz || matriz === 'completa' || (matriz === 'catarinense' ? procEhJV(x.proc) : !procEhJV(x.proc)));
     if(!rows.length){ alert(`Não há procedimentos${matrizNome?` da ${matrizNome}`:''} para o relatório neste filtro.`); return; }
     const feitos = rows.filter(x => x.done).length, pend = rows.length - feitos, pct = Math.round(feitos / rows.length * 100);
@@ -9422,7 +9423,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const porFunc = new Map(); rows.forEach(x => { const k = x.nome + '|' + x.mat; if(!porFunc.has(k)) porFunc.set(k, { nome:x.nome, mat:x.mat, setor:x.setor, t:0, f:0 }); const g = porFunc.get(k); g.t++; if(x.done) g.f++; });
     const w = window.open('', '_blank'); if(!w){ alert('O navegador bloqueou a janela do PDF. Permita pop-ups e tente novamente.'); return; }
     const agora = new Date();
-    const metaTxt = `Cargo: ${cargo} · ${emp?`Funcionário: ${emp.nome} · Matrícula: ${emp.matricula||'—'}${emp.setor?` · Setor: ${emp.setor}`:''}`:'Todos os funcionários'}`;
+    const metaTxt = `Cargo: ${cargo} · ${emp?`Funcionário: ${emp.nome} · Matrícula: ${emp.matricula||'—'}${emp.setor?` · Setor: ${emp.setor}`:''}${String(emp.especificacao||'').trim()?` · Especificação: ${String(emp.especificacao).trim()}`:''}`:'Todos os funcionários'}`;
     const rel = { titulo: 'Relatório de Acompanhamento de Procedimentos por Função', subtitulo: matrizNome, meta: metaTxt, naoSalvo, total: rows.length, feitos, pend, pct,
       emitido: `Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}${currentUser?.name?` por ${currentUser.name}`:''}`,
       resumo: [...porFunc.values()].map(g => [g.nome, g.mat, g.setor, String(g.f), String(g.t-g.f), Math.round(g.f/g.t*100)+'%']),
@@ -9490,11 +9491,11 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <h3>Funcionários vinculados · ${cargo}</h3>
       <div style="font-size:12px;color:var(--ink-dim);margin-bottom:14px;">Os funcionários abaixo foram selecionados automaticamente porque possuem este cargo. Marque os procedimentos já realizados e informe a data.</div>
       ${funcionarios.length ? `<div class="role-procedure-toolbar" style="align-items:flex-end;justify-content:space-between;">
-        <div class="field" style="margin:0;min-width:300px;flex:1;max-width:520px;"><label>Filtrar por funcionário</label><select id="role-employee-filter"><option value="">Todos os funcionários</option>${funcionarios.map(emp=>`<option value="${emp.id}">${emp.nome||'—'} · Matrícula ${emp.matricula||'—'}</option>`).join('')}</select></div>
+        <div class="field" style="margin:0;min-width:300px;flex:1;max-width:520px;"><label>Filtrar por funcionário</label><select id="role-employee-filter"><option value="">Todos os funcionários</option>${funcionarios.map(emp=>`<option value="${emp.id}">${empEsc(emp.nome||'—')}${String(emp.especificacao||'').trim()?` · 🏷️ ${empEsc(String(emp.especificacao).trim())}`:''} · Matrícula ${emp.matricula||'—'}</option>`).join('')}</select><div id="role-matriz-alvo" style="font-size:12px;color:var(--ink-dim);margin-top:6px"></div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn secondary" id="role-compliance-pdf-cat" title="Procedimentos com JV">📄 Matriz Catarinense <span class="role-matriz-count" style="display:inline-block;min-width:22px;padding:1px 8px;margin-left:4px;border-radius:99px;background:var(--amber,#e5a100);color:#fff;font-weight:700;">${procedimentos.filter(p=>procEhJV(p.procedimento)).length}</span></button>
-          <button type="button" class="btn secondary" id="role-compliance-pdf-corp" title="Demais procedimentos (sem JV)">📄 Matriz Corporativo <span class="role-matriz-count" style="display:inline-block;min-width:22px;padding:1px 8px;margin-left:4px;border-radius:99px;background:var(--amber,#e5a100);color:#fff;font-weight:700;">${procedimentos.filter(p=>!procEhJV(p.procedimento)).length}</span></button>
-          <button type="button" class="btn secondary" id="role-compliance-pdf-all" title="Todos os procedimentos do cargo">📄 Matriz completa <span class="role-matriz-count" style="display:inline-block;min-width:22px;padding:1px 8px;margin-left:4px;border-radius:99px;background:var(--amber,#e5a100);color:#fff;font-weight:700;">${procedimentos.length}</span></button>
+          <button type="button" class="btn secondary" id="role-compliance-pdf-cat" title="Procedimentos com JV">📄 Matriz Catarinense <span class="role-matriz-count" style="display:inline-block;min-width:22px;padding:1px 8px;margin-left:4px;border-radius:99px;background:var(--amber,#e5a100);color:#fff;font-weight:700;" data-matriz-count="cat">${procedimentos.filter(p=>procEhJV(p.procedimento)).length}</span></button>
+          <button type="button" class="btn secondary" id="role-compliance-pdf-corp" title="Demais procedimentos (sem JV)">📄 Matriz Corporativo <span class="role-matriz-count" style="display:inline-block;min-width:22px;padding:1px 8px;margin-left:4px;border-radius:99px;background:var(--amber,#e5a100);color:#fff;font-weight:700;" data-matriz-count="corp">${procedimentos.filter(p=>!procEhJV(p.procedimento)).length}</span></button>
+          <button type="button" class="btn secondary" id="role-compliance-pdf-all" title="Todos os procedimentos do cargo">📄 Matriz completa <span class="role-matriz-count" style="display:inline-block;min-width:22px;padding:1px 8px;margin-left:4px;border-radius:99px;background:var(--amber,#e5a100);color:#fff;font-weight:700;" data-matriz-count="all">${procedimentos.length}</span></button>
         </div>
       </div>` : ''}
       <form id="role-compliance-form">
@@ -9510,7 +9511,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
             const done=!!rec?.realizado;
             const next=done?roleNextTrainingDate(proc,rec.dataRealizacao):'';
             return `<tr data-compliance-row data-employee-id="${emp.id}" data-matrix-id="${proc.id}" data-periodicity="${Number(proc.reciclagemMeses||0)}" data-ini="${done?'1':'0'}|${rec?.dataRealizacao||''}">
-              <td><strong>${emp.nome||'—'}</strong><br><span class="muted">${emp.setor||'—'}</span></td><td>${emp.matricula||'—'}</td><td>${proc.procedimento||'—'}${rmEspecTag(proc)}</td>
+              <td><strong>${emp.nome||'—'}</strong><br><span class="muted">${emp.setor||'—'}</span>${String(emp.especificacao||'').trim()?`<br><span class="rm-espec-tag" style="margin:3px 0 0">🏷️ ${empEsc(String(emp.especificacao).trim())}</span>`:''}</td><td>${emp.matricula||'—'}</td><td>${proc.procedimento||'—'}${rmEspecTag(proc)}</td>
               <td><label style="display:flex;align-items:center;gap:7px;color:var(--ink);"><input type="checkbox" class="compliance-done" style="width:auto;" ${done?'checked':''}> Sim</label></td>
               <td><input type="date" class="compliance-date" value="${rec?.dataRealizacao||''}" ${done?'':'disabled'}></td>
               <td class="role-training-status compliance-next">${next?fmtDate(next):(done?'Não se aplica':'Pendente')}</td></tr>`;
@@ -9573,10 +9574,21 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         });
         const empty=ov.querySelector('#role-filter-empty');
         if(empty) empty.style.display=visible?'none':'block';
+        // Matriz conforme o cargo + a especificação do funcionário escolhido
+        // ("Todos": a matriz do cargo, sem os extras das especificações).
+        const emp=selected?(state.employees||[]).find(e=>e.id===selected):null;
+        const doAlvo=procedimentos.filter(m=>emp?rmAplica(m,emp):!rmEspecKey(m.especificacao));
+        const cnt={cat:doAlvo.filter(p=>procEhJV(p.procedimento)).length,corp:doAlvo.filter(p=>!procEhJV(p.procedimento)).length,all:doAlvo.length};
+        ov.querySelectorAll('[data-matriz-count]').forEach(el=>{ el.textContent=cnt[el.dataset.matrizCount]; });
+        const alvo=ov.querySelector('#role-matriz-alvo');
+        if(alvo){ const es=emp&&String(emp.especificacao||'').trim();
+          alvo.innerHTML=emp?`Matriz de <strong>${empEsc(cargo)}</strong>${es?` · especificação <span class="rm-espec-tag">🏷️ ${empEsc(es)}</span>`:' (sem especificação)'}: ${doAlvo.length} procedimento${doAlvo.length===1?'':'s'}.`
+            :(procedimentos.some(m=>rmEspecKey(m.especificacao)||m.excetoEspec||m.tipoEspec)?`Cada funcionário segue a matriz do cargo com a especificação do seu cadastro. Os números acima são da matriz do cargo; escolha um funcionário para ver a dele.`:''); }
         syncCheckAll();
       };
       employeeFilter?.addEventListener('change',applyEmployeeFilter);
       if(empSel && employeeFilter && [...employeeFilter.options].some(o=>o.value===empSel)) employeeFilter.value=empSel;
+      applyEmployeeFilter();
       ov.querySelector('#role-compliance-pdf-cat')?.addEventListener('click',()=>printRoleComplianceFromScreen(ov,cargo,'catarinense'));
       ov.querySelector('#role-compliance-pdf-corp')?.addEventListener('click',()=>printRoleComplianceFromScreen(ov,cargo,'corporativo'));
       ov.querySelector('#role-compliance-pdf-all')?.addEventListener('click',()=>printRoleComplianceFromScreen(ov,cargo,'completa'));
