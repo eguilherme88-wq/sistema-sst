@@ -7643,6 +7643,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <div class="rm-view-toggle"><button type="button" data-rm-view="tabela" class="${view==='tabela'?'active':''}">📋 Tabela</button><button type="button" data-rm-view="arvore" class="${view==='arvore'?'active':''}">🌳 Árvore</button></div>
+          <button class="btn secondary" id="btn-rm-revisao" title="Planilha Excel para os gestores revisarem os procedimentos de cada cargo">📥 Planilha de revisão</button>
           ${checkPermission("Master") ? `<button class="btn" id="btn-new-role-matrix">+ Associar Função / Procedimento</button>` : ""}
         </div>
       </div>
@@ -8612,6 +8613,176 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     });
   }
 
+  // ===== Matriz por Função · planilha de revisão para os gestores (Excel) =====
+  // Cada linha é um vínculo cargo × procedimento da matriz atual. O gestor marca a
+  // relação do cargo com o procedimento (Executa / Participa / Não se aplica) e a
+  // planilha sugere o nível (Avançado / Básico / Remover). Inclusões vão na aba própria.
+  function loadExcelJS(){
+    if(window.ExcelJS) return Promise.resolve(window.ExcelJS);
+    return new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+      sc.onload = () => window.ExcelJS ? res(window.ExcelJS) : rej(new Error('ExcelJS indisponível'));
+      sc.onerror = () => rej(new Error('Não foi possível carregar o gerador de Excel (verifique a internet).'));
+      document.head.appendChild(sc);
+    });
+  }
+  function roleRevisaoDados(){
+    const codeOf = m => String(m.procCodigo || String(m.procedimento||'').split(' - ')[0]).trim();
+    const catalogo = (state.procedureCatalog || []).filter(p => p.ativo !== false)
+      .slice().sort((a,b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', {numeric:true}));
+    const porCod = new Map(catalogo.map(p => [normalizeText(p.codigo), p]));
+    const funcs = new Map();
+    (state.employees || []).forEach(e => { const c = String(e.cargo||'').trim(); if(c) funcs.set(normalizeText(c), (funcs.get(normalizeText(c))||0) + 1); });
+    const cargosMap = new Map();
+    (state.generalJobs || []).forEach(j => { const n = String(j.nome||'').trim(); if(n) cargosMap.set(normalizeText(n), n); });
+    const matriz = roleMatrixVisible();
+    matriz.forEach(m => { const n = String(m.cargo||'').trim(); if(n && !cargosMap.has(normalizeText(n))) cargosMap.set(normalizeText(n), n); });
+    const cargos = [...cargosMap.values()].sort((a,b) => a.localeCompare(b, 'pt-BR'));
+    const linhas = matriz.map(m => {
+      const cod = codeOf(m), p = porCod.get(normalizeText(cod));
+      const titulo = p ? p.titulo : String(m.procedimento||'').split(' - ').slice(1).join(' - ') || String(m.procedimento||'');
+      return { cargo: String(m.cargo||'').trim(), funcs: funcs.get(normalizeText(m.cargo)) || 0, codigo: cod, titulo, matriz: (procEhJV(cod) || procEhJV(m.procedimento)) ? 'Local' : 'Corporativo', nivel: m.tipo || 'Obrigatório' };
+    }).sort((a,b) => a.cargo.localeCompare(b.cargo, 'pt-BR') || a.codigo.localeCompare(b.codigo, 'pt-BR', {numeric:true}));
+    return { cargos: cargos.map(c => ({ nome: c, funcs: funcs.get(normalizeText(c)) || 0 })), linhas, catalogo: catalogo.map(p => ({ codigo: p.codigo, titulo: p.titulo, tipo: p.tipo || procedureTipoFromCode(p.codigo), matriz: (procEhJV(p.codigo) || procEhJV(p.titulo)) ? 'Local' : 'Corporativo' })) };
+  }
+  async function roleRevisaoWorkbook(ExcelJS, D, emitidoPor){
+    const wb = new ExcelJS.Workbook(); wb.creator = 'Partner · Sistema Modular SST'; wb.created = new Date();
+    const VERDE = 'FF1F7A45', CINZA = 'FFF1F3F4', BORDA = { style:'thin', color:{ argb:'FFD0D5DA' } };
+    const cab = (ws, cols) => {
+      ws.columns = cols.map(c => ({ header: c[0], key: c[1], width: c[2] }));
+      const r = ws.getRow(1); r.height = 30;
+      r.eachCell(c => { c.font = { bold:true, color:{ argb:'FFFFFFFF' } }; c.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:VERDE } }; c.alignment = { vertical:'middle', horizontal:'center', wrapText:true }; c.border = { top:BORDA, bottom:BORDA, left:BORDA, right:BORDA }; });
+      ws.views = [{ state:'frozen', ySplit:1 }];
+    };
+    const corpo = (ws, de, ate, ncols) => { for(let i = de; i <= ate; i++){ const r = ws.getRow(i); for(let c = 1; c <= ncols; c++){ const cel = r.getCell(c); cel.border = { top:BORDA, bottom:BORDA, left:BORDA, right:BORDA }; cel.alignment = Object.assign({ vertical:'middle', wrapText:true }, cel.alignment || {}); } } };
+    const lista = itens => ({ type:'list', allowBlank:true, showErrorMessage:true, errorTitle:'Valor inválido', error:'Escolha uma opção da lista.', formulae:[`"${itens.join(',')}"`] });
+    const sugere = col => `IF(${col}="Executa","Avançado",IF(${col}="Participa","Básico",IF(${col}="Não se aplica","Remover do cargo","")))`;
+    const coresRelacao = (ws, ref) => ws.addConditionalFormatting({ ref, rules: [
+      { type:'containsText', operator:'containsText', text:'Executa', style:{ fill:{ type:'pattern', pattern:'solid', bgColor:{ argb:'FFFFE8A3' } } }, priority:1 },
+      { type:'containsText', operator:'containsText', text:'Participa', style:{ fill:{ type:'pattern', pattern:'solid', bgColor:{ argb:'FFCDEFD8' } } }, priority:2 },
+      { type:'containsText', operator:'containsText', text:'Não se aplica', style:{ fill:{ type:'pattern', pattern:'solid', bgColor:{ argb:'FFF6D0D0' } } }, priority:3 } ] });
+
+    // --- Instruções ---
+    const wi = wb.addWorksheet('Instruções', { properties:{ tabColor:{ argb:VERDE } } });
+    wi.columns = [{ width: 4 }, { width: 120 }];
+    const txt = [
+      ['Revisão da Matriz de Procedimento por Função', 'titulo'],
+      [`Gerada em ${new Date().toLocaleDateString('pt-BR')}${emitidoPor ? ' por ' + emitidoPor : ''} a partir da matriz atual do sistema. ${D.linhas.length} vínculos em ${D.cargos.length} cargos.`, 'sub'],
+      ['', ''],
+      ['Pergunta para cada linha da aba "Revisão": qual é a relação deste cargo com este procedimento?', 'h'],
+      ['• Executa / é responsável → o cargo precisa dominar o procedimento. Nível sugerido: Avançado.', ''],
+      ['• Participa / apoia / recebe o resultado → o cargo precisa conhecer o procedimento. Nível sugerido: Básico.', ''],
+      ['• Não se aplica → o procedimento não tem relação com o cargo. Sugestão: remover do cargo.', ''],
+      ['', ''],
+      ['Critérios de apoio (nesta ordem)', 'h'],
+      ['1. Base comum: Código de Conduta, manuais antissuborno e de ambientes seguros, políticas do sistema de gestão e emergência valem para todos (Participa / Básico).', ''],
+      ['2. Riscos da função: se o PGR/GHE do cargo tem o risco, o procedimento que controla esse risco é obrigatório.', ''],
+      ['3. Processos: quem executa o processo marca Executa; quem só participa ou recebe o resultado marca Participa.', ''],
+      ['4. Local × Corporativo: procedimentos locais (JV) valem para quem atua ou supervisiona aquela operação da unidade.', ''],
+      ['5. Exigência legal ou de cliente (NR, licença, condicionante, contrato): marque "Sim" na coluna própria — esses ficam mesmo que pareçam distantes da rotina.', ''],
+      ['', ''],
+      ['Como preencher', 'h'],
+      ['• Use os filtros do cabeçalho da aba "Revisão" para ver só o seu cargo (coluna Cargo).', ''],
+      ['• Preencha a coluna "Relação com o cargo" em todas as linhas; o "Nível sugerido" é calculado sozinho.', ''],
+      ['• Para incluir um procedimento que o cargo ainda não tem, use a aba "Inclusões" (escolha o cargo e o código na lista).', ''],
+      ['• A aba "Resumo" mostra o andamento da revisão por cargo (linhas pendentes, remoções e inclusões).', ''],
+      ['• A aba "Procedimentos" traz o cadastro de procedimentos ativos para consulta.', ''],
+      ['• Não altere as colunas Cargo e Código da aba "Revisão": elas identificam o vínculo no sistema.', ''],
+    ];
+    txt.forEach(([t, k], i) => { const c = wi.getCell(i + 1, 2); c.value = t; c.alignment = { wrapText:true, vertical:'middle' };
+      if(k === 'titulo'){ c.font = { bold:true, size:16, color:{ argb:VERDE } }; wi.getRow(i+1).height = 26; }
+      else if(k === 'sub') c.font = { italic:true, color:{ argb:'FF666666' } };
+      else if(k === 'h') c.font = { bold:true, size:12 }; });
+
+    // --- Revisão ---
+    const wr = wb.addWorksheet('Revisão', { properties:{ tabColor:{ argb:'FFF5B700' } } });
+    cab(wr, [['Cargo','cargo',30],['Funcionários no cargo','funcs',13],['Código','codigo',18],['Procedimento','titulo',58],['Matriz','matriz',13],['Nível atual','nivel',13],['Relação com o cargo','rel',20],['Nível sugerido','sug',17],['Exigência legal / cliente','leg',14],['Observação','obs',40],['Revisor','rev',20]]);
+    D.linhas.forEach((l, i) => {
+      const n = i + 2;
+      wr.addRow({ cargo:l.cargo, funcs:l.funcs, codigo:l.codigo, titulo:l.titulo, matriz:l.matriz, nivel:l.nivel, rel:'', sug:{ formula: sugere(`G${n}`) }, leg:'', obs:'', rev:'' });
+      wr.getCell(`G${n}`).dataValidation = lista(['Executa','Participa','Não se aplica']);
+      wr.getCell(`I${n}`).dataValidation = lista(['Sim','Não']);
+      if(i % 2) for(let c = 1; c <= 6; c++) wr.getRow(n).getCell(c).fill = { type:'pattern', pattern:'solid', fgColor:{ argb:CINZA } };
+    });
+    const ultR = D.linhas.length + 1;
+    corpo(wr, 2, ultR, 11);
+    for(let n = 2; n <= ultR; n++){ ['B','E','F','H','I'].forEach(c => wr.getCell(`${c}${n}`).alignment = { horizontal:'center', vertical:'middle' }); wr.getCell(`G${n}`).font = { bold:true }; wr.getCell(`H${n}`).font = { bold:true }; }
+    wr.autoFilter = { from:'A1', to:`K${Math.max(ultR,1)}` };
+    if(ultR >= 2) coresRelacao(wr, `G2:G${ultR}`);
+
+    // --- Inclusões ---
+    const wn = wb.addWorksheet('Inclusões', { properties:{ tabColor:{ argb:'FF2E9E5B' } } });
+    cab(wn, [['Cargo','cargo',30],['Código do procedimento','codigo',22],['Procedimento','titulo',58],['Relação com o cargo','rel',20],['Nível sugerido','sug',17],['Exigência legal / cliente','leg',14],['Justificativa','obs',40],['Revisor','rev',20]]);
+    const LINHAS_INC = 300, nCat = D.catalogo.length + 1, nCargos = D.cargos.length + 1;
+    for(let n = 2; n <= LINHAS_INC + 1; n++){
+      wn.getCell(`A${n}`).dataValidation = { type:'list', allowBlank:true, formulae:[`Listas!$A$2:$A$${nCargos}`] };
+      wn.getCell(`B${n}`).dataValidation = { type:'list', allowBlank:true, formulae:[`Procedimentos!$A$2:$A$${nCat}`] };
+      wn.getCell(`C${n}`).value = { formula: `IF(B${n}="","",IFERROR(VLOOKUP(B${n},Procedimentos!$A:$B,2,FALSE),"Código não encontrado"))` };
+      wn.getCell(`D${n}`).dataValidation = lista(['Executa','Participa']);
+      wn.getCell(`E${n}`).value = { formula: sugere(`D${n}`) };
+      wn.getCell(`F${n}`).dataValidation = lista(['Sim','Não']);
+    }
+    corpo(wn, 2, LINHAS_INC + 1, 8);
+    coresRelacao(wn, `D2:D${LINHAS_INC + 1}`);
+
+    // --- Resumo ---
+    const ws = wb.addWorksheet('Resumo', { properties:{ tabColor:{ argb:'FF3B82F6' } } });
+    cab(ws, [['Cargo','cargo',32],['Funcionários','funcs',13],['Vinculados hoje','vinc',13],['Local','loc',10],['Corporativo','corp',13],['Executa','ex',11],['Participa','pa',11],['Não se aplica','na',13],['Pendentes','pend',12],['Inclusões','inc',12],['Revisado','pct',12]]);
+    D.cargos.forEach((c, i) => {
+      const n = i + 2, A = `$A${n}`;
+      ws.addRow({ cargo:c.nome, funcs:c.funcs,
+        vinc:{ formula:`COUNTIF(Revisão!$A:$A,${A})` },
+        loc:{ formula:`COUNTIFS(Revisão!$A:$A,${A},Revisão!$E:$E,"Local")` },
+        corp:{ formula:`COUNTIFS(Revisão!$A:$A,${A},Revisão!$E:$E,"Corporativo")` },
+        ex:{ formula:`COUNTIFS(Revisão!$A:$A,${A},Revisão!$G:$G,"Executa")` },
+        pa:{ formula:`COUNTIFS(Revisão!$A:$A,${A},Revisão!$G:$G,"Participa")` },
+        na:{ formula:`COUNTIFS(Revisão!$A:$A,${A},Revisão!$G:$G,"Não se aplica")` },
+        pend:{ formula:`C${n}-F${n}-G${n}-H${n}` },
+        inc:{ formula:`COUNTIF(Inclusões!$A:$A,${A})` },
+        pct:{ formula:`IF(C${n}=0,"",(F${n}+G${n}+H${n})/C${n})` } });
+      ws.getCell(`K${n}`).numFmt = '0%';
+    });
+    const ultS = D.cargos.length + 1, tot = ultS + 1;
+    ws.getCell(`A${tot}`).value = 'Total';
+    ['B','C','D','E','F','G','H','I','J'].forEach(c => ws.getCell(`${c}${tot}`).value = { formula:`SUM(${c}2:${c}${ultS})` });
+    ws.getCell(`K${tot}`).value = { formula:`IF(C${tot}=0,"",(F${tot}+G${tot}+H${tot})/C${tot})` }; ws.getCell(`K${tot}`).numFmt = '0%';
+    ws.getRow(tot).font = { bold:true };
+    corpo(ws, 2, tot, 11);
+    for(let n = 2; n <= tot; n++) for(let c = 2; c <= 11; c++) ws.getRow(n).getCell(c).alignment = { horizontal:'center', vertical:'middle' };
+    if(ultS >= 2) ws.addConditionalFormatting({ ref:`I2:I${ultS}`, rules:[{ type:'cellIs', operator:'greaterThan', formulae:[0], style:{ font:{ bold:true, color:{ argb:'FFB45309' } } }, priority:1 }] });
+    ws.autoFilter = { from:'A1', to:`K${ultS}` };
+
+    // --- Procedimentos (consulta) ---
+    const wp = wb.addWorksheet('Procedimentos');
+    cab(wp, [['Código','codigo',20],['Procedimento','titulo',70],['Tipo','tipo',14],['Matriz','matriz',13]]);
+    D.catalogo.forEach(p => wp.addRow(p));
+    corpo(wp, 2, nCat, 4);
+    wp.autoFilter = { from:'A1', to:`D${nCat}` };
+
+    // --- Listas (oculta) ---
+    const wl = wb.addWorksheet('Listas', { state:'hidden' });
+    wl.getCell('A1').value = 'Cargos';
+    D.cargos.forEach((c, i) => wl.getCell(`A${i + 2}`).value = c.nome);
+
+    wb.views = [{ activeTab: 1 }];
+    return wb;
+  }
+  async function exportRoleMatrixRevisao(btn){
+    const txt = btn ? btn.textContent : '';
+    try{
+      if(btn){ btn.disabled = true; btn.textContent = 'Gerando planilha...'; }
+      const ExcelJS = await loadExcelJS();
+      const D = roleRevisaoDados();
+      if(!D.linhas.length && !D.cargos.length){ alert('A matriz está vazia.'); return; }
+      const wb = await roleRevisaoWorkbook(ExcelJS, D, currentUser?.name || '');
+      const buf = await wb.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const a = document.createElement('a'); a.href = url; a.download = `Revisao da Matriz por Funcao - ${new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }catch(e){ alert('Não foi possível gerar a planilha: ' + (e && e.message || e)); }
+    finally{ if(btn){ btn.disabled = false; btn.textContent = txt; } }
+  }
   // Matriz Catarinense / Local = procedimentos com "JV" no nome/código; os demais = Matriz Corporativo.
   function procEhJV(nome){ return /(^|[^A-Za-z0-9])JV([^A-Za-z0-9]|$)/i.test(String(nome||'')); }
   const ROLE_MATRIZ_FILTRO = { local: { nome: 'Procedimentos local', ok: m => procEhJV(m.procedimento) }, corporativo: { nome: 'Procedimentos corporativos', ok: m => !procEhJV(m.procedimento) } };
@@ -19769,6 +19940,7 @@ function renderPcmsoDash(root){
     root.querySelector("#btn-new-annual-plan")?.addEventListener("click", openAnnualTrainingPlanModal);
     root.querySelector("#btn-integracao-ac")?.addEventListener("click", openIntegracaoACModal);
     root.querySelector("#btn-new-role-matrix")?.addEventListener("click", ()=>openRoleMatrixModal());
+    root.querySelector("#btn-rm-revisao")?.addEventListener("click", e=>exportRoleMatrixRevisao(e.currentTarget));
     root.querySelectorAll("[data-view-role-procedures]").forEach(b => b.addEventListener("click", e => {
       openRoleProceduresModal(decodeURIComponent(e.currentTarget.dataset.viewRoleProcedures), e.currentTarget.dataset.roleMatriz || '');
     }));
