@@ -8546,7 +8546,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function stateForSave(extra){
     const full = [], porCargo = new Map();
     (state.roleMatrix || []).forEach(m => {
-      const compactavel = !m.especificacao && m._c && m.procCodigo && m._k && m.procedimento === m._lbl && ['Obrigatório','Avançado','Básico'].includes(m.tipo||'Obrigatório') && !m.cargaHoraria && (m.reciclagemMeses == null || m.reciclagemMeses === '') && !m.descricao;
+      const compactavel = !m.especificacao && !m.excetoEspec && !m.tipoEspec && m._c && m.procCodigo && m._k && m.procedimento === m._lbl && ['Obrigatório','Avançado','Básico'].includes(m.tipo||'Obrigatório') && !m.cargaHoraria && (m.reciclagemMeses == null || m.reciclagemMeses === '') && !m.descricao;
       if(!compactavel){ full.push(m); return; }
       const key = m.cargo + '\u0000' + m._k;
       if(!porCargo.has(key)) porCargo.set(key, { cargo: m.cargo, k: m._k, codes: [], t: '' });
@@ -8610,7 +8610,14 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   // valem só para os funcionários com essa especificação (cadastro do funcionário).
   // Vínculos sem especificação valem para todos do cargo.
   function rmEspecKey(v){ return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim().toLowerCase(); }
-  function rmAplica(m, emp){ const k = rmEspecKey(m && m.especificacao); return !k || (!!emp && k === rmEspecKey(emp.especificacao)); }
+  // Vínculos do cargo podem ser retirados de uma especificação (excetoEspec) ou ter
+  // outro nível nela (tipoEspec), sem mudar nada para os demais colaboradores.
+  function rmAplica(m, emp){
+    const k = rmEspecKey(m && m.especificacao), ek = rmEspecKey(emp && emp.especificacao);
+    if(k) return !!ek && k === ek;
+    return !(ek && Array.isArray(m && m.excetoEspec) && m.excetoEspec.includes(ek));
+  }
+  function rmTipo(m, emp){ const ek = rmEspecKey(emp && emp.especificacao); return (ek && m && m.tipoEspec && m.tipoEspec[ek]) || (m && m.tipo) || "Obrigatório"; }
   function rmEspecTag(m){ return m && String(m.especificacao||"").trim() ? ` <span class="rm-espec-tag" title="Só para quem tem esta especificação">🏷️ ${empEsc(String(m.especificacao).trim())}</span>` : ""; }
   function roleMatrixVisible(){
     const inativos = roleMatrixInactiveCodes();
@@ -9101,7 +9108,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const c = String(cargo||"").trim(), rank = PL_ORDEM_NIVEL[ordem], ek = rmEspecKey(espec);
     const ehLocal = m => procEhJV(m.procCodigo) || procEhJV(m.procedimento);
     const rankM = m => ordemMatriz === "local" ? (ehLocal(m) ? 0 : 1) : ordemMatriz === "corporativo" ? (ehLocal(m) ? 1 : 0) : 0;
-    return roleMatrixVisible().filter(m => String(m.cargo||"").trim() === c && ["Obrigatório","Avançado","Básico"].includes(m.tipo||"Obrigatório") && (!rmEspecKey(m.especificacao) || rmEspecKey(m.especificacao) === ek))
+    return roleMatrixVisible().filter(m => String(m.cargo||"").trim() === c && ["Obrigatório","Avançado","Básico"].includes(m.tipo||"Obrigatório") && rmAplica(m, { especificacao: espec }))
+      .map(m => { const t = rmTipo(m, { especificacao: espec }); return t === (m.tipo||"Obrigatório") ? m : { ...m, tipo: t }; })
       .slice().sort((a,b) => (rankM(a) - rankM(b)) || (rank ? (rank[a.tipo||"Obrigatório"] - rank[b.tipo||"Obrigatório"]) : 0)
         || String(a.procCodigo||a.procedimento).localeCompare(String(b.procCodigo||b.procedimento), "pt-BR", {numeric:true}));
   }
@@ -9462,7 +9470,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       const rec=roleComplianceRecord(emp.id,m.id);
       const done=!!rec?.realizado;
       const next=done?roleNextTrainingDate(m,rec.dataRealizacao):'';
-      return `<tr><td>${emp.nome||'—'}</td><td>${emp.matricula||'—'}</td><td>${m.procedimento||'—'}</td><td>${m.tipo||'Obrigatório'}</td><td>${done?'Realizado':'Pendente'}</td><td>${done?fmtDate(rec.dataRealizacao):'—'}</td><td>${next?fmtDate(next):(done?'Não se aplica':'—')}</td></tr>`;
+      return `<tr><td>${emp.nome||'—'}</td><td>${emp.matricula||'—'}</td><td>${m.procedimento||'—'}</td><td>${rmTipo(m,emp)}</td><td>${done?'Realizado':'Pendente'}</td><td>${done?fmtDate(rec.dataRealizacao):'—'}</td><td>${next?fmtDate(next):(done?'Não se aplica':'—')}</td></tr>`;
     })).join('');
     w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Matriz - ${cargo}</title><style>
       body{font-family:Arial,sans-serif;color:#202124;margin:24px}h1{font-size:22px;margin:0 0 5px}h2{font-size:16px;margin:24px 0 8px}.meta{color:#666;font-size:12px;margin-bottom:18px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #bbb;padding:7px;text-align:left;vertical-align:top}th{background:#eee}@page{size:landscape;margin:10mm}@media print{button{display:none}}
@@ -11765,18 +11773,23 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     let itens = new Map(), lista = [], baseQtd = 0;
     // Um item por procedimento: "ligado" diz em que coluna está; "orig" é o vínculo já gravado.
     const montar = () => {
-      const ek = rmEspecKey(espec), todos = doCargo();
+      const ek = rmEspecKey(espec), todos = doCargo(), alvo = { especificacao: espec };
       const base = todos.filter(m => !rmEspecKey(m.especificacao));
-      const atuais = ek ? todos.filter(m => rmEspecKey(m.especificacao) === ek) : base;
-      const bloqueados = new Set(ek ? base.map(codeOf) : []);   // já valem pelo cargo
       baseQtd = base.length;
       itens = new Map();
-      atuais.forEach(m => { const c = codeOf(m); if(itens.has(c)) return;
-        itens.set(c, { k:c, label:m.procedimento||m.procCodigo, local:ehLocal(m.procCodigo, m.procedimento), orig:m, cat:null, tipo:m.tipo||"Obrigatório", ligado:true, sel:false }); });
+      // ini/tipoIni: como o item estava ao abrir (para saber o que mudou).
+      const add = (m, ligado) => { const c = codeOf(m); if(itens.has(c)) return; const t = ek ? rmTipo(m, alvo) : (m.tipo||"Obrigatório");
+        itens.set(c, { k:c, label:m.procedimento||m.procCodigo, local:ehLocal(m.procCodigo, m.procedimento), orig:m, base:!rmEspecKey(m.especificacao), cat:null, tipo:t, tipoIni:t, ligado, ini:ligado, sel:false }); };
+      if(!ek) base.forEach(m => add(m, true));
+      else {
+        // Especificação: lista completa = do cargo (menos os retirados dela) + extras dela.
+        base.forEach(m => add(m, rmAplica(m, alvo)));
+        todos.filter(m => rmEspecKey(m.especificacao) === ek).forEach(m => add(m, true));
+      }
       (state.procedureCatalog||[]).forEach(p => { const c = normalizeText(p.codigo), it = itens.get(c);
         if(it){ it.cat = p; return; }
-        if(p.ativo === false || bloqueados.has(c)) return;
-        itens.set(c, { k:c, label:procedureLabel(p), local:ehLocal(p.codigo, p.titulo), orig:null, cat:p, tipoCat:p.tipo || procedureTipoFromCode(p.codigo), tipo:"Básico", ligado:false, sel:false }); });
+        if(p.ativo === false) return;
+        itens.set(c, { k:c, label:procedureLabel(p), local:ehLocal(p.codigo, p.titulo), orig:null, cat:p, tipoCat:p.tipo || procedureTipoFromCode(p.codigo), tipo:"Básico", tipoIni:"", ligado:false, ini:false, sel:false }); });
       lista = [...itens.values()].sort(cmp);
     };
     montar();
@@ -11828,9 +11841,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       const val = sel => ov.querySelector(sel)?.value || '';
       const visivel = (x, id) => { const q = normalizeText(val(`[data-jp-q="${id}"]`)), mt = val(`[data-jp-m="${id}"]`);
         return (!q || normalizeText(x.label).includes(q)) && (!mt || (mt === 'local') === x.local); };
-      const linhaD = x => `<tr data-k="${E(x.k)}" class="${x.sel?'jp-sel':''}"><td style="width:34px"><input type="checkbox" class="jp-chk" ${x.sel?'checked':''} style="width:auto"></td><td><strong>${E(x.label)}</strong>${x.orig?' <small class="jp-mud">desvinculado</small>':''}</td><td style="width:80px">${E(x.tipoCat || (x.cat && (x.cat.tipo || procedureTipoFromCode(x.cat.codigo))) || '')}</td><td style="width:90px">${mtTag(x.local)}</td></tr>`;
+      const linhaD = x => `<tr data-k="${E(x.k)}" class="${x.sel?'jp-sel':''}"><td style="width:34px"><input type="checkbox" class="jp-chk" ${x.sel?'checked':''} style="width:auto"></td><td><strong>${E(x.label)}</strong>${x.ini?' <small class="jp-mud">desvinculado</small>':''}</td><td style="width:80px">${E(x.tipoCat || (x.cat && (x.cat.tipo || procedureTipoFromCode(x.cat.codigo))) || '')}</td><td style="width:90px">${mtTag(x.local)}</td></tr>`;
       const linhaA = x => { const nv = n => `<label class="jp-flag ${x.tipo===n?'on':''} ${n==='Básico'?'b':'a'}"><input type="checkbox" class="jp-nv" data-nv="${n}" ${x.tipo===n?'checked':''}> ${n}</label>`;
-        const mud = !x.orig ? ' <small class="jp-mud">novo</small>' : (x.tipo !== (x.orig.tipo||'Obrigatório') ? ' <small class="jp-mud">nível alterado</small>' : '');
+        const mud = !x.ini ? ' <small class="jp-mud">novo</small>' : (x.tipo !== x.tipoIni ? ' <small class="jp-mud">nível alterado</small>' : '');
         return `<tr data-k="${E(x.k)}" class="${x.sel?'jp-sel':''}"><td style="width:34px"><input type="checkbox" class="jp-chk" ${x.sel?'checked':''} style="width:auto"></td><td><strong>${E(x.label)}</strong>${mud}${x.tipo!=='Básico'&&x.tipo!=='Avançado'?` <small class="jp-mud">${E(x.tipo)}</small>`:''}</td><td style="width:190px;white-space:nowrap">${nv('Básico')}${nv('Avançado')}</td><td style="width:90px">${mtTag(x.local)}</td></tr>`; };
       const desenhar = id => {
         const ligado = id === 'a', box = ov.querySelector(`#jp-lista-${id}`);
@@ -11844,8 +11857,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           : `<div class="empty" style="margin:12px">${todos.length ? 'Nenhum procedimento com estes filtros.' : ligado ? 'Nenhum procedimento vinculado.' : 'Todos os procedimentos ativos já estão vinculados.'}</div>`;
       };
       const resumo = () => {
-        const inc = lista.filter(x => x.ligado && !x.orig).length, rem = lista.filter(x => !x.ligado && x.orig).length;
-        const alt = lista.filter(x => x.ligado && x.orig && x.tipo !== (x.orig.tipo||'Obrigatório')).length;
+        const inc = lista.filter(x => x.ligado && !x.ini).length, rem = lista.filter(x => !x.ligado && x.ini).length;
+        const alt = lista.filter(x => x.ligado && x.ini && x.tipo !== x.tipoIni).length;
         ov.querySelector('#jp-resumo').textContent = (inc||rem||alt) ? `Alterações ainda não salvas: ${inc} a incluir · ${rem} a desvincular · ${alt} com nível alterado.` : '';
       };
       const tudo = () => { desenhar('d'); desenhar('a'); resumo(); };
@@ -11860,14 +11873,14 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         });
         // Duplo clique move o item direto para a outra coluna.
         box.addEventListener('dblclick', e => { const tr = e.target.closest('tbody tr'); if(!tr || e.target.closest('.jp-flag, input')) return; const x = doK(tr.dataset.k); if(!x) return;
-          x.ligado = !x.ligado; x.sel = false; if(x.ligado && !x.orig) x.tipo = val('#jp-nivel') || 'Básico'; tudo(); });
+          x.ligado = !x.ligado; x.sel = false; if(x.ligado && !x.ini) x.tipo = val('#jp-nivel') || 'Básico'; tudo(); });
         ov.querySelector(`[data-jp-q="${id}"]`).addEventListener('input', () => desenhar(id));
         ov.querySelector(`[data-jp-m="${id}"]`).addEventListener('change', () => desenhar(id));
       });
       ov.querySelector('#jp-incluir').addEventListener('click', () => {
         const nv = val('#jp-nivel') || 'Básico', mv = lista.filter(x => !x.ligado && x.sel);
         if(!mv.length){ alert('Marque na lista da esquerda os procedimentos que quer incluir.'); return; }
-        mv.forEach(x => { x.ligado = true; x.sel = false; if(!x.orig) x.tipo = nv; }); tudo();
+        mv.forEach(x => { x.ligado = true; x.sel = false; if(!x.ini) x.tipo = nv; }); tudo();
       });
       ov.querySelector('#jp-tirar').addEventListener('click', () => {
         const mv = lista.filter(x => x.ligado && x.sel);
@@ -11879,7 +11892,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       }));
       // Seletor de especificação: troca a lista da direita entre os procedimentos do
       // cargo (todos) e os extras de uma especificação.
-      const pendentes = () => lista.some(x => (x.ligado && !x.orig) || (!x.ligado && x.orig) || (x.ligado && x.orig && x.tipo !== (x.orig.tipo||'Obrigatório')));
+      const pendentes = () => lista.some(x => x.ligado !== x.ini || (x.ligado && x.ini && x.tipo !== x.tipoIni));
       const opcoesEspec = () => {
         const sel = ov.querySelector('#jp-espec'), arr = [...especs.entries()].sort((a,b) => a[1].nome.localeCompare(b[1].nome, 'pt-BR'));
         sel.innerHTML = `<option value="">Procedimentos do cargo (todos os colaboradores)</option>` + arr.map(([k,x]) => `<option value="${E(k)}" ${k===rmEspecKey(espec)?'selected':''}>Especificação: ${E(x.nome)}${x.emps ? ` · ${x.emps} colaborador${x.emps===1?'':'es'}` : ''}</option>`).join('') + `<option value="__nova">➕ Nova especificação…</option>`;
@@ -11889,8 +11902,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         const box = ov.querySelector('#jp-espec-info'), tit = ov.querySelector('#jp-tit-a');
         if(!espec){ box.innerHTML = especs.size ? `Estes procedimentos valem para <strong>todos</strong> os colaboradores do cargo. Escolha uma especificação para incluir procedimentos extras só para ela.` : `Nenhuma especificação neste cargo. A especificação é informada no cadastro do funcionário, ou use <strong>➕ Nova especificação</strong>.`; tit.textContent = 'Vinculados'; return; }
         const x = especs.get(rmEspecKey(espec));
-        box.innerHTML = `<span class="rm-espec-tag">🏷️ ${E(espec)}</span> Procedimentos <strong>extras</strong> só para quem tem esta especificação${x && x.emps ? ` (${x.emps} colaborador${x.emps===1?'':'es'})` : ''}. Os <strong>${baseQtd}</strong> procedimentos do cargo continuam valendo e não aparecem à esquerda.`;
-        tit.textContent = 'Extras da especificação';
+        box.innerHTML = `<span class="rm-espec-tag">🏷️ ${E(espec)}</span> Lista de quem tem esta especificação${x && x.emps ? ` (${x.emps} colaborador${x.emps===1?'':'es'})` : ''}: parte dos ${baseQtd} procedimentos do cargo + os extras dela. Incluir, desvincular ou mudar o nível aqui vale <strong>só para esta especificação</strong>; os demais colaboradores do cargo não mudam.`;
+        tit.textContent = 'Vinculados da especificação';
       };
       ov.querySelector('#jp-espec').addEventListener('change', ev => {
         let v = ev.target.value, nome = "";
@@ -11908,21 +11921,32 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       opcoesEspec(); infoEspec();
       tudo();
       ov.querySelector('#jp-save').addEventListener('click', async () => {
-        const remover = lista.filter(x => !x.ligado && x.orig).map(x => x.orig.id);
-        const incluir = lista.filter(x => x.ligado && !x.orig && x.cat);
-        const alterar = lista.filter(x => x.ligado && x.orig && x.tipo !== (x.orig.tipo||'Obrigatório'));
-        if(!remover.length && !incluir.length && !alterar.length){ closeModal(); return; }
-        if(remover.length && !confirm(`Desvincular ${remover.length} procedimento(s) ${espec ? `da especificação "${espec}" do` : 'do'} cargo "${cargo}"? Os registros de acompanhamento desses vínculos também serão removidos.`)) return;
+        const ek = rmEspecKey(espec);
+        const tirar = lista.filter(x => !x.ligado && x.ini);
+        const voltar = lista.filter(x => x.ligado && !x.ini && x.orig);           // do cargo, retirado antes desta especificação
+        const incluir = lista.filter(x => x.ligado && !x.ini && !x.orig && x.cat);
+        const alterar = lista.filter(x => x.ligado && x.ini && x.tipo !== x.tipoIni);
+        if(!tirar.length && !voltar.length && !incluir.length && !alterar.length){ closeModal(); return; }
         if(!Array.isArray(state.roleMatrix)) state.roleMatrix = [];
-        const rm = new Set(remover);
+        // Apaga de vez: no cargo, ou um extra da especificação. Do cargo numa especificação: só retira dela.
+        const apagar = tirar.filter(x => !ek || !x.base).map(x => x.orig.id);
+        if(apagar.length && !confirm(`Desvincular ${tirar.length} procedimento(s) ${espec ? `da especificação "${espec}" do` : 'do'} cargo "${cargo}"?${apagar.length ? " Os registros de acompanhamento desses vínculos também serão removidos." : ""}`)) return;
+        const acha = id => state.roleMatrix.find(r => r.id === id);
+        if(ek){
+          tirar.filter(x => x.base).forEach(x => { const m = acha(x.orig.id); if(m){ m.excetoEspec = [...new Set([...(m.excetoEspec||[]), ek])]; } });
+          voltar.forEach(x => { const m = acha(x.orig.id); if(m && Array.isArray(m.excetoEspec)){ m.excetoEspec = m.excetoEspec.filter(v => v !== ek); if(!m.excetoEspec.length) delete m.excetoEspec; } });
+        }
+        const rm = new Set(apagar);
         if(rm.size){
           state.roleMatrix = state.roleMatrix.filter(x => !rm.has(x.id));
           state.roleTrainingCompliance = (state.roleTrainingCompliance || []).filter(x => !rm.has(x.matrixId));
         }
-        alterar.forEach(x => { const m = state.roleMatrix.find(r => r.id === x.orig.id); if(m) m.tipo = x.tipo; });
+        [...alterar, ...voltar.filter(x => x.tipo !== x.tipoIni && x.tipoIni)].forEach(x => { const m = acha(x.orig.id); if(!m) return;
+          if(ek && x.base){ const t = { ...(m.tipoEspec||{}) }; if(x.tipo === (m.tipo||"Obrigatório")) delete t[ek]; else t[ek] = x.tipo; if(Object.keys(t).length) m.tipoEspec = t; else delete m.tipoEspec; }
+          else m.tipo = x.tipo; });
         incluir.forEach(x => state.roleMatrix.push({ id: uid("mtx"), cargo, ...(espec ? { especificacao: espec } : {}), procedimento: procedureLabel(x.cat), procCodigo: x.cat.codigo, tipo: x.tipo, cargaHoraria: "", reciclagemMeses: null, descricao: "" }));
         await saveState(); closeModal();
-        alert(`✅ Procedimentos ${espec ? `da especificação "${espec}" do cargo` : 'do cargo'} atualizados.${incluir.length?`\n• ${incluir.length} incluído(s)`:""}${remover.length?`\n• ${remover.length} desvinculado(s)`:""}${alterar.length?`\n• ${alterar.length} com nível alterado`:""}`);
+        alert(`✅ Procedimentos ${espec ? `da especificação "${espec}" do cargo` : 'do cargo'} atualizados.${incluir.length+voltar.length?`\n• ${incluir.length+voltar.length} incluído(s)`:""}${tirar.length?`\n• ${tirar.length} desvinculado(s)`:""}${alterar.length?`\n• ${alterar.length} com nível alterado`:""}`);
         if(onSaved) onSaved();
       });
     });
