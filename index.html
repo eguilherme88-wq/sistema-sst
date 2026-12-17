@@ -1262,7 +1262,7 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
   // Lista de Presença e o Acesso de Terceiros (mesmo login para todos).
   import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
   import "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
-  import { getFirestore, doc, getDoc, getDocFromServer, setDoc, deleteDoc, runTransaction, serverTimestamp, writeBatch, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+  import { getFirestore, doc, getDoc, getDocFromServer, setDoc, deleteDoc, runTransaction, serverTimestamp, writeBatch, collection, query, where, getDocs, addDoc, orderBy, limit, startAfter, Timestamp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
   import partnerAuth, { SST_FIREBASE_CONFIG, APP_NAME } from "./partner-auth.js?v=1";
 
   // Mesmo app ("partner-sst") usado pelo login: as leituras e gravações
@@ -1555,9 +1555,11 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
     // A gravação principal é obrigatória e continua propagando qualquer erro.
     // É feita em transação: as FDS gravadas por outra sessão (outra aba,
     // outro computador ou celular) não são apagadas por um estado antigo.
+    let audAntes = null, audDepois = null;
     const gravado = await runTransaction(db, async tx => {
       const snap = await tx.get(window.firestoreStateRef);
       let out = jsonString;
+      audAntes = (snap.exists() && typeof snap.data()?.json === "string") ? snap.data().json : null;
       if(snap.exists() && typeof snap.data()?.json === "string"){
         let freshObj = null, merged = null;
         try{ freshObj = JSON.parse(snap.data().json); merged = window.fdsMergeStates(freshObj, JSON.parse(jsonString)); }
@@ -1597,8 +1599,11 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
         err.code = "fds/tamanho-excedido"; throw err;
       }
       tx.set(window.firestoreStateRef, { json: out, updatedAt: serverTimestamp() });
+      audDepois = out;
       return out;
     });
+    // Auditoria: registra o que esta gravação mudou no banco (antes x depois).
+    try{ if(typeof window.sstAuditarGravacao === "function") window.sstAuditarGravacao(audAntes, audDepois); }catch(e){ console.warn("Auditoria:", e); }
     return await sstRehydrateJson(gravado);
   };
   // As demais gravações em transação também guardam imagens fora do
@@ -1726,6 +1731,53 @@ header.top-header.sst-header{display:block;padding:0;position:sticky;top:0;z-ind
     if(!mine.fdsPortalPublicUrl && fresh.fdsPortalPublicUrl) mine.fdsPortalPublicUrl = fresh.fdsPortalPublicUrl;
     return mine;
   };
+  // ---- AUDITORIA DE USUÁRIOS -------------------------------------------
+  // Coleção sst_auditoria: só recebe registros novos (ninguém altera nem
+  // apaga) e só o Administrador lê (regras em firestore.rules). Cada registro
+  // leva o horário do servidor e o uid de quem está conectado.
+  window.sstAuditFs = {
+    gravar: async (reg) => addDoc(collection(db, "sst_auditoria"), { ...reg, em: serverTimestamp() }),
+    // Lista do mais recente para o mais antigo, entre ini e fim (Date).
+    listar: async ({ ini, fim, max = 500, depois = null }) => {
+      const partes = [collection(db, "sst_auditoria"), where("em", ">=", Timestamp.fromDate(ini)), where("em", "<", Timestamp.fromDate(fim)), orderBy("em", "desc")];
+      if(depois) partes.push(startAfter(depois));
+      partes.push(limit(max));
+      const snap = await getDocs(query(...partes));
+      return { itens: snap.docs.map(d => ({ id: d.id, ...d.data(), em: d.data().em?.toDate?.() || null })), ultimo: snap.docs[snap.docs.length - 1] || null, cheio: snap.size >= max };
+    },
+    perfis: async () => (await getDocs(collection(db, "sst_usuarios"))).docs.map(d => ({ uid: d.id, ...d.data() }))
+  };
+  // Contas (login seguro): registra quem criou, alterou, redefiniu senha ou removeu.
+  {
+    const aud = (acao, detalhe) => { try{ window.sstAuditar?.(acao, detalhe); }catch(_){} };
+    const pa = window.partnerAuth, papel = r => r === "VotacaoCIPA" ? "Terminal CIPA" : (r || "—");
+    const embrulhar = (nome, depois) => {
+      const orig = pa[nome];
+      if(typeof orig !== "function") return;
+      pa[nome] = async (...a) => { const r = await orig.apply(pa, a); aud(...depois(a, r)); return r; };
+    };
+    embrulhar("criarConta", ([login, , p]) => ["usuario", `Conta criada: ${login} (${papel(p?.role)})`]);
+    embrulhar("atualizarConta", ([, antigo, p]) => ["usuario", `Conta alterada: ${p?.username || antigo}${p?.username && p.username !== antigo ? ` (login anterior: ${antigo})` : ""} · nível ${papel(p?.role)}${p?.trialExpires ? ` · acesso até ${String(p.trialExpires).split("-").reverse().join("/")}` : ""}`]);
+    embrulhar("redefinirSenha", ([, login]) => ["senha", `Senha redefinida do usuário ${login}`]);
+    embrulhar("removerConta", ([, login]) => ["usuario", `Conta removida: ${login || "—"}`]);
+    embrulhar("trocarMinhaSenha", () => ["senha", "Alterou a própria senha"]);
+  }
+  // Gravações feitas por ação (terceiros, acidentes, PTE-APR, PET, leitura).
+  {
+    const areas = { firestoreTercAction: "Terceiros", firestoreAccAction: "Acidentes", firestorePteAction: "PTE-APR", firestoreProcLeitura: "Calendário de Leitura", firestoreEditPet: "PET (Espaço Confinado)", firestoreCreatePortalPet: "PET (Espaço Confinado)" };
+    for(const [fn, area] of Object.entries(areas)){
+      const orig = window[fn];
+      if(typeof orig !== "function") continue;
+      window[fn] = async (...a) => {
+        const r = await orig(...a);
+        try{
+          const t = a[0] && typeof a[0] === "object" ? (a[0].type || a[0].acao || a[0].tipo || "") : "";
+          window.sstAuditar?.("alteracao", `${area}: ${t ? `ação "${t}"` : "registro gravado"}`);
+        }catch(_){}
+        return r;
+      };
+    }
+  }
 </script>
 <style>
     .cipa-candidate-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:0 0 14px}
@@ -3276,6 +3328,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const passInp = document.getElementById("login-password").value;
     const errDiv = document.getElementById("login-error");
 
+    audMetodoLogin = "usuário e senha";
     if(modoSeguro) {
       const btn = e.target.querySelector('button[type="submit"]');
       if(btn){ btn.disabled = true; btn.textContent = "Entrando…"; }
@@ -3610,6 +3663,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         timeout: 60000
       }});
       if(!assertion || biometricToBase64Url(assertion.rawId) !== binding.credentialId) throw new Error("Credencial inválida.");
+      audMetodoLogin = "biometria";
     } catch(e) {
       showErr(e && e.name === "NotAllowedError" ? "Biometria cancelada ou não reconhecida. Tente novamente ou use usuário e senha." : "Não foi possível confirmar a biometria. Use usuário e senha.");
       return;
@@ -3681,13 +3735,169 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       // Ao entrar, abre a página inicial (placa da CIPA).
       if(currentUser.role !== "VotacaoCIPA"){ currentModule = "inicio"; currentTab = "inicio"; }
 
+      // Auditoria: registra a entrada logo depois (no modo seguro o uid do
+      // Firebase é preenchido por entrarComPerfil em seguida).
+      const metodo = audMetodoLogin || "sessão salva neste navegador";
+      audMetodoLogin = "";
+      audUltimaTela = "";
+      setTimeout(() => sstAuditar("login", "Entrou por " + metodo, ""), 0);
+
       render();
       return true;
   }
 
+  // ---- AUDITORIA DE USUÁRIOS -----------------------------------------------
+  // Registra em sst_auditoria (só o Administrador consulta) as entradas e
+  // saídas, as telas abertas, as gravações de dados (o que mudou no banco) e a
+  // gestão de contas e senhas. Falhas aqui nunca impedem o uso do sistema.
+  const AUD_ACOES = {
+    login: "🔓 Entrada", logout: "🚪 Saída", acesso: "👁️ Acesso a tela",
+    alteracao: "✏️ Alteração de dados", usuario: "👥 Gestão de usuários", senha: "🔑 Senha"
+  };
+  const AUD_AREAS = {
+    usersDb: "Usuários do sistema", employees: "Funcionários", generalJobs: "Funções / Cargos", generalSectors: "Setores",
+    company: "Dados da empresa", companyLogo: "Logo da empresa", systemLogo: "Logo do sistema", reportLogos: "Logo dos relatórios",
+    modulePermissions: "Matriz de Acessos (módulos)", userSpecificPermissions: "Matriz de Acessos (por usuário)",
+    roleActionPermissions: "Matriz de Acessos (ações)", roleSubitemPermissions: "Matriz de Acessos (telas)",
+    items: "EPIs · Itens", deliveries: "EPIs · Entregas", stockMovements: "EPIs · Estoque",
+    pcmso: "PCMSO", pcmsoFunctionExams: "PCMSO · Exames por função", pcmsoComplementaryExamCatalog: "PCMSO · Catálogo de exames", pcmsoAnnualReports: "PCMSO · Relatório anual",
+    fireEquip: "Incêndio · Equipamentos", fireInspections: "Incêndio · Inspeções", fireBrigadistas: "Incêndio · Brigadistas", fireCorrectiveActions: "Incêndio · Ações corretivas",
+    pgrRisks: "PGR · Riscos", pgrGhes: "PGR · GHE", pgrHazards: "PGR · Perigos", pgrPsicoRisks: "PGR · Riscos psicossociais", pgrIssuer: "PGR · Emitente", psicoCampanhas: "Questionário psicossocial",
+    nr15Assessments: "NR-15 · Avaliações", nr15Professionals: "NR-15 · Profissionais", nr15ReportMeta: "NR-15 · Laudo", nr15Company: "NR-15 · Empresa",
+    confinedSpaces: "NR-33 · Espaços confinados", pets: "NR-33 · PET", ecSupervisors: "NR-33 · Supervisores",
+    ptes: "PTE-APR", pteDeleted: "PTE-APR · Exclusões", pteEmitters: "PTE-APR · Emitentes", pteInstruments: "PTE-APR · Instrumentos",
+    fdsList: "FDS", fdsDeleted: "FDS · Exclusões",
+    trainings: "Treinamentos realizados", courseCatalog: "Matriz de Cursos", roleMatrix: "Matriz de Procedimento por Função", roleProcLinks: "Matriz de Procedimento por Função",
+    roleTrainingCompliance: "Acompanhamento de treinamentos", annualTrainingPlan: "Plano Anual de Treinamento", procedureCatalog: "Cadastro de Procedimentos",
+    procLeituraPlanos: "Calendário de Leitura", employeeIntegrations: "Integração de Funcionários", integConteudos: "Integração · Conteúdos",
+    cipaMembers: "CIPA · Membros", cipaElections: "CIPA · Eleições", cipaMeetings: "CIPA · Reuniões", cipaActions: "CIPA · Plano de ação",
+    cipaMeetingCalendar: "CIPA · Calendário", cipaCalendario: "CIPA · Calendário", cipaPlaca: "CIPA · Placa", cipaCATs: "CIPA · CAT", cipaCauseAnalyses: "CIPA · Análise de causas",
+    tercEmpresas: "Terceiros · Empresas", tercFuncionarios: "Terceiros · Funcionários", tercIntegracoes: "Terceiros · Integrações",
+    tercTiposDocumento: "Terceiros · Tipos de documento", tercDocumentos: "Terceiros · Documentos", tercEmailCfg: "Terceiros · E-mail", portariaLicenca: "Acesso de Terceiros (portaria)",
+    accidents: "Acidentes", accidentHht: "Acidentes · HHT", isoHazards: "ISO 45001 · Perigos", isoAspects: "ISO 14001 · Aspectos"
+  };
+  // Chaves técnicas que mudam sozinhas e não dizem nada sobre o usuário.
+  const AUD_IGNORAR = new Set(["updatedAt", "procLeiturasPend", "cipaVoteAuth", "arquivoMorto"]);
+  let audUltimaTela = "";
+  let audMetodoLogin = "";
+
+  function audDispositivo(){
+    const ua = navigator.userAgent || "";
+    let so = "Computador";
+    if(/iPad/i.test(ua) || (/Macintosh/i.test(ua) && (navigator.maxTouchPoints||0) > 1)) so = "iPad";
+    else if(/iPhone/i.test(ua)) so = "iPhone";
+    else if(/Android/i.test(ua)) so = /Mobile/i.test(ua) ? "Celular Android" : "Tablet Android";
+    else if(/Windows/i.test(ua)) so = "Windows";
+    else if(/Macintosh|Mac OS/i.test(ua)) so = "Mac";
+    else if(/Linux/i.test(ua)) so = "Linux";
+    let nav = "Navegador";
+    if(/Edg\//.test(ua)) nav = "Edge"; else if(/OPR\//.test(ua)) nav = "Opera";
+    else if(/SamsungBrowser/.test(ua)) nav = "Samsung Internet";
+    else if(/Firefox\//.test(ua)) nav = "Firefox"; else if(/Chrome\//.test(ua)) nav = "Chrome";
+    else if(/Safari\//.test(ua)) nav = "Safari";
+    let app = "";
+    try { if(window.matchMedia("(display-mode: standalone)").matches || navigator.standalone) app = " · aplicativo"; } catch(_) {}
+    return `${so} · ${nav}${app}`;
+  }
+  function audSemEmoji(t){ return String(t || "").replace(/^[^\p{L}\p{N}]+/u, "").trim(); }
+  function audTelaAtual(){
+    if(currentModule === "inicio") return "Início";
+    if(currentModule === "admin-perms"){
+      const nomes = { "admin-users-tab": "Gerenciar Usuários", "admin-access-tab": "Matriz de Acessos", "admin-install-tab": "Instalar aplicativo",
+        "admin-logo-tab": "Logo dos Relatórios", "admin-portaria-tab": "Acesso de Terceiros", "admin-audit-tab": "Auditoria de Usuários", "my-account-tab": "Alterar Minha Senha" };
+      return "Administração" + (nomes[currentTab] ? " › " + nomes[currentTab] : "");
+    }
+    const mod = ALL_MODULES.find(m => m.id === currentModule);
+    const tab = (MODULE_TABS[currentModule] || []).find(t => t.id === currentTab);
+    return audSemEmoji(mod ? mod.name : currentModule) + (tab ? " › " + audSemEmoji(tab.name) : "");
+  }
+
+  // Grava um registro. Devolve uma promessa que nunca falha.
+  function sstAuditar(acao, detalhe, tela){
+    try {
+      if(!currentUser || !window.sstAuditFs || !AUD_ACOES[acao]) return Promise.resolve();
+      if(modoSeguro && !currentUser.authUid) return Promise.resolve();
+      const reg = {
+        uid: modoSeguro ? String(currentUser.authUid) : "",
+        login: String(currentUser.username || "").slice(0, 120),
+        nome: String(currentUser.name || "").slice(0, 200),
+        role: String(currentUser.role || "").slice(0, 40),
+        acao,
+        modulo: String(tela != null ? tela : audTelaAtual()).slice(0, 200),
+        detalhe: String(detalhe || "").slice(0, 1500),
+        dispositivo: audDispositivo().slice(0, 200)
+      };
+      return window.sstAuditFs.gravar(reg).then(() => {}, e => console.warn("Auditoria não registrada:", e?.message || e));
+    } catch(e) { return Promise.resolve(); }
+  }
+  window.sstAuditar = sstAuditar;
+
+  // Tela aberta: registra só quando muda (módulo ou aba).
+  function audRegistrarTela(){
+    if(!currentUser || currentUser.role === "VotacaoCIPA" || currentModule === "inicio") return;
+    const chave = currentModule + "|" + currentTab;
+    if(chave === audUltimaTela) return;
+    audUltimaTela = chave;
+    sstAuditar("acesso", "");
+  }
+
+  // Compara o banco antes e depois de uma gravação e descreve o que mudou.
+  function audRotulo(r){
+    if(!r || typeof r !== "object") return "";
+    const v = r.nome || r.name || r.titulo || r.title || r.razaoSocial || r.descricao || r.description || r.codigo || r.cargo || r.funcao || r.produto || r.numero || r.username || "";
+    return String(v).replace(/\s+/g, " ").trim().slice(0, 50);
+  }
+  function audSemSenha(k, r){
+    if(k !== "usersDb" || !r || typeof r !== "object") return r;
+    const c = { ...r };
+    if("pass" in c) c.pass = c.pass ? "•" + String(c.pass).length + String(c.pass).split("").reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7) : "";
+    return c;
+  }
+  function audDiferencas(antes, depois){
+    const partes = [];
+    const chaves = new Set([...Object.keys(antes || {}), ...Object.keys(depois || {})]);
+    for(const k of chaves){
+      if(k.startsWith("__") || AUD_IGNORAR.has(k)) continue;
+      const a = antes ? antes[k] : undefined, d = depois ? depois[k] : undefined;
+      if(JSON.stringify(a) === JSON.stringify(d)) continue;
+      const area = AUD_AREAS[k] || k;
+      const temId = x => Array.isArray(x) && x.length > 0 && x.every(i => i && typeof i === "object" && i.id != null);
+      if((Array.isArray(a) || a == null) && (Array.isArray(d) || d == null) && (temId(a) || temId(d))){
+        const ma = new Map((a || []).map(i => [String(i.id), i])), md = new Map((d || []).map(i => [String(i.id), i]));
+        const inc = [], rem = [], alt = [];
+        md.forEach((v, id) => { if(!ma.has(id)) inc.push(v); else if(JSON.stringify(audSemSenha(k, ma.get(id))) !== JSON.stringify(audSemSenha(k, v))) alt.push(v); });
+        ma.forEach((v, id) => { if(!md.has(id)) rem.push(v); });
+        const desc = (lista, verbo) => {
+          if(!lista.length) return "";
+          const nomes = lista.map(audRotulo).filter(Boolean).slice(0, 3);
+          return `${lista.length} ${verbo}${lista.length > 1 ? "s" : ""}${nomes.length ? " (" + nomes.join(", ") + (lista.length > nomes.length ? ", …" : "") + ")" : ""}`;
+        };
+        const txt = [desc(inc, "incluído"), desc(alt, "alterado"), desc(rem, "excluído")].filter(Boolean).join("; ");
+        if(txt) partes.push(`${area}: ${txt}`);
+      } else {
+        partes.push(`${area}: alterado`);
+      }
+    }
+    // Áreas com o mesmo nome (ex.: Matriz por Função) aparecem uma vez só.
+    return [...new Set(partes)];
+  }
+  window.sstAuditarGravacao = (antesJson, depoisJson) => {
+    if(!currentUser || !depoisJson) return;
+    let antes = null, depois = null;
+    try { antes = antesJson ? JSON.parse(antesJson) : {}; depois = JSON.parse(depoisJson); } catch(_) { return; }
+    const partes = audDiferencas(antes, depois);
+    if(!partes.length) return;
+    let txt = partes.join(" · ");
+    if(txt.length > 1500) txt = txt.slice(0, 1480) + " … (+ outras áreas)";
+    sstAuditar("alteracao", txt);
+  };
+
   // encerrar = true força o fim da sessão no Firebase mesmo com biometria.
   async function handleLogout(encerrar) {
     stopCipaPoll();
+    // Auditoria: a saída é gravada antes de encerrar a sessão do Firebase.
+    if(currentUser) await Promise.race([sstAuditar("logout", encerrar === true ? "Sessão encerrada" : ""), new Promise(r => setTimeout(r, 2500))]);
+    audUltimaTela = "";
     const saindo = currentUser;
     currentUser = null;
     sessionStorage.removeItem(SESSION_KEY);
@@ -4907,6 +5117,157 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     return role;
   }
 
+
+  // Administração › Auditoria de Usuários (somente Administrador).
+  const audTela = { ini: "", fim: "", itens: [], ultimo: null, cheio: false, carregando: false, erro: "", perfis: null };
+  function audHojeIso(d){ const x = d || new Date(); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`; }
+  function audFmt(d){ return d ? d.toLocaleString("pt-BR", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit", second:"2-digit" }) : "—"; }
+  function audPapel(r){ return r === "VotacaoCIPA" ? "Terminal CIPA" : r === "Usuario" ? "Usuário" : (r || "—"); }
+
+  async function audCarregar(maisAntigos){
+    if(audTela.carregando || !window.sstAuditFs) return;
+    audTela.carregando = true; audTela.erro = "";
+    audDesenharLista();
+    try {
+      const ini = new Date(audTela.ini + "T00:00:00"), fim = new Date(audTela.fim + "T00:00:00");
+      fim.setDate(fim.getDate() + 1);
+      const r = await window.sstAuditFs.listar({ ini, fim, max: 500, depois: maisAntigos ? audTela.ultimo : null });
+      audTela.itens = maisAntigos ? audTela.itens.concat(r.itens) : r.itens;
+      audTela.ultimo = r.ultimo; audTela.cheio = r.cheio;
+      if(!audTela.perfis && modoSeguro){ try { audTela.perfis = await window.sstAuditFs.perfis(); } catch(_) { audTela.perfis = []; } }
+    } catch(e) {
+      const m = String(e?.code || e?.message || e);
+      audTela.erro = /permission|insufficient/i.test(m)
+        ? "Sem permissão para ler a auditoria. Publique as regras novas do Firestore (firestore.rules) no Console do Firebase."
+        : "Não foi possível carregar a auditoria: " + (e?.message || m);
+    }
+    audTela.carregando = false;
+    audDesenharLista();
+  }
+
+  function audFiltrados(){
+    const u = document.getElementById("aud-usuario")?.value || "";
+    const a = document.getElementById("aud-acao")?.value || "";
+    const q = normalizeText(document.getElementById("aud-busca")?.value || "");
+    return audTela.itens.filter(r =>
+      (!u || (r.uid || r.login) === u) &&
+      (!a || r.acao === a) &&
+      (!q || normalizeText([r.nome, r.login, r.modulo, r.detalhe, r.dispositivo].join(" ")).includes(q)));
+  }
+  // O nome exibido vem do perfil atual no servidor (pelo uid gravado pelo
+  // Firebase); o login gravado no registro fica como referência.
+  function audNome(r){
+    const p = r.uid && audTela.perfis ? audTela.perfis.find(x => x.uid === r.uid) : null;
+    return { nome: (p && p.nome) || r.nome || r.login || "—", login: r.login || (p && p.login) || "" };
+  }
+
+  function audDesenharLista(){
+    const box = document.getElementById("aud-lista");
+    if(!box) return;
+    const selU = document.getElementById("aud-usuario");
+    if(selU){
+      const atual = selU.value, vistos = new Map();
+      audTela.itens.forEach(r => { const k = r.uid || r.login; if(k && !vistos.has(k)){ const n = audNome(r); vistos.set(k, `${n.nome}${n.login ? " (" + n.login + ")" : ""}`); } });
+      selU.innerHTML = `<option value="">Todos os usuários</option>` + [...vistos.entries()].sort((x, y) => x[1].localeCompare(y[1], "pt-BR"))
+        .map(([k, v]) => `<option value="${empEsc(k)}" ${k === atual ? "selected" : ""}>${empEsc(v)}</option>`).join("");
+    }
+    const lista = audFiltrados();
+    const conta = a => lista.filter(r => r.acao === a).length;
+    const usuarios = new Set(lista.map(r => r.uid || r.login)).size;
+    const kpi = document.getElementById("aud-kpis");
+    if(kpi) kpi.innerHTML = `
+      <div class="stat-card"><div class="num">${lista.length}${audTela.cheio ? "+" : ""}</div><div class="label">Registros no período</div></div>
+      <div class="stat-card"><div class="num">${usuarios}</div><div class="label">Usuários com atividade</div></div>
+      <div class="stat-card"><div class="num">${conta("login")}</div><div class="label">Entradas no sistema</div></div>
+      <div class="stat-card"><div class="num">${conta("alteracao") + conta("usuario") + conta("senha")}</div><div class="label">Alterações de dados, contas e senhas</div></div>`;
+    if(audTela.erro){ box.innerHTML = `<div class="panel" style="border-color:var(--red); padding:14px 16px;">⚠️ ${empEsc(audTela.erro)}</div>`; return; }
+    if(audTela.carregando && !audTela.itens.length){ box.innerHTML = `<div class="muted" style="padding:16px;">Carregando registros…</div>`; return; }
+    if(!lista.length){ box.innerHTML = `<div class="muted" style="padding:16px;">Nenhum registro encontrado para os filtros escolhidos.</div>`; return; }
+    box.innerHTML = `
+      <div class="table-scroll">
+      <table class="users-admin-table aud-table">
+        <thead><tr><th>Data / hora</th><th>Usuário</th><th>Nível</th><th>Ação</th><th>Tela / módulo</th><th>Detalhes</th><th>Dispositivo</th></tr></thead>
+        <tbody>${lista.map(r => { const n = audNome(r); return `<tr>
+          <td style="white-space:nowrap;">${empEsc(audFmt(r.em))}</td>
+          <td><strong>${empEsc(n.nome)}</strong>${n.login ? `<div class="muted" style="font-size:11px;"><code>${empEsc(n.login)}</code></div>` : ""}</td>
+          <td style="white-space:nowrap;">${empEsc(audPapel(r.role))}</td>
+          <td style="white-space:nowrap;"><span class="aud-acao aud-${empEsc(r.acao)}">${empEsc(AUD_ACOES[r.acao] || r.acao)}</span></td>
+          <td>${empEsc(r.modulo || "—")}</td>
+          <td style="max-width:420px; font-size:12px;">${empEsc(r.detalhe || "")}</td>
+          <td style="font-size:12px; white-space:nowrap;">${empEsc(r.dispositivo || "")}</td>
+        </tr>`; }).join("")}</tbody>
+      </table>
+      </div>
+      ${audTela.cheio ? `<div style="text-align:center; padding:12px;"><button class="btn secondary" id="aud-mais" ${audTela.carregando ? "disabled" : ""}>${audTela.carregando ? "Carregando…" : "Carregar registros mais antigos"}</button></div>` : ""}`;
+    document.getElementById("aud-mais")?.addEventListener("click", () => audCarregar(true));
+  }
+
+  function audExportarCsv(){
+    const lista = audFiltrados();
+    if(!lista.length){ alert("Não há registros para exportar."); return; }
+    const c = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const linhas = [["Data/hora", "Usuário", "Login", "Nível", "Ação", "Tela/módulo", "Detalhes", "Dispositivo", "UID"].map(c).join(";")]
+      .concat(lista.map(r => { const n = audNome(r); return [audFmt(r.em), n.nome, n.login, audPapel(r.role), audSemEmoji(AUD_ACOES[r.acao] || r.acao), r.modulo, r.detalhe, r.dispositivo, r.uid].map(c).join(";"); }));
+    const blob = new Blob(["\ufeff" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `auditoria-usuarios-${audTela.ini}-a-${audTela.fim}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    sstAuditar("acesso", `Exportou ${lista.length} registro(s) da auditoria (${audTela.ini} a ${audTela.fim})`);
+  }
+
+  function renderAdminAuditoria(root){
+    if(!currentUser || currentUser.role !== "Administrador"){ root.innerHTML = ""; return; }
+    if(!audTela.ini){ const d = new Date(); d.setDate(d.getDate() - 6); audTela.ini = audHojeIso(d); audTela.fim = audHojeIso(); }
+    root.innerHTML = `
+      <style>
+        .aud-acao{display:inline-block;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;background:var(--panel-2, rgba(127,127,127,.12))}
+        .aud-login{background:rgba(22,163,74,.14);color:var(--green)}
+        .aud-logout{background:rgba(100,116,139,.16)}
+        .aud-alteracao{background:rgba(217,119,6,.15);color:var(--amber)}
+        .aud-usuario,.aud-senha{background:rgba(220,38,38,.12);color:var(--red)}
+        .aud-filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end;padding:0 16px 16px}
+        .aud-table td{vertical-align:top}
+      </style>
+      <div class="page-head">
+        <div>
+          <h2>Administração · Auditoria de Usuários</h2>
+          <div class="sub">Quem entrou, quando, o que acessou e o que alterou. Visível somente para o Administrador. Os registros não podem ser alterados nem apagados.</div>
+        </div>
+        <button class="btn secondary" id="aud-csv">⬇️ Exportar (Excel/CSV)</button>
+      </div>
+      ${!modoSeguro ? `<div class="panel" style="border-color:var(--amber); padding:12px 16px; font-size:13px;">⚠️ O login seguro ainda não está ativo: os registros não têm a identidade confirmada pelo Firebase. Ative o login seguro em <strong>Gerenciar Usuários</strong> para uma auditoria confiável.</div>` : ""}
+      <div class="panel">
+        <div class="panel-head"><h3>🔎 Filtros</h3></div>
+        <div class="aud-filtros">
+          <div class="field"><label>De</label><input type="date" id="aud-ini" value="${empEsc(audTela.ini)}"></div>
+          <div class="field"><label>Até</label><input type="date" id="aud-fim" value="${empEsc(audTela.fim)}"></div>
+          <div class="field"><label>Usuário</label><select id="aud-usuario"><option value="">Todos os usuários</option></select></div>
+          <div class="field"><label>Ação</label><select id="aud-acao"><option value="">Todas as ações</option>${Object.entries(AUD_ACOES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+          <div class="field" style="grid-column:span 2;"><label>Pesquisar</label><input type="search" id="aud-busca" placeholder="Nome, login, tela, detalhe ou dispositivo…"></div>
+          <div class="field"><button class="btn" id="aud-buscar" style="width:100%; justify-content:center;">Atualizar</button></div>
+        </div>
+      </div>
+      <div class="hero" id="aud-kpis"></div>
+      <div class="panel">
+        <div class="panel-head"><h3>🕵️ Registros</h3><span class="table-count">Mais recentes primeiro · até 500 por consulta</span></div>
+        <div id="aud-lista"></div>
+      </div>`;
+    const periodo = () => {
+      const i = document.getElementById("aud-ini").value, f = document.getElementById("aud-fim").value;
+      if(!i || !f){ alert("Informe o período."); return false; }
+      if(i > f){ alert("A data inicial é depois da data final."); return false; }
+      audTela.ini = i; audTela.fim = f; return true;
+    };
+    document.getElementById("aud-buscar").addEventListener("click", () => { if(periodo()) audCarregar(false); });
+    ["aud-ini", "aud-fim"].forEach(id => document.getElementById(id).addEventListener("change", () => { if(periodo()) audCarregar(false); }));
+    ["aud-usuario", "aud-acao"].forEach(id => document.getElementById(id).addEventListener("change", audDesenharLista));
+    document.getElementById("aud-busca").addEventListener("input", audDesenharLista);
+    document.getElementById("aud-csv").addEventListener("click", audExportarCsv);
+    audDesenharLista();
+    audCarregar(false);
+  }
 
   function renderAdminInstall(main){
     main.innerHTML = `<h1>Administração · Instalar aplicativo</h1>
@@ -19474,6 +19835,7 @@ function renderPcmsoDash(root){
         <button data-tab="admin-install-tab" class="${currentTab==="admin-install-tab"?'active':''}">📲 Instalar aplicativo</button>
         <button data-tab="admin-logo-tab" class="${currentTab==="admin-logo-tab"?'active':''}">🖼️ Logo dos Relatórios</button>
         <button data-tab="admin-portaria-tab" class="${currentTab==="admin-portaria-tab"?'active':''}">🚧 Acesso de Terceiros</button>
+        ${currentUser.role === "Administrador" ? `<button data-tab="admin-audit-tab" class="${currentTab==="admin-audit-tab"?'active':''}">🕵️ Auditoria de Usuários</button>` : ''}
         <button data-tab="my-account-tab" class="${currentTab==="my-account-tab"?'active':''}">🔑 Alterar Minha Senha</button>
       `;
     } else {
@@ -19632,6 +19994,7 @@ function renderPcmsoDash(root){
     });
 
     renderContent();
+    audRegistrarTela();
 
     const userInDb = state.usersDb.find(u => u.id === currentUser.id);
     if(userInDb && userInDb.mustChangePassword) {
@@ -19661,6 +20024,11 @@ function renderPcmsoDash(root){
       else if(currentTab === "admin-install-tab") renderAdminInstall(main);
       else if(currentTab === "admin-logo-tab") renderAdminLogoV2(main);
       else if(currentTab === "admin-portaria-tab") renderAdminPortaria(main);
+      else if(currentTab === "admin-audit-tab"){
+        // Só o Administrador (o Master não vê a auditoria).
+        if(currentUser.role === "Administrador") renderAdminAuditoria(main);
+        else { currentTab = "admin-users-tab"; renderAdminUsers(main); }
+      }
       return;
     }
 

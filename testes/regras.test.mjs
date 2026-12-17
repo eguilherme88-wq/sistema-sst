@@ -292,3 +292,58 @@ test("RH: o link não muda campanha, e-mail, GHEs nem destrava pedido bloqueado"
   await assertSucceeds(setDoc(doc(como("admin1"), `sst_psico_rh/${TRH}`), { status: "bloqueado" }, { merge: true }));
   await assertFails(setDoc(doc(anon, `sst_psico_rh/${TRH}`), { dados: { g1: { emp: 1 } }, obs: "", status: "enviado" }, { merge: true }));
 });
+
+/* ------------------------- auditoria de usuários ------------------------- */
+const regAud = (uid, extra = {}) => ({ em: serverTimestamp(), uid, login: "maria", nome: "Maria", role: "Usuario", acao: "login", modulo: "", detalhe: "Entrou por usuário e senha", dispositivo: "Windows · Chrome", ...extra });
+
+test("auditoria: usuário ativo grava o próprio registro, com horário do servidor", async () => {
+  await bancoMigrado();
+  await assertSucceeds(setDoc(doc(como("user1"), "sst_auditoria/a1"), regAud("user1")));
+  await assertSucceeds(setDoc(doc(como("master1"), "sst_auditoria/a2"), regAud("master1", { acao: "alteracao", detalhe: "Funcionários: 1 incluído" })));
+});
+
+test("auditoria: ninguém grava em nome de outro, sem login, com horário falso ou ação inventada", async () => {
+  await bancoMigrado();
+  await assertFails(setDoc(doc(como("user1"), "sst_auditoria/a1"), regAud("admin1")));
+  await assertFails(setDoc(doc(anonimo(), "sst_auditoria/a2"), regAud("")));
+  await assertFails(setDoc(doc(como("user1"), "sst_auditoria/a3"), regAud("user1", { em: Timestamp.fromMillis(Date.now() - 86400000) })));
+  await assertFails(setDoc(doc(como("user1"), "sst_auditoria/a4"), regAud("user1", { acao: "apagar_tudo" })));
+  await assertFails(setDoc(doc(como("user1"), "sst_auditoria/a5"), regAud("user1", { extra: "x" })));
+  await assertFails(setDoc(doc(como("user1"), "sst_auditoria/a6"), regAud("user1", { detalhe: "x".repeat(1501) })));
+});
+
+test("auditoria: usuário desativado ou com teste vencido não grava", async () => {
+  await bancoMigrado();
+  await semente(async db => {
+    await setDoc(doc(db, "sst_usuarios/inativo"), perfil("inativo", "Usuario", { ativo: false }));
+    await setDoc(doc(db, "sst_usuarios/vencido"), perfil("vencido", "Usuario", { acessoAte: passado() }));
+  });
+  await assertFails(setDoc(doc(como("inativo"), "sst_auditoria/a1"), regAud("inativo")));
+  await assertFails(setDoc(doc(como("vencido"), "sst_auditoria/a2"), regAud("vencido")));
+});
+
+test("auditoria: só o Administrador lê; Master e Usuário não", async () => {
+  await bancoMigrado();
+  await semente(async db => { await setDoc(doc(db, "sst_auditoria/a1"), { ...regAud("user1"), em: Timestamp.now() }); });
+  await assertSucceeds(getDocs(collection(como("admin1"), "sst_auditoria")));
+  await assertSucceeds(getDoc(doc(como("admin1"), "sst_auditoria/a1")));
+  await assertFails(getDocs(collection(como("master1"), "sst_auditoria")));
+  await assertFails(getDoc(doc(como("master1"), "sst_auditoria/a1")));
+  await assertFails(getDocs(collection(como("user1"), "sst_auditoria")));
+  await assertFails(getDoc(doc(como("user1"), "sst_auditoria/a1")));
+  await assertFails(getDocs(collection(anonimo(), "sst_auditoria")));
+});
+
+test("auditoria: registros não podem ser alterados nem apagados, nem pelo Administrador", async () => {
+  await bancoMigrado();
+  await semente(async db => { await setDoc(doc(db, "sst_auditoria/a1"), { ...regAud("user1"), em: Timestamp.now() }); });
+  await assertFails(updateDoc(doc(como("admin1"), "sst_auditoria/a1"), { detalhe: "nada" }));
+  await assertFails(deleteDoc(doc(como("admin1"), "sst_auditoria/a1")));
+  await assertFails(updateDoc(doc(como("user1"), "sst_auditoria/a1"), { detalhe: "nada" }));
+  await assertFails(deleteDoc(doc(como("user1"), "sst_auditoria/a1")));
+});
+
+test("auditoria: antes de ativar o login seguro, aceita registros sem uid", async () => {
+  await assertSucceeds(setDoc(doc(anonimo(), "sst_auditoria/a1"), regAud("")));
+  await assertFails(setDoc(doc(anonimo(), "sst_auditoria/a2"), regAud("alguem")));
+});
