@@ -708,6 +708,7 @@
   .sec-stack .sm:first-child{margin-left:0;}
   .sec-stack .more{background:var(--panel-2);color:var(--ink);border-color:var(--line);}
   .sec-count{font-size:12px;color:var(--ink-dim);}
+  .rm-espec-tag{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;font-size:10.5px;font-weight:700;color:#6d28d9;background:rgba(124,58,237,.12);border:1px solid rgba(124,58,237,.3);white-space:nowrap}
   .emp-espec{display:block;width:max-content;max-width:100%;margin-top:4px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:var(--ink-dim);background:rgba(100,116,139,.13);border:1px solid rgba(100,116,139,.25);overflow-wrap:anywhere}
   .sec-people[data-people-kind]{cursor:pointer;border-radius:8px;padding:2px 4px;margin:-2px -4px}
   .sec-people[data-people-kind]:hover .sec-count,.sec-people[data-people-kind]:focus-visible .sec-count{color:var(--accent, #2563eb);text-decoration:underline}
@@ -740,6 +741,8 @@
   .job-proc-modal .jp-col .jp-list{max-height:52vh;min-height:300px;flex:1}
   .job-proc-modal .jp-filtros{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:8px;margin:0 0 8px}.job-proc-modal .jp-filtros .field{margin:0}
   .job-proc-modal .jp-meio{display:flex;flex-direction:column;justify-content:center;gap:10px}
+  .job-proc-modal .jp-espec-bar{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2)}
+  .job-proc-modal .jp-espec-info{flex:1 1 300px;font-size:12px;color:var(--ink-dim);line-height:1.45;padding-bottom:4px}
   .job-proc-modal .jp-meio .btn{width:100%;justify-content:center}
   .job-proc-modal .jp-duo table{table-layout:fixed;font-size:12.5px}
   .job-proc-modal .jp-duo th,.job-proc-modal .jp-duo td{padding:6px 8px}
@@ -8205,7 +8208,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       body.innerHTML = funcNode + (ordem.length ? ordem.map(g => {
         const arr = grupos.get(g).slice().sort((a,b) => String(a.procedimento||'').localeCompare(String(b.procedimento||''),'pt-BR',{numeric:true}));
         return `<details class="rm-group" ${qProc?'open':''}><summary><span class="rm-caret">▶</span>📂 ${empEsc(g)}<span class="rm-count">${arr.length}</span></summary>
-          <ul class="rm-children" style="border-left:0;padding-left:0">${arr.map(m => `<li>📄 <span>${hl(m.procedimento || '—')}</span>${m.tipo && m.tipo!=='Obrigatório' ? `<span class="ca-tag${m.tipo==='Básico'?' nivel-basico':''}">${empEsc(m.tipo)}</span>` : ''}${m.cargaHoraria?`<span class="rm-count" style="margin-left:6px">${empEsc(m.cargaHoraria)}</span>`:''}</li>`).join('')}</ul></details>`;
+          <ul class="rm-children" style="border-left:0;padding-left:0">${arr.map(m => `<li>📄 <span>${hl(m.procedimento || '—')}${rmEspecTag(m)}</span>${m.tipo && m.tipo!=='Obrigatório' ? `<span class="ca-tag${m.tipo==='Básico'?' nivel-basico':''}">${empEsc(m.tipo)}</span>` : ''}${m.cargaHoraria?`<span class="rm-count" style="margin-left:6px">${empEsc(m.cargaHoraria)}</span>`:''}</li>`).join('')}</ul></details>`;
       }).join('') : '<div class="empty" style="padding:10px">Nenhum procedimento.</div>');
       body.querySelector('[data-rm-tree-track]')?.addEventListener('click', ev => openRoleEmployeeTrackingModal(decodeURIComponent(ev.currentTarget.dataset.rmTreeTrack)));
       body.querySelectorAll('[data-rm-tree-emp]').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); openRoleEmployeeTrackingModal(decodeURIComponent(b.dataset.rmCargoEmp), b.dataset.rmTreeEmp); }));
@@ -8543,7 +8546,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function stateForSave(extra){
     const full = [], porCargo = new Map();
     (state.roleMatrix || []).forEach(m => {
-      const compactavel = m._c && m.procCodigo && m._k && m.procedimento === m._lbl && ['Obrigatório','Avançado','Básico'].includes(m.tipo||'Obrigatório') && !m.cargaHoraria && (m.reciclagemMeses == null || m.reciclagemMeses === '') && !m.descricao;
+      const compactavel = !m.especificacao && m._c && m.procCodigo && m._k && m.procedimento === m._lbl && ['Obrigatório','Avançado','Básico'].includes(m.tipo||'Obrigatório') && !m.cargaHoraria && (m.reciclagemMeses == null || m.reciclagemMeses === '') && !m.descricao;
       if(!compactavel){ full.push(m); return; }
       const key = m.cargo + '\u0000' + m._k;
       if(!porCargo.has(key)) porCargo.set(key, { cargo: m.cargo, k: m._k, codes: [], t: '' });
@@ -8603,6 +8606,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     return set;
   }
   function roleMatrixEntryCode(m){ return normalizeText(m.procCodigo || String(m.procedimento || '').split(' - ')[0]); }
+  // Especificação: vínculos com "especificacao" são procedimentos EXTRAS do cargo que
+  // valem só para os funcionários com essa especificação (cadastro do funcionário).
+  // Vínculos sem especificação valem para todos do cargo.
+  function rmEspecKey(v){ return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim().toLowerCase(); }
+  function rmAplica(m, emp){ const k = rmEspecKey(m && m.especificacao); return !k || (!!emp && k === rmEspecKey(emp.especificacao)); }
+  function rmEspecTag(m){ return m && String(m.especificacao||"").trim() ? ` <span class="rm-espec-tag" title="Só para quem tem esta especificação">🏷️ ${empEsc(String(m.especificacao).trim())}</span>` : ""; }
   function roleMatrixVisible(){
     const inativos = roleMatrixInactiveCodes();
     const all = state.roleMatrix || [];
@@ -9088,11 +9097,11 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   // ordem: "" = pelo código; "avancado" = Avançados primeiro; "basico" = Básicos primeiro (dentro de cada nível, pelo código).
   const PL_ORDEM_NIVEL = { avancado: { "Avançado":0, "Obrigatório":1, "Básico":2 }, basico: { "Básico":0, "Obrigatório":1, "Avançado":2 } };
   // ordemMatriz: "local" = procedimentos locais (JV) primeiro; "corporativo" = corporativos primeiro; "" = sem prioridade.
-  function plProcsDoCargo(cargo, ordem="", ordemMatriz=""){
-    const c = String(cargo||"").trim(), rank = PL_ORDEM_NIVEL[ordem];
+  function plProcsDoCargo(cargo, ordem="", ordemMatriz="", espec=""){
+    const c = String(cargo||"").trim(), rank = PL_ORDEM_NIVEL[ordem], ek = rmEspecKey(espec);
     const ehLocal = m => procEhJV(m.procCodigo) || procEhJV(m.procedimento);
     const rankM = m => ordemMatriz === "local" ? (ehLocal(m) ? 0 : 1) : ordemMatriz === "corporativo" ? (ehLocal(m) ? 1 : 0) : 0;
-    return roleMatrixVisible().filter(m => String(m.cargo||"").trim() === c && ["Obrigatório","Avançado","Básico"].includes(m.tipo||"Obrigatório"))
+    return roleMatrixVisible().filter(m => String(m.cargo||"").trim() === c && ["Obrigatório","Avançado","Básico"].includes(m.tipo||"Obrigatório") && (!rmEspecKey(m.especificacao) || rmEspecKey(m.especificacao) === ek))
       .slice().sort((a,b) => (rankM(a) - rankM(b)) || (rank ? (rank[a.tipo||"Obrigatório"] - rank[b.tipo||"Obrigatório"]) : 0)
         || String(a.procCodigo||a.procedimento).localeCompare(String(b.procCodigo||b.procedimento), "pt-BR", {numeric:true}));
   }
@@ -9107,22 +9116,22 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   // Agenda do plano: [{m, data, lido}]
   function plAgenda(pl){
-    const procs = plProcsDoCargo(pl.cargo, pl.ordem, pl.ordemMatriz), lista = procs.filter((m,i) => plMaskHas(pl.mask, i)), por = Math.max(1, Number(pl.porDia)||2);
+    const procs = plProcsDoCargo(pl.cargo, pl.ordem, pl.ordemMatriz, pl.espec || ""), lista = procs.filter((m,i) => plMaskHas(pl.mask, i)), por = Math.max(1, Number(pl.porDia)||2);
     const datas = plDatas(pl, Math.ceil(lista.length/por));
     return lista.map((m,i) => ({ m, data: datas[Math.floor(i/por)] || "", lido: plLidoEm(pl.employeeId, m), teste: roleComplianceRecord(pl.employeeId, m.id)?.teste || null }));
   }
   function plResumo(pl){
     const ag = plAgenda(pl), hoje = plHoje(), lidos = ag.filter(x => x.lido).length, atras = ag.filter(x => !x.lido && x.data && x.data < hoje).length;
-    return { ag, total: ag.length, lidos, atras, fim: ag.length ? ag[ag.length-1].data : "", desatualizado: pl.n != null && plProcsDoCargo(pl.cargo).length !== pl.n };
+    return { ag, total: ag.length, lidos, atras, fim: ag.length ? ag[ag.length-1].data : "", desatualizado: pl.n != null && (plProcsDoCargo(pl.cargo, "", "", ((state.employees||[]).find(e => e.id === pl.employeeId) || {}).especificacao).length !== pl.n || rmEspecKey(pl.espec) !== rmEspecKey(((state.employees||[]).find(e => e.id === pl.employeeId) || {}).especificacao)) };
   }
   const plPlanoDe = empId => (state.procLeituraPlanos||[]).find(p => p.employeeId === empId) || null;
   const plLink = token => `${window.location.href.split("#")[0].split("?")[0]}?leituraProc=1&t=${encodeURIComponent(token)}`;
   function isProcLeituraPortalMode(){ return new URLSearchParams(window.location.search).get("leituraProc") === "1"; }
   function plCriarPlano(emp, cfg){
-    const procs = plProcsDoCargo(emp.cargo, cfg.ordem, cfg.ordemMatriz), bits = procs.map(m => cfg.incluirLidos || !plLidoEm(emp.id, m));
+    const procs = plProcsDoCargo(emp.cargo, cfg.ordem, cfg.ordemMatriz, emp.especificacao), bits = procs.map(m => cfg.incluirLidos || !plLidoEm(emp.id, m));
     const antigo = plPlanoDe(emp.id);
     const pl = { id: antigo?.id || uid("plp"), employeeId: emp.id, cargo: String(emp.cargo||"").trim(), token: antigo?.token || Array.from(cipaRandomBytes(18), b => b.toString(16).padStart(2,"0")).join(""),
-      inicio: cfg.inicio, porDia: cfg.porDia, ordem: cfg.ordem || "", ordemMatriz: cfg.ordemMatriz || "", diasSemana: cfg.diasSemana, pular: cfg.pular, n: procs.length, mask: bits.every(Boolean) ? "" : plMaskEncode(bits),
+      inicio: cfg.inicio, porDia: cfg.porDia, ...(String(emp.especificacao||"").trim() ? { espec: String(emp.especificacao).trim() } : {}), ordem: cfg.ordem || "", ordemMatriz: cfg.ordemMatriz || "", diasSemana: cfg.diasSemana, pular: cfg.pular, n: procs.length, mask: bits.every(Boolean) ? "" : plMaskEncode(bits),
       criadoEm: new Date().toISOString(), criadoPor: currentUser?.name || "", envios: antigo?.envios || [] };
     state.procLeituraPlanos = (state.procLeituraPlanos||[]).filter(p => p.employeeId !== emp.id).concat(pl);
     return pl;
@@ -9208,7 +9217,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   // ---------- Tela no módulo Treinamentos ----------
   function renderProcLeitura(root){
     const E = empEsc, d = root.dataset, q = normalizeText(d.plQ||""), fc = d.plCargo||"", fs = d.plSt||"";
-    const emps = (state.employees||[]).filter(e => e.cargo && plProcsDoCargo(e.cargo).length).sort((a,b) => String(a.nome).localeCompare(String(b.nome),"pt-BR"));
+    const emps = (state.employees||[]).filter(e => e.cargo && plProcsDoCargo(e.cargo, "", "", e.especificacao).length).sort((a,b) => String(a.nome).localeCompare(String(b.nome),"pt-BR"));
     const cargos = [...new Set(emps.map(e => String(e.cargo).trim()))].sort((a,b) => a.localeCompare(b,"pt-BR"));
     const linhas = emps.map(e => { const pl = plPlanoDe(e.id), r = pl ? plResumo(pl) : null; const st = !pl ? "sem" : r.lidos >= r.total ? "ok" : r.atras ? "atras" : "andamento"; return { e, pl, r, st }; })
       .filter(x => (!fc || String(x.e.cargo).trim() === fc) && (!fs || x.st === fs) && (!q || normalizeText([x.e.nome,x.e.matricula,x.e.cargo,x.e.setor].join(" ")).includes(q)));
@@ -9253,7 +9262,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const um = emps.length === 1 ? emps[0] : null, base = um && plPlanoDe(um.id) || {}, auto = tercAutoOk();
     const amanha = (() => { const d = new Date(); d.setDate(d.getDate()+1); return plIso(d); })();
     openModal(`<h3>📅 ${um?`Calendário de leitura · ${E(um.nome)}`:`Gerar calendários · ${emps.length} funcionário(s)`}</h3>
-      <div class="sub" style="margin-bottom:10px">${um?`Função <b>${E(um.cargo)}</b> · ${plProcsDoCargo(um.cargo).length} procedimento(s) obrigatório(s), ${plProcsDoCargo(um.cargo).filter(m=>plLidoEm(um.id,m)).length} já lido(s).`:`Será criado um calendário para cada funcionário filtrado, com os procedimentos obrigatórios da função de cada um. Calendários existentes serão refeitos.`}</div>
+      <div class="sub" style="margin-bottom:10px">${um?`Função <b>${E(um.cargo)}</b> · ${plProcsDoCargo(um.cargo, "", "", um.especificacao).length} procedimento(s) obrigatório(s), ${plProcsDoCargo(um.cargo, "", "", um.especificacao).filter(m=>plLidoEm(um.id,m)).length} já lido(s).`:`Será criado um calendário para cada funcionário filtrado, com os procedimentos obrigatórios da função de cada um. Calendários existentes serão refeitos.`}</div>
       <form id="pl-form">
         <div class="field-row"><div class="field"><label>Início das leituras *</label><input type="date" name="inicio" required value="${E(base.inicio||amanha)}"></div><div class="field"><label>Procedimentos por dia *</label><input type="number" name="porDia" min="1" max="20" required value="${E(base.porDia||2)}"></div></div>
         <div class="field-row"><div class="field"><label>Começar pelos procedimentos *</label><select name="ordemMatriz">${[["local","Locais primeiro (JV)"],["corporativo","Corporativos primeiro"],["","Sem prioridade (local e corporativo juntos)"]].map(([v,l])=>`<option value="${v}" ${(base.ordemMatriz||"")===v?"selected":""}>${l}</option>`).join("")}</select></div>
@@ -9269,7 +9278,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       const ler = () => { const fd = new FormData(f); return { inicio: String(fd.get("inicio")||""), porDia: Math.max(1, Number(fd.get("porDia"))||2), ordem: String(fd.get("ordem")||""), ordemMatriz: String(fd.get("ordemMatriz")||""), diasSemana: fd.getAll("dias").map(Number), incluirLidos: !!fd.get("incluirLidos"), enviar: !!fd.get("enviar"),
         pular: String(fd.get("pular")||"").split(/[,;\s]+/).map(x => { const m = x.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""; }).filter(Boolean) }; };
       const prev = () => { const c = ler(); if(!c.inicio || !c.diasSemana.length){ ov.querySelector("#pl-prev").textContent = "Escolha o início e ao menos um dia da semana."; return; }
-        const ex = um || emps[0], qtd = plProcsDoCargo(ex.cargo).filter(m => c.incluirLidos || !plLidoEm(ex.id, m)).length, dias = Math.ceil(qtd / c.porDia), datas = plDatas({ ...c }, dias);
+        const ex = um || emps[0], qtd = plProcsDoCargo(ex.cargo, "", "", ex.especificacao).filter(m => c.incluirLidos || !plLidoEm(ex.id, m)).length, dias = Math.ceil(qtd / c.porDia), datas = plDatas({ ...c }, dias);
         ov.querySelector("#pl-prev").innerHTML = `${um?"":`Exemplo (${E(ex.nome)}): `}<b>${qtd}</b> procedimento(s) → <b>${dias}</b> dia(s) de leitura, de <b>${fmtDate(c.inicio)}</b> a <b>${fmtDate(datas[datas.length-1]||c.inicio)}</b>.`; };
       f.addEventListener("input", prev); f.addEventListener("change", prev); prev();
       f.addEventListener("submit", async e => { e.preventDefault(); const c = ler(); if(!c.diasSemana.length){ alert("Escolha ao menos um dia da semana."); return; }
@@ -9436,17 +9445,20 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const semAcentoPdf = v => String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
     const fTipo = filtro.tipo || '', fQ = semAcentoPdf(filtro.q);
     const mfPdf = ROLE_MATRIZ_FILTRO[filtro.matriz];
-    const procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo
+    let procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo
       && (!mfPdf || mfPdf.ok(m))
       && (!fTipo || (m.tipo || 'Obrigatório') === fTipo)
       && (!fQ || semAcentoPdf(m.procedimento).includes(fQ)));
     const filtroTxt = [mfPdf ? `Matriz: <strong>${empEsc(mfPdf.nome)}</strong>` : '', fTipo ? `Tipo: <strong>${empEsc(fTipo)}</strong>` : '', filtro.q ? `Pesquisa: <strong>${empEsc(filtro.q)}</strong>` : ''].filter(Boolean).join(' · ');
     const funcionarios = (state.employees || []).filter(e => String(e.cargo || '').trim() === cargo && (!employeeId || e.id === employeeId));
     const funcionarioSelecionado = employeeId ? funcionarios[0] : null;
+    // Funcionário escolhido: só os procedimentos que valem para ele (cargo + a especificação dele).
+    if(funcionarioSelecionado) procedimentos = procedimentos.filter(m => rmAplica(m, funcionarioSelecionado));
+    const especPdf = m => String(m.especificacao||'').trim() ? ` <em>(especificação: ${empEsc(String(m.especificacao).trim())})</em>` : '';
     const w = window.open('', '_blank');
     if(!w){ alert('O navegador bloqueou a janela do PDF. Permita pop-ups e tente novamente.'); return; }
-    const procedureRows = procedimentos.map(m=>`<tr><td>${m.procedimento||'—'}</td><td>${m.tipo||'Obrigatório'}</td><td>${m.cargaHoraria||'—'}</td><td>${m.reciclagemMeses?m.reciclagemMeses+' meses':'Não se aplica'}</td><td>${m.descricao||'—'}</td></tr>`).join('');
-    const employeeRows = funcionarios.flatMap(emp=>procedimentos.map(m=>{
+    const procedureRows = procedimentos.map(m=>`<tr><td>${m.procedimento||'—'}${especPdf(m)}</td><td>${m.tipo||'Obrigatório'}</td><td>${m.cargaHoraria||'—'}</td><td>${m.reciclagemMeses?m.reciclagemMeses+' meses':'Não se aplica'}</td><td>${m.descricao||'—'}</td></tr>`).join('');
+    const employeeRows = funcionarios.flatMap(emp=>procedimentos.filter(m=>rmAplica(m,emp)).map(m=>{
       const rec=roleComplianceRecord(emp.id,m.id);
       const done=!!rec?.realizado;
       const next=done?roleNextTrainingDate(m,rec.dataRealizacao):'';
@@ -9485,12 +9497,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         </div>
         <div class="table-wrap"><table style="min-width:1000px;">
           <thead><tr><th>Funcionário</th><th>Matrícula</th><th>Procedimento</th><th>Realizado?</th><th>Data da realização</th><th>Próxima realização</th></tr></thead><tbody>
-          ${funcionarios.flatMap(emp=>procedimentos.map(proc=>{
+          ${funcionarios.flatMap(emp=>procedimentos.filter(proc=>rmAplica(proc,emp)).map(proc=>{
             const rec=roleComplianceRecord(emp.id,proc.id);
             const done=!!rec?.realizado;
             const next=done?roleNextTrainingDate(proc,rec.dataRealizacao):'';
             return `<tr data-compliance-row data-employee-id="${emp.id}" data-matrix-id="${proc.id}" data-periodicity="${Number(proc.reciclagemMeses||0)}" data-ini="${done?'1':'0'}|${rec?.dataRealizacao||''}">
-              <td><strong>${emp.nome||'—'}</strong><br><span class="muted">${emp.setor||'—'}</span></td><td>${emp.matricula||'—'}</td><td>${proc.procedimento||'—'}</td>
+              <td><strong>${emp.nome||'—'}</strong><br><span class="muted">${emp.setor||'—'}</span></td><td>${emp.matricula||'—'}</td><td>${proc.procedimento||'—'}${rmEspecTag(proc)}</td>
               <td><label style="display:flex;align-items:center;gap:7px;color:var(--ink);"><input type="checkbox" class="compliance-done" style="width:auto;" ${done?'checked':''}> Sim</label></td>
               <td><input type="date" class="compliance-date" value="${rec?.dataRealizacao||''}" ${done?'':'disabled'}></td>
               <td class="role-training-status compliance-next">${next?fmtDate(next):(done?'Não se aplica':'Pendente')}</td></tr>`;
@@ -9594,7 +9606,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       ${procedimentos.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 10px">${procedimentos.length > 8 ? `<div class="field" style="margin:0;flex:1 1 260px"><label>Pesquisar procedimento neste cargo</label><input id="role-proc-modal-search" type="search" placeholder="Código ou nome do procedimento..."></div>` : ""}<div class="field" style="margin:0;flex:0 0 200px"><label>Tipo</label><select id="role-proc-modal-tipo"><option value="">Todos os tipos</option>${[...new Set(procedimentos.map(m => m.tipo || 'Obrigatório'))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(t => `<option value="${empEsc(t)}">${empEsc(t)} (${procedimentos.filter(m => (m.tipo || 'Obrigatório') === t).length})</option>`).join('')}</select></div></div>` : ""}<div class="role-procedure-toolbar"><button type="button" class="btn secondary" data-role-pdf>📄 Salvar em PDF</button><button type="button" class="btn" data-role-employees>👥 Vincular e acompanhar funcionários</button></div>
       ${procedimentos.length ? `<div class="table-wrap"><table>
         <thead><tr><th>Procedimento / Treinamento</th><th>Tipo</th><th>Carga Horária</th><th>Periodicidade</th><th>Detalhamento</th>${allowActions ? '<th>Ações</th>' : ''}</tr></thead>
-        <tbody>${procedimentos.map(m=>`<tr data-tipo="${empEsc(m.tipo || 'Obrigatório')}"><td><strong>${m.procedimento || '—'}</strong></td><td><span class="ca-tag${m.tipo === 'Básico' ? ' nivel-basico' : ''}">${m.tipo || 'Obrigatório'}</span></td><td>${m.cargaHoraria || '—'}</td><td>${m.reciclagemMeses ? m.reciclagemMeses + ' meses' : 'Não se aplica'}</td><td style="font-size:12px;color:var(--ink-dim);">${m.descricao || '—'}</td>${allowActions ? `<td><div style="display:flex;gap:10px;flex-wrap:wrap;"><button type="button" class="action-link" data-modal-edit-matrix="${m.id}">Editar</button><button type="button" class="action-link danger-link" data-modal-del-matrix="${m.id}">Remover</button></div></td>` : ''}</tr>`).join('')}</tbody>
+        <tbody>${procedimentos.map(m=>`<tr data-tipo="${empEsc(m.tipo || 'Obrigatório')}"><td><strong>${m.procedimento || '—'}</strong>${rmEspecTag(m)}</td><td><span class="ca-tag${m.tipo === 'Básico' ? ' nivel-basico' : ''}">${m.tipo || 'Obrigatório'}</span></td><td>${m.cargaHoraria || '—'}</td><td>${m.reciclagemMeses ? m.reciclagemMeses + ' meses' : 'Não se aplica'}</td><td style="font-size:12px;color:var(--ink-dim);">${m.descricao || '—'}</td>${allowActions ? `<td><div style="display:flex;gap:10px;flex-wrap:wrap;"><button type="button" class="action-link" data-modal-edit-matrix="${m.id}">Editar</button><button type="button" class="action-link danger-link" data-modal-del-matrix="${m.id}">Remover</button></div></td>` : ''}</tr>`).join('')}</tbody>
       </table></div>` : '<div class="empty">Nenhum procedimento vinculado a este cargo.</div>'}
       <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Fechar</button></div>
     `, ov => {
@@ -11743,16 +11755,31 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const codeOf = m => normalizeText(m.procCodigo || String(m.procedimento||'').split(' - ')[0]);
     const cmp = (a,b) => String(a.label).localeCompare(String(b.label), 'pt-BR', {numeric:true});
     const ehLocal = (cod, nome) => procEhJV(cod) || procEhJV(nome);
-    const atuais = roleMatrixVisible().filter(m => normalizeText(String(m.cargo||'').trim()) === key);
+    const doCargo = () => roleMatrixVisible().filter(m => normalizeText(String(m.cargo||'').trim()) === key);
+    // Especificações do cargo: as dos funcionários deste cargo e as que já têm procedimentos extras.
+    const especs = new Map();
+    const addEspec = (v, n) => { const t = String(v||"").trim().replace(/\s+/g," "), k = rmEspecKey(t); if(!k) return; const x = especs.get(k) || { nome:t, emps:0 }; x.emps += n; especs.set(k, x); };
+    (state.employees||[]).filter(e => normalizeText(String(e.cargo||'').trim()) === key).forEach(e => addEspec(e.especificacao, 1));
+    doCargo().forEach(m => addEspec(m.especificacao, 0));
+    let espec = "";   // "" = procedimentos do cargo (valem para todos)
+    let itens = new Map(), lista = [], baseQtd = 0;
     // Um item por procedimento: "ligado" diz em que coluna está; "orig" é o vínculo já gravado.
-    const itens = new Map();
-    atuais.forEach(m => { const c = codeOf(m); if(itens.has(c)) return;
-      itens.set(c, { k:c, label:m.procedimento||m.procCodigo, local:ehLocal(m.procCodigo, m.procedimento), orig:m, cat:null, tipo:m.tipo||"Obrigatório", ligado:true, sel:false }); });
-    (state.procedureCatalog||[]).forEach(p => { const c = normalizeText(p.codigo), it = itens.get(c);
-      if(it){ it.cat = p; return; }
-      if(p.ativo === false) return;
-      itens.set(c, { k:c, label:procedureLabel(p), local:ehLocal(p.codigo, p.titulo), orig:null, cat:p, tipoCat:p.tipo || procedureTipoFromCode(p.codigo), tipo:"Básico", ligado:false, sel:false }); });
-    const lista = [...itens.values()].sort(cmp);
+    const montar = () => {
+      const ek = rmEspecKey(espec), todos = doCargo();
+      const base = todos.filter(m => !rmEspecKey(m.especificacao));
+      const atuais = ek ? todos.filter(m => rmEspecKey(m.especificacao) === ek) : base;
+      const bloqueados = new Set(ek ? base.map(codeOf) : []);   // já valem pelo cargo
+      baseQtd = base.length;
+      itens = new Map();
+      atuais.forEach(m => { const c = codeOf(m); if(itens.has(c)) return;
+        itens.set(c, { k:c, label:m.procedimento||m.procCodigo, local:ehLocal(m.procCodigo, m.procedimento), orig:m, cat:null, tipo:m.tipo||"Obrigatório", ligado:true, sel:false }); });
+      (state.procedureCatalog||[]).forEach(p => { const c = normalizeText(p.codigo), it = itens.get(c);
+        if(it){ it.cat = p; return; }
+        if(p.ativo === false || bloqueados.has(c)) return;
+        itens.set(c, { k:c, label:procedureLabel(p), local:ehLocal(p.codigo, p.titulo), orig:null, cat:p, tipoCat:p.tipo || procedureTipoFromCode(p.codigo), tipo:"Básico", ligado:false, sel:false }); });
+      lista = [...itens.values()].sort(cmp);
+    };
+    montar();
     const nvTag = t => { const c = t === "Básico" ? "background:#2e9e5b;color:#fff" : t === "Avançado" ? "background:#f5b700;color:#1d2329" : "background:#64748b;color:#fff"; return `<span style="display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:800;${c}">${E(t||"Obrigatório")}</span>`; };
     const mtTag = l => `<small style="color:var(--ink-dim);font-weight:700">${l?"Local":"Corporativo"}</small>`;
     const filtros = id => `<div class="jp-filtros"><div class="field"><label>Pesquisar</label><input type="search" data-jp-q="${id}" placeholder="Código ou nome do procedimento..."></div><div class="field"><label>Matriz</label><select data-jp-m="${id}"><option value="">Local e corporativo</option><option value="local">Procedimento local (JV)</option><option value="corporativo">Procedimento corporativo</option></select></div></div>`;
@@ -11773,6 +11800,10 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     openModal(`
       <h3>📑 Procedimentos do cargo · ${E(cargo)}</h3>
       <div style="font-size:12px;color:var(--ink-dim);margin-bottom:12px;">Conforme a Matriz de Procedimento por Função. Marque os procedimentos e use <strong>▶</strong> para incluir ou <strong>◀</strong> para desvincular. Nos vinculados, escolha o nível <strong>Básico</strong> ou <strong>Avançado</strong>. Nada é gravado até clicar em Salvar.</div>
+      <div class="jp-espec-bar">
+        <div class="field" style="margin:0;min-width:280px;flex:0 1 420px"><label>🏷️ Especificação</label><select id="jp-espec"></select></div>
+        <div id="jp-espec-info" class="jp-espec-info"></div>
+      </div>
       <div class="jp-duo">
         <section class="jp-col">
           <h4>Incluir procedimentos <small>(<span id="jp-n-d">0</span> · <span id="jp-s-d">0</span> marcado(s))</small></h4>
@@ -11785,7 +11816,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <button type="button" class="btn secondary" id="jp-tirar" title="Desvincular os marcados">◀ Desvincular</button>
         </div>
         <section class="jp-col">
-          <h4 style="display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;justify-content:space-between">Vinculados <small>(<span id="jp-n-a">0</span> · <span id="jp-s-a">0</span> marcado(s))</small><span class="jp-nivel-todos" style="margin:0;font-weight:500">Todos os visíveis: <button type="button" class="jp-nv-all" data-nv="Básico">Básico</button> <button type="button" class="jp-nv-all" data-nv="Avançado">Avançado</button></span></h4>
+          <h4 style="display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;justify-content:space-between"><span id="jp-tit-a">Vinculados</span> <small>(<span id="jp-n-a">0</span> · <span id="jp-s-a">0</span> marcado(s))</small><span class="jp-nivel-todos" style="margin:0;font-weight:500">Todos os visíveis: <button type="button" class="jp-nv-all" data-nv="Básico">Básico</button> <button type="button" class="jp-nv-all" data-nv="Avançado">Avançado</button></span></h4>
           ${filtros('a')}
           <div class="jp-list" id="jp-lista-a"></div>
         </section>
@@ -11846,13 +11877,42 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       ov.querySelectorAll('.jp-nv-all').forEach(b => b.addEventListener('click', () => {
         lista.filter(x => x.ligado && visivel(x, 'a')).forEach(x => x.tipo = b.dataset.nv); tudo();
       }));
+      // Seletor de especificação: troca a lista da direita entre os procedimentos do
+      // cargo (todos) e os extras de uma especificação.
+      const pendentes = () => lista.some(x => (x.ligado && !x.orig) || (!x.ligado && x.orig) || (x.ligado && x.orig && x.tipo !== (x.orig.tipo||'Obrigatório')));
+      const opcoesEspec = () => {
+        const sel = ov.querySelector('#jp-espec'), arr = [...especs.entries()].sort((a,b) => a[1].nome.localeCompare(b[1].nome, 'pt-BR'));
+        sel.innerHTML = `<option value="">Procedimentos do cargo (todos os colaboradores)</option>` + arr.map(([k,x]) => `<option value="${E(k)}" ${k===rmEspecKey(espec)?'selected':''}>Especificação: ${E(x.nome)}${x.emps ? ` · ${x.emps} colaborador${x.emps===1?'':'es'}` : ''}</option>`).join('') + `<option value="__nova">➕ Nova especificação…</option>`;
+        sel.value = rmEspecKey(espec);
+      };
+      const infoEspec = () => {
+        const box = ov.querySelector('#jp-espec-info'), tit = ov.querySelector('#jp-tit-a');
+        if(!espec){ box.innerHTML = especs.size ? `Estes procedimentos valem para <strong>todos</strong> os colaboradores do cargo. Escolha uma especificação para incluir procedimentos extras só para ela.` : `Nenhuma especificação neste cargo. A especificação é informada no cadastro do funcionário, ou use <strong>➕ Nova especificação</strong>.`; tit.textContent = 'Vinculados'; return; }
+        const x = especs.get(rmEspecKey(espec));
+        box.innerHTML = `<span class="rm-espec-tag">🏷️ ${E(espec)}</span> Procedimentos <strong>extras</strong> só para quem tem esta especificação${x && x.emps ? ` (${x.emps} colaborador${x.emps===1?'':'es'})` : ''}. Os <strong>${baseQtd}</strong> procedimentos do cargo continuam valendo e não aparecem à esquerda.`;
+        tit.textContent = 'Extras da especificação';
+      };
+      ov.querySelector('#jp-espec').addEventListener('change', ev => {
+        let v = ev.target.value, nome = "";
+        if(v === '__nova'){
+          nome = String(prompt('Nome da nova especificação (ex.: Faturamento):') || '').trim().replace(/\s+/g,' ');
+          if(!nome){ opcoesEspec(); return; }
+          v = rmEspecKey(nome);
+          if(!especs.has(v)) especs.set(v, { nome, emps:0 });
+        }
+        if(v === rmEspecKey(espec)){ opcoesEspec(); return; }
+        if(pendentes() && !confirm('Há alterações não salvas nesta lista. Trocar de especificação e descartá-las?')){ opcoesEspec(); return; }
+        espec = v ? especs.get(v).nome : "";
+        montar(); opcoesEspec(); infoEspec(); tudo();
+      });
+      opcoesEspec(); infoEspec();
       tudo();
       ov.querySelector('#jp-save').addEventListener('click', async () => {
         const remover = lista.filter(x => !x.ligado && x.orig).map(x => x.orig.id);
         const incluir = lista.filter(x => x.ligado && !x.orig && x.cat);
         const alterar = lista.filter(x => x.ligado && x.orig && x.tipo !== (x.orig.tipo||'Obrigatório'));
         if(!remover.length && !incluir.length && !alterar.length){ closeModal(); return; }
-        if(remover.length && !confirm(`Desvincular ${remover.length} procedimento(s) do cargo "${cargo}"? Os registros de acompanhamento desses vínculos também serão removidos.`)) return;
+        if(remover.length && !confirm(`Desvincular ${remover.length} procedimento(s) ${espec ? `da especificação "${espec}" do` : 'do'} cargo "${cargo}"? Os registros de acompanhamento desses vínculos também serão removidos.`)) return;
         if(!Array.isArray(state.roleMatrix)) state.roleMatrix = [];
         const rm = new Set(remover);
         if(rm.size){
@@ -11860,9 +11920,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           state.roleTrainingCompliance = (state.roleTrainingCompliance || []).filter(x => !rm.has(x.matrixId));
         }
         alterar.forEach(x => { const m = state.roleMatrix.find(r => r.id === x.orig.id); if(m) m.tipo = x.tipo; });
-        incluir.forEach(x => state.roleMatrix.push({ id: uid("mtx"), cargo, procedimento: procedureLabel(x.cat), procCodigo: x.cat.codigo, tipo: x.tipo, cargaHoraria: "", reciclagemMeses: null, descricao: "" }));
+        incluir.forEach(x => state.roleMatrix.push({ id: uid("mtx"), cargo, ...(espec ? { especificacao: espec } : {}), procedimento: procedureLabel(x.cat), procCodigo: x.cat.codigo, tipo: x.tipo, cargaHoraria: "", reciclagemMeses: null, descricao: "" }));
         await saveState(); closeModal();
-        alert(`✅ Procedimentos do cargo atualizados.${incluir.length?`\n• ${incluir.length} incluído(s)`:""}${remover.length?`\n• ${remover.length} desvinculado(s)`:""}${alterar.length?`\n• ${alterar.length} com nível alterado`:""}`);
+        alert(`✅ Procedimentos ${espec ? `da especificação "${espec}" do cargo` : 'do cargo'} atualizados.${incluir.length?`\n• ${incluir.length} incluído(s)`:""}${remover.length?`\n• ${remover.length} desvinculado(s)`:""}${alterar.length?`\n• ${alterar.length} com nível alterado`:""}`);
         if(onSaved) onSaved();
       });
     });
@@ -11913,7 +11973,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const kpi = (icon, cls, num, label) => `<div class="annual-kpi"><div class="annual-kpi-icon ${cls}">${icon}</div><div><div class="num">${num}</div><div class="label">${label}</div></div></div>`;
 
     const procsPorCargo = new Map();
-    roleMatrixVisible().forEach(m => { const c = normalizeText(String(m.cargo||'').trim()); if(!procsPorCargo.has(c)) procsPorCargo.set(c, { t:0, l:0 }); const g = procsPorCargo.get(c); g.t++; if(procEhJV(m.procCodigo) || procEhJV(m.procedimento)) g.l++; });
+    roleMatrixVisible().forEach(m => { const c = normalizeText(String(m.cargo||'').trim()); if(!procsPorCargo.has(c)) procsPorCargo.set(c, { t:0, l:0, e:0 }); const g = procsPorCargo.get(c); if(rmEspecKey(m.especificacao)){ g.e++; return; } g.t++; if(procEhJV(m.procCodigo) || procEhJV(m.procedimento)) g.l++; });
     const podeProcs = checkPermission("Master");
     const rowHtml = rows.map(({j:x, emps, setores, desc}) => {
       const hue = empHue(x.nome);
@@ -11926,7 +11986,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         <td><div class="sec-name"><span class="sec-ico" style="background:hsla(${hue},65%,50%,.16);border:1px solid hsla(${hue},65%,50%,.35);">${empIcon(x.nome, EMP_ROLE_ICONS, "💼")}</span><span>${empEsc(x.nome)}</span></div></td>
         <td>${desc ? `<div class="job-desc">${empEsc(desc)}</div>${desc.length>140 ? `<button type="button" class="job-more" aria-expanded="false">Ver mais</button>` : ""}` : `<span class="sec-none">📝 Sem descrição</span>`}</td>
         <td>${setores.length ? `<div class="job-chips">${setores.map(([st,n]) => { const h = empHue(st); return `<span class="emp-chip ${fSetor===st?"match":""}" style="background:hsla(${h},65%,50%,.16);border:1px solid hsla(${h},65%,50%,.35);" title="${n} colaborador${n===1?"":"es"} neste setor">${empIcon(st, EMP_SECTOR_ICONS, "🏢")} ${empEsc(st)}<span class="cnt">${n}</span></span>`; }).join("")}</div>` : `<span class="sec-none">💤 Nenhum setor ainda</span>`}</td>
-        <td><div class="job-procs">${pc.t ? `<b>📑 ${pc.t} procedimento${pc.t===1?"":"s"}</b><small>Local ${pc.l} · Corporativo ${pc.t-pc.l}</small>` : `<span class="sec-none">📑 Nenhum procedimento</span><br>`}<button type="button" class="btn secondary job-procs-btn" data-job-procs="${empEsc(x.id)}" style="padding:5px 10px;font-size:12px">${podeProcs?"🔄 Atualizar":"👁️ Ver"}</button></div></td>
+        <td><div class="job-procs">${pc.t ? `<b>📑 ${pc.t} procedimento${pc.t===1?"":"s"}</b><small>Local ${pc.l} · Corporativo ${pc.t-pc.l}</small>${pc.e ? `<small class="rm-espec-tag" style="margin:2px 0 0">+${pc.e} por especificação</small>` : ""}` : `<span class="sec-none">📑 Nenhum procedimento</span><br>`}<button type="button" class="btn secondary job-procs-btn" data-job-procs="${empEsc(x.id)}" style="padding:5px 10px;font-size:12px">${podeProcs?"🔄 Atualizar":"👁️ Ver"}</button></div></td>
         <td>${emps.length ? `<div class="sec-people" role="button" tabindex="0" data-people-kind="cargo" data-people-id="${empEsc(x.id)}" title="Ver quem são os colaboradores"><div class="sec-stack">${stack}</div><div class="sec-count">👥 ${emps.length} colaborador${emps.length===1?"":"es"}</div></div>` : `<span class="sec-none">👥 Sem colaboradores</span>`}</td>
         <td><div class="emp-actions">
           <button type="button" class="emp-action master-edit-job" data-id="${empEsc(x.id)}" title="Editar cargo" aria-label="Editar cargo ${empEsc(x.nome)}">✏️</button>
