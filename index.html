@@ -708,6 +708,13 @@
   .sec-stack .sm:first-child{margin-left:0;}
   .sec-stack .more{background:var(--panel-2);color:var(--ink);border-color:var(--line);}
   .sec-count{font-size:12px;color:var(--ink-dim);}
+  .sec-people[data-people-kind]{cursor:pointer;border-radius:8px;padding:2px 4px;margin:-2px -4px}
+  .sec-people[data-people-kind]:hover .sec-count,.sec-people[data-people-kind]:focus-visible .sec-count{color:var(--accent, #2563eb);text-decoration:underline}
+  .sec-people[data-people-kind]:focus-visible{outline:2px solid var(--accent, #2563eb)}
+  .people-modal{max-width:860px}
+  .people-modal table{width:100%;min-width:0!important;table-layout:auto;font-size:13px}.people-modal td,.people-modal th{padding:7px 10px;vertical-align:middle}
+  .people-modal .pp-list{max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+  .people-modal .pp-nome{display:flex;align-items:center;gap:8px}.people-modal .pp-nome .sm{width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-size:11px;font-weight:800;object-fit:cover;flex:0 0 28px}
   @media(max-width:1000px){.sec-filter-row{grid-template-columns:1fr 1fr;}}
   @media(max-width:650px){.sec-filter-row{grid-template-columns:1fr;}}
 
@@ -11556,7 +11563,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       return `<tr>
         <td><div class="sec-name"><span class="sec-ico" style="background:hsla(${hue},65%,50%,.16);border:1px solid hsla(${hue},65%,50%,.35);">${empIcon(x.nome, EMP_SECTOR_ICONS, "🏢")}</span><span>${empEsc(x.nome)}</span></div></td>
         <td>${cargos.length ? `<div class="sec-cargos">${cargos.map(([c,n]) => `<span class="sec-cargo ${fCargo===c?"match":""}" title="${n ? `${n} colaborador${n===1?"":"es"} neste cargo` : "Cargo vinculado, ainda sem colaborador"}">${empIcon(c, EMP_ROLE_ICONS, "💼")} ${empEsc(c)}<span class="cnt">${n}</span></span>`).join("")}</div>` : `<span class="sec-none">💤 Nenhum cargo vinculado</span>`}</td>
-        <td>${emps.length ? `<div class="sec-people"><div class="sec-stack">${stack}</div><div class="sec-count">👥 ${emps.length} colaborador${emps.length===1?"":"es"}</div></div>` : `<span class="sec-none">👥 Sem colaboradores</span>`}</td>
+        <td>${emps.length ? `<div class="sec-people" role="button" tabindex="0" data-people-kind="setor" data-people-id="${empEsc(x.id)}" title="Ver quem são os colaboradores"><div class="sec-stack">${stack}</div><div class="sec-count">👥 ${emps.length} colaborador${emps.length===1?"":"es"}</div></div>` : `<span class="sec-none">👥 Sem colaboradores</span>`}</td>
         <td><div class="emp-actions">
           <button type="button" class="emp-action master-edit-sector" data-id="${empEsc(x.id)}" title="Editar setor" aria-label="Editar setor ${empEsc(x.nome)}">✏️</button>
           <button type="button" class="emp-action danger master-remove-sector" data-id="${empEsc(x.id)}" title="Remover setor" aria-label="Remover setor ${empEsc(x.nome)}">🗑️</button>
@@ -11692,6 +11699,35 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       };
     });
   }
+  // Cadastro de Cargos / Setores: clique em "👥 N colaboradores" mostra quem são.
+  function openPeopleModal(tipo, nome, emps){
+    const E = empEsc;
+    const lista = emps.slice().sort((a,b) => String(a.nome||"").localeCompare(String(b.nome||""), "pt-BR"));
+    const linhas = lista.map(e => `<tr data-pp-txt="${E(normalizeText([e.nome, e.matricula, e.cargo, e.setor].join(" ")))}">
+        <td><div class="pp-nome">${e.foto ? `<img class="sm" src="${E(e.foto)}" alt="" loading="lazy">` : `<span class="sm" style="background:hsl(${empHue(e.nome)},42%,42%)">${E(empInitials(e.nome))}</span>`}<strong>${E(e.nome||"—")}</strong></div></td>
+        <td>${E(e.matricula||"—")}</td>
+        <td>${E(tipo === "cargo" ? (e.setor||"—") : (e.cargo||e.funcao||"—"))}</td>
+        <td style="white-space:nowrap">${e.admissao ? E(fmtDate(e.admissao)) : "—"}</td>
+      </tr>`).join("");
+    openModal(`
+      <h3>👥 ${tipo === "cargo" ? "Cargo" : "Setor"} · ${E(nome)}</h3>
+      <div style="font-size:12px;color:var(--ink-dim);margin-bottom:10px;">${lista.length} colaborador${lista.length===1?"":"es"} ${tipo === "cargo" ? "neste cargo" : "neste setor"}.</div>
+      ${lista.length > 8 ? `<div class="field" style="margin:0 0 8px"><input type="search" id="pp-busca" placeholder="Pesquisar nome, matrícula, ${tipo === "cargo" ? "setor" : "cargo"}..."></div>` : ""}
+      <div class="pp-list"><table><thead><tr><th>Colaborador</th><th style="width:110px">Matrícula</th><th>${tipo === "cargo" ? "Setor" : "Cargo"}</th><th style="width:110px">Admissão</th></tr></thead><tbody>${linhas}</tbody></table></div>
+      <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Fechar</button></div>
+    `, ov => {
+      ov.querySelector(".modal")?.classList.add("people-modal");
+      ov.querySelector("#pp-busca")?.addEventListener("input", ev => { const q = normalizeText(ev.target.value);
+        ov.querySelectorAll("tbody tr").forEach(tr => { tr.style.display = !q || tr.dataset.ppTxt.includes(q) ? "" : "none"; }); });
+    });
+  }
+  function abrirPessoasDe(el){
+    const kind = el.dataset.peopleKind, id = el.dataset.peopleId;
+    if(kind === "cargo"){ const j = (state.generalJobs||[]).find(x => x.id === id); if(j) openPeopleModal("cargo", j.nome, jobEmployees(j.nome)); }
+    else if(kind === "setor"){ const z = (state.generalSectors||[]).find(x => x.id === id); if(z) openPeopleModal("setor", z.nome, sectorEmployees(z.nome)); }
+  }
+  document.addEventListener("click", ev => { const el = ev.target.closest && ev.target.closest(".sec-people[data-people-kind]"); if(el) abrirPessoasDe(el); });
+  document.addEventListener("keydown", ev => { if(ev.key !== "Enter" && ev.key !== " ") return; const el = ev.target.closest && ev.target.closest(".sec-people[data-people-kind]"); if(el){ ev.preventDefault(); abrirPessoasDe(el); } });
   function jobEmployees(jobName){
     const key = normalizeText(jobName);
     return (state.employees||[]).filter(e => normalizeText(e.cargo||e.funcao) === key);
@@ -11890,7 +11926,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         <td>${desc ? `<div class="job-desc">${empEsc(desc)}</div>${desc.length>140 ? `<button type="button" class="job-more" aria-expanded="false">Ver mais</button>` : ""}` : `<span class="sec-none">📝 Sem descrição</span>`}</td>
         <td>${setores.length ? `<div class="job-chips">${setores.map(([st,n]) => { const h = empHue(st); return `<span class="emp-chip ${fSetor===st?"match":""}" style="background:hsla(${h},65%,50%,.16);border:1px solid hsla(${h},65%,50%,.35);" title="${n} colaborador${n===1?"":"es"} neste setor">${empIcon(st, EMP_SECTOR_ICONS, "🏢")} ${empEsc(st)}<span class="cnt">${n}</span></span>`; }).join("")}</div>` : `<span class="sec-none">💤 Nenhum setor ainda</span>`}</td>
         <td><div class="job-procs">${pc.t ? `<b>📑 ${pc.t} procedimento${pc.t===1?"":"s"}</b><small>Local ${pc.l} · Corporativo ${pc.t-pc.l}</small>` : `<span class="sec-none">📑 Nenhum procedimento</span><br>`}<button type="button" class="btn secondary job-procs-btn" data-job-procs="${empEsc(x.id)}" style="padding:5px 10px;font-size:12px">${podeProcs?"🔄 Atualizar":"👁️ Ver"}</button></div></td>
-        <td>${emps.length ? `<div class="sec-people"><div class="sec-stack">${stack}</div><div class="sec-count">👥 ${emps.length} colaborador${emps.length===1?"":"es"}</div></div>` : `<span class="sec-none">👥 Sem colaboradores</span>`}</td>
+        <td>${emps.length ? `<div class="sec-people" role="button" tabindex="0" data-people-kind="cargo" data-people-id="${empEsc(x.id)}" title="Ver quem são os colaboradores"><div class="sec-stack">${stack}</div><div class="sec-count">👥 ${emps.length} colaborador${emps.length===1?"":"es"}</div></div>` : `<span class="sec-none">👥 Sem colaboradores</span>`}</td>
         <td><div class="emp-actions">
           <button type="button" class="emp-action master-edit-job" data-id="${empEsc(x.id)}" title="Editar cargo" aria-label="Editar cargo ${empEsc(x.nome)}">✏️</button>
           <button type="button" class="emp-action danger master-remove-job" data-id="${empEsc(x.id)}" title="Remover cargo" aria-label="Remover cargo ${empEsc(x.nome)}">🗑️</button>
