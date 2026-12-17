@@ -115,6 +115,37 @@ service cloud.firestore {
       ));
     }
 
+    // ------------------------------------------- auditoria de usuários
+    // sst_auditoria/{id}: um registro por evento (entrada, saída, tela
+    // aberta, alteração de dados, gestão de contas e senhas).
+    //   - só o Administrador lê (nem o Master);
+    //   - cada usuário ativo grava só registros com o próprio uid e com o
+    //     horário do servidor;
+    //   - ninguém altera nem apaga.
+    // Antes de ativar o login seguro (sem selo) não há como confirmar quem
+    // grava: aceita registros sem uid, como o resto do banco.
+    match /sst_auditoria/{id} {
+      allow get, list: if admin() || !exists(caminhoSelo());
+      allow create: if registroAuditoriaValido(request.resource.data) && (
+        (ativo() && request.resource.data.uid == request.auth.uid)
+        || (!exists(caminhoSelo()) && request.resource.data.uid == '')
+      );
+      allow update, delete: if false;
+    }
+    function registroAuditoriaValido(d) {
+      return d.keys().hasOnly(['em', 'uid', 'login', 'nome', 'role', 'acao', 'modulo', 'detalhe', 'dispositivo'])
+        && d.keys().hasAll(['em', 'uid', 'login', 'acao'])
+        && d.em == request.time
+        && d.uid is string && d.uid.size() <= 128
+        && d.login is string && d.login.size() <= 120
+        && d.acao in ['login', 'logout', 'acesso', 'alteracao', 'usuario', 'senha']
+        && d.get('nome', '') is string && d.get('nome', '').size() <= 200
+        && d.get('role', '') is string && d.get('role', '').size() <= 40
+        && d.get('modulo', '') is string && d.get('modulo', '').size() <= 200
+        && d.get('detalhe', '') is string && d.get('detalhe', '').size() <= 1500
+        && d.get('dispositivo', '') is string && d.get('dispositivo', '').size() <= 200;
+    }
+
     // ------------------------------------------- dados do sistema
     // sst_erp_state: documento principal (main), imagens (sstblob_*),
     //   Lista de Presença (lista_presenca_*), Portaria (portaria_*).

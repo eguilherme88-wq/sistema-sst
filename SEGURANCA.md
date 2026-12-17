@@ -57,6 +57,29 @@ Pronto. A partir daqui nenhuma senha fica no banco.
 | Administrador esqueceu a senha | Outro Administrador redefine pelo 🔑. Se não houver outro, apague no Console o documento `sst_config/seguranca` e as coleções `sst_usuarios` e `sst_logins`, defina uma senha em `usersDb` do `sst_erp_state/main` e ative de novo. |
 | Voltar atrás | Republique as regras antigas. O código continua funcionando no modo antigo enquanto `sst_config/seguranca` não existir. |
 
+## Auditoria de usuários
+
+*Administração › 🕵️ Auditoria de Usuários* (aparece **só para o Administrador**; o Master não vê).
+
+| O que fica registrado | Exemplo |
+|---|---|
+| Entrada e saída | "Entrou por usuário e senha", "Entrou por biometria" |
+| Telas abertas | "Treinamentos › Matriz de Cursos" |
+| Alterações de dados (comparando o banco antes e depois de cada gravação) | "Funcionários: 1 incluído (Caio); 1 alterado (Ana Souza)" |
+| Gestão de contas e senhas | "Conta criada: carlos (Usuario)", "Senha redefinida do usuário carlos" |
+
+Cada registro guarda data e hora do servidor, usuário, nível, tela, detalhes e dispositivo. Filtros por período, usuário, ação e texto; exportação para Excel (CSV).
+
+Proteções (em [`firestore.rules`](firestore.rules), coleção `sst_auditoria`):
+
+- só o Administrador lê;
+- cada usuário só grava registros com o próprio uid e com o horário do servidor;
+- ninguém altera nem apaga um registro, nem o Administrador.
+
+**Para ativar:** publique de novo o [`firestore.rules`](firestore.rules) no Console do Firebase (*Firestore Database › Regras › colar › Publicar*). Sem isso a tela mostra "Sem permissão" e nada é gravado.
+
+Não ficam registradas as tentativas de login com senha errada (sem login confirmado não dá para saber quem tentou) nem as ações feitas pelos portais sem login (votação CIPA, terceiros, FDS etc.).
+
 ## Etapa 2 (próxima): fechar o banco
 
 Para fechar os dados, os portais sem login precisam deixar de ler e gravar direto no banco:

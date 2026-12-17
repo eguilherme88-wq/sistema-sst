@@ -200,6 +200,40 @@ test("5. administrador: nova senha vale, cria usuário e redefine senha pela tel
   await page.waitForSelector("#first-access-form", { timeout: 30000 });
 });
 
+test("5b. auditoria: entradas, contas e senhas ficam registradas; só o Administrador vê a tela", async () => {
+  const lidos = (await (await fetch(docUrl("sst_auditoria") + "?pageSize=1000", { headers: ADM })).json()).documents || [];
+  const regs = lidos.map(d => ({ acao: d.fields.acao?.stringValue, login: d.fields.login?.stringValue, detalhe: d.fields.detalhe?.stringValue || "", uid: d.fields.uid?.stringValue }));
+  assert.ok(regs.some(r => r.acao === "login" && r.login === "admin"), "entrada do admin não registrada: " + JSON.stringify(regs));
+  assert.ok(regs.some(r => r.acao === "logout"), "saída não registrada");
+  assert.ok(regs.some(r => r.acao === "usuario" && /Conta criada: carlos/.test(r.detalhe)), "criação de conta não registrada");
+  assert.ok(regs.some(r => r.acao === "senha" && /carlos/.test(r.detalhe)), "redefinição de senha não registrada");
+  assert.ok(regs.filter(r => r.login === "admin" && r.acao !== "login").every(r => r.uid === "" || r.uid.length > 0));
+  // Tela: o Administrador vê a aba; o Master não. Contexto novo (sem a
+  // sessão do carlos, que ficou aberta na outra aba).
+  const ctx3 = await browser.newContext({ locale: "pt-BR" });
+  await ctx3.addInitScript(([auth]) => {
+    localStorage.setItem("partner-emulador", JSON.stringify({ host: "127.0.0.1", port: 8080, auth }));
+  }, [AUTH]);
+  const p = await ctx3.newPage();
+  p.on("pageerror", e => erros.push(String(e)));
+  p.on("dialog", d => d.accept());
+  await p.goto(URL_SST);
+  await entrarSST(p, "admin", NOVA_ADMIN);
+  await p.waitForSelector("#btn-logout", { timeout: 30000 });
+  await p.evaluate(() => document.querySelector('[data-mod="admin-perms"]').click());
+  await p.waitForSelector('[data-tab="admin-audit-tab"]', { timeout: 20000 });
+  await p.click('[data-tab="admin-audit-tab"]');
+  await p.waitForSelector(".aud-table tbody tr", { timeout: 30000 });
+  assert.ok(await p.locator(".aud-table tbody tr").count() > 0);
+  await sairSST(p);
+  await entrarSST(p, "master", senhaMaster);
+  await p.waitForSelector("#btn-logout", { timeout: 30000 });
+  await p.evaluate(() => document.querySelector('[data-mod="admin-perms"]')?.click());
+  await p.waitForTimeout(1000);
+  assert.equal(await p.locator('[data-tab="admin-audit-tab"]').count(), 0, "o Master não deveria ver a auditoria");
+  await ctx3.close();
+});
+
 test("6. Lista de Presença usa o mesmo login seguro", async () => {
   const p = await novaAba();
   await p.goto(URL_LISTA);
