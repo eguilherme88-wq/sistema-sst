@@ -715,7 +715,12 @@
   .job-table{table-layout:fixed;min-width:1020px;}
   .job-table th,.job-table td{padding:14px;vertical-align:middle;}
   .job-table th .ico{margin-right:5px;}
-  .job-table .c-cargo{width:20%;}.job-table .c-desc{width:31%;}.job-table .c-setores{width:19%;}.job-table .c-pessoas{width:17%;}.job-table .c-acoes{width:112px;}
+  .job-table .c-cargo{width:18%;}.job-table .c-desc{width:22%;}.job-table .c-setores{width:17%;}.job-table .c-procs{width:16%;}.job-table .c-pessoas{width:15%;}
+  .job-procs b{display:block;font-size:13.5px}.job-procs small{display:block;color:var(--ink-dim);font-size:11.5px;margin:2px 0 6px}
+  .modal.job-proc-modal{max-width:1180px;width:calc(100vw - 32px);max-height:94vh}
+  .job-proc-modal table{width:100%;min-width:0!important;table-layout:auto;font-size:13px}.job-proc-modal th,.job-proc-modal td{white-space:normal;overflow-wrap:anywhere;padding:7px 10px;vertical-align:middle}
+  .job-proc-modal .jp-list{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+  .job-proc-modal tr.jp-off td{opacity:.45;text-decoration:line-through}.job-table .c-acoes{width:112px;}
   .job-desc{font-size:12.5px;line-height:1.5;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
   .job-desc.open{display:block;-webkit-line-clamp:unset;}
   .job-more{all:unset;cursor:pointer;margin-top:4px;font-size:11px;font-weight:700;color:var(--ink-dim);text-decoration:underline;display:inline-block;}
@@ -11301,6 +11306,58 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const key = normalizeText(jobName);
     return (state.employees||[]).filter(e => normalizeText(e.cargo||e.funcao) === key);
   }
+  // Cadastro de Cargos · procedimentos do cargo conforme a Matriz de Procedimento por Função.
+  // Permite excluir vínculos (desmarcar) e incluir outros procedimentos do Cadastro de Procedimentos.
+  function openJobProceduresModal(cargo, onSaved){
+    ensureProcedureCatalog();
+    const E = empEsc, pode = checkPermission("Master"), key = normalizeText(cargo);
+    const codeOf = m => normalizeText(m.procCodigo || String(m.procedimento||'').split(' - ')[0]);
+    const atuais = roleMatrixVisible().filter(m => normalizeText(String(m.cargo||'').trim()) === key)
+      .slice().sort((a,b) => String(a.procCodigo||a.procedimento).localeCompare(String(b.procCodigo||b.procedimento), 'pt-BR', {numeric:true}));
+    const jaTem = new Set(atuais.map(codeOf));
+    const disponiveis = (state.procedureCatalog||[]).filter(p => p.ativo !== false && !jaTem.has(normalizeText(p.codigo)))
+      .slice().sort((a,b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', {numeric:true}));
+    const ehLocal = (cod, nome) => procEhJV(cod) || procEhJV(nome);
+    const nvTag = t => { const c = t === "Básico" ? "background:#2e9e5b;color:#fff" : t === "Avançado" ? "background:#f5b700;color:#1d2329" : "background:#64748b;color:#fff"; return `<span style="display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:800;${c}">${E(t||"Obrigatório")}</span>`; };
+    const mtTag = l => `<small style="color:var(--ink-dim);font-weight:700">${l?"Local":"Corporativo"}</small>`;
+    const filtros = id => `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 8px"><div class="field" style="margin:0;flex:1 1 260px"><label>Pesquisar</label><input type="search" data-jp-q="${id}" placeholder="Código ou nome do procedimento..."></div><div class="field" style="margin:0;flex:0 0 210px"><label>Matriz</label><select data-jp-m="${id}"><option value="">Local e corporativo</option><option value="local">Procedimento local (JV)</option><option value="corporativo">Procedimento corporativo</option></select></div>${id==='d'?`<div class="field" style="margin:0;flex:0 0 190px"><label>Nível dos incluídos</label><select id="jp-nivel"><option>Básico</option><option>Avançado</option><option>Obrigatório</option></select></div>`:''}</div>`;
+    const linhasAtuais = atuais.map(m => { const l = ehLocal(m.procCodigo, m.procedimento); return `<tr data-jp-row="a" data-l="${l?1:0}" data-txt="${E(normalizeText(m.procedimento||m.procCodigo))}">${pode?`<td><input type="checkbox" class="jp-keep" data-id="${E(m.id)}" checked style="width:auto"></td>`:''}<td><strong>${E(m.procedimento||m.procCodigo)}</strong></td><td>${nvTag(m.tipo)}</td><td>${mtTag(l)}</td></tr>`; }).join('');
+    const linhasDisp = disponiveis.map(p => { const l = ehLocal(p.codigo, p.titulo); return `<tr data-jp-row="d" data-l="${l?1:0}" data-txt="${E(normalizeText(procedureLabel(p)))}"><td><input type="checkbox" class="jp-add" data-id="${E(p.id)}" style="width:auto"></td><td><strong>${E(procedureLabel(p))}</strong></td><td>${E(p.tipo || procedureTipoFromCode(p.codigo))}</td><td>${mtTag(l)}</td></tr>`; }).join('');
+    openModal(`
+      <h3>📑 Procedimentos do cargo · ${E(cargo)}</h3>
+      <div style="font-size:12px;color:var(--ink-dim);margin-bottom:12px;">Conforme a Matriz de Procedimento por Função.${pode?" Desmarque para excluir um procedimento do cargo e marque na lista de baixo para incluir outros. Nada é gravado até clicar em Salvar.":""}</div>
+      <h4 style="margin:6px 0 8px">Vinculados (${atuais.length})</h4>
+      ${atuais.length ? `${filtros('a')}<div class="jp-list"><table><thead><tr>${pode?'<th style="width:70px">Manter</th>':''}<th>Procedimento</th><th style="width:130px">Nível</th><th style="width:110px">Matriz</th></tr></thead><tbody>${linhasAtuais}</tbody></table></div>` : '<div class="empty">Nenhum procedimento vinculado a este cargo na matriz.</div>'}
+      ${pode ? `<h4 style="margin:16px 0 8px">Incluir procedimentos (<span id="jp-n-sel">0</span> selecionado(s))</h4>
+      ${disponiveis.length ? `${filtros('d')}<div class="jp-list"><table><thead><tr><th style="width:70px">Incluir</th><th>Procedimento</th><th style="width:110px">Tipo</th><th style="width:110px">Matriz</th></tr></thead><tbody>${linhasDisp}</tbody></table></div>` : '<div class="empty">Todos os procedimentos ativos já estão vinculados a este cargo.</div>'}` : ''}
+      <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">${pode?'Cancelar':'Fechar'}</button>${pode?'<button type="button" class="btn" id="jp-save">💾 Salvar alterações</button>':''}</div>
+    `, ov => {
+      ov.querySelector('.modal')?.classList.add('job-proc-modal');
+      const filtrar = id => { const q = normalizeText(ov.querySelector(`[data-jp-q="${id}"]`)?.value || ''), mt = ov.querySelector(`[data-jp-m="${id}"]`)?.value || '';
+        ov.querySelectorAll(`[data-jp-row="${id}"]`).forEach(tr => { tr.style.display = (!q || tr.dataset.txt.includes(q)) && (!mt || (mt === 'local') === (tr.dataset.l === '1')) ? '' : 'none'; }); };
+      ov.querySelectorAll('[data-jp-q]').forEach(i => i.addEventListener('input', () => filtrar(i.dataset.jpQ)));
+      ov.querySelectorAll('[data-jp-m]').forEach(i => i.addEventListener('change', () => filtrar(i.dataset.jpM)));
+      ov.querySelectorAll('.jp-keep').forEach(c => c.addEventListener('change', () => c.closest('tr').classList.toggle('jp-off', !c.checked)));
+      ov.querySelectorAll('.jp-add').forEach(c => c.addEventListener('change', () => { ov.querySelector('#jp-n-sel').textContent = ov.querySelectorAll('.jp-add:checked').length; }));
+      ov.querySelector('#jp-save')?.addEventListener('click', async () => {
+        const remover = [...ov.querySelectorAll('.jp-keep:not(:checked)')].map(c => c.dataset.id);
+        const incluir = [...ov.querySelectorAll('.jp-add:checked')].map(c => (state.procedureCatalog||[]).find(p => p.id === c.dataset.id)).filter(Boolean);
+        if(!remover.length && !incluir.length){ closeModal(); return; }
+        if(remover.length && !confirm(`Excluir ${remover.length} procedimento(s) do cargo "${cargo}"? Os registros de acompanhamento desses vínculos também serão removidos.`)) return;
+        if(!Array.isArray(state.roleMatrix)) state.roleMatrix = [];
+        const rm = new Set(remover);
+        if(rm.size){
+          state.roleMatrix = state.roleMatrix.filter(x => !rm.has(x.id));
+          state.roleTrainingCompliance = (state.roleTrainingCompliance || []).filter(x => !rm.has(x.matrixId));
+        }
+        const nivel = ov.querySelector('#jp-nivel')?.value || 'Básico';
+        incluir.forEach(p => state.roleMatrix.push({ id: uid("mtx"), cargo, procedimento: procedureLabel(p), procCodigo: p.codigo, tipo: nivel, cargaHoraria: "", reciclagemMeses: null, descricao: "" }));
+        await saveState(); closeModal();
+        alert(`✅ Procedimentos do cargo atualizados.${incluir.length?`\n• ${incluir.length} incluído(s)`:""}${remover.length?`\n• ${remover.length} excluído(s)`:""}`);
+        if(onSaved) onSaved();
+      });
+    });
+  }
   function renderGeneralJobs(root){
     ensureGeneralMasterData();
     const fSearch = (root.dataset.jobSearch || "").trim();
@@ -11346,8 +11403,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const semDesc = all.filter(r=>!r.desc).length;
     const kpi = (icon, cls, num, label) => `<div class="annual-kpi"><div class="annual-kpi-icon ${cls}">${icon}</div><div><div class="num">${num}</div><div class="label">${label}</div></div></div>`;
 
+    const procsPorCargo = new Map();
+    roleMatrixVisible().forEach(m => { const c = normalizeText(String(m.cargo||'').trim()); if(!procsPorCargo.has(c)) procsPorCargo.set(c, { t:0, l:0 }); const g = procsPorCargo.get(c); g.t++; if(procEhJV(m.procCodigo) || procEhJV(m.procedimento)) g.l++; });
+    const podeProcs = checkPermission("Master");
     const rowHtml = rows.map(({j:x, emps, setores, desc}) => {
       const hue = empHue(x.nome);
+      const pc = procsPorCargo.get(normalizeText(String(x.nome||'').trim())) || { t:0, l:0 };
       const stack = emps.slice(0,4).map(e => e.foto
         ? `<img class="sm" src="${empEsc(e.foto)}" alt="${empEsc(e.nome)}" title="${empEsc(e.nome)}" loading="lazy">`
         : `<div class="sm" style="background:hsl(${empHue(e.nome)},42%,42%);" title="${empEsc(e.nome)}">${empEsc(empInitials(e.nome))}</div>`).join("")
@@ -11356,6 +11417,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         <td><div class="sec-name"><span class="sec-ico" style="background:hsla(${hue},65%,50%,.16);border:1px solid hsla(${hue},65%,50%,.35);">${empIcon(x.nome, EMP_ROLE_ICONS, "💼")}</span><span>${empEsc(x.nome)}</span></div></td>
         <td>${desc ? `<div class="job-desc">${empEsc(desc)}</div>${desc.length>140 ? `<button type="button" class="job-more" aria-expanded="false">Ver mais</button>` : ""}` : `<span class="sec-none">📝 Sem descrição</span>`}</td>
         <td>${setores.length ? `<div class="job-chips">${setores.map(([st,n]) => { const h = empHue(st); return `<span class="emp-chip ${fSetor===st?"match":""}" style="background:hsla(${h},65%,50%,.16);border:1px solid hsla(${h},65%,50%,.35);" title="${n} colaborador${n===1?"":"es"} neste setor">${empIcon(st, EMP_SECTOR_ICONS, "🏢")} ${empEsc(st)}<span class="cnt">${n}</span></span>`; }).join("")}</div>` : `<span class="sec-none">💤 Nenhum setor ainda</span>`}</td>
+        <td><div class="job-procs">${pc.t ? `<b>📑 ${pc.t} procedimento${pc.t===1?"":"s"}</b><small>Local ${pc.l} · Corporativo ${pc.t-pc.l}</small>` : `<span class="sec-none">📑 Nenhum procedimento</span><br>`}<button type="button" class="btn secondary job-procs-btn" data-job-procs="${empEsc(x.id)}" style="padding:5px 10px;font-size:12px">${podeProcs?"🔄 Atualizar":"👁️ Ver"}</button></div></td>
         <td>${emps.length ? `<div class="sec-people"><div class="sec-stack">${stack}</div><div class="sec-count">👥 ${emps.length} colaborador${emps.length===1?"":"es"}</div></div>` : `<span class="sec-none">👥 Sem colaboradores</span>`}</td>
         <td><div class="emp-actions">
           <button type="button" class="emp-action master-edit-job" data-id="${empEsc(x.id)}" title="Editar cargo" aria-label="Editar cargo ${empEsc(x.nome)}">✏️</button>
@@ -11401,6 +11463,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
             <th class="c-cargo"><span class="ico">💼</span>Cargo / Função</th>
             <th class="c-desc"><span class="ico">📝</span>Descrição</th>
             <th class="c-setores"><span class="ico">🏢</span>Setores</th>
+            <th class="c-procs"><span class="ico">📑</span>Procedimentos</th>
             <th class="c-pessoas"><span class="ico">👥</span>Colaboradores</th>
             <th class="c-acoes" style="text-align:right;"><span class="ico">⚙️</span>Ações</th>
           </tr></thead>
@@ -11411,6 +11474,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     // ---- eventos (ligados direto nos elementos, sem acumular ouvintes no container) ----
     const refresh = () => renderGeneralJobs(root);
     root.querySelector("#new-job").onclick = () => openGeneralJobForm();
+    root.querySelectorAll("[data-job-procs]").forEach(b => b.onclick = () => { const j = (state.generalJobs||[]).find(x => x.id === b.dataset.jobProcs); if(j) openJobProceduresModal(String(j.nome||'').trim(), refresh); });
     root.querySelector("#job-search")?.addEventListener("input", ev => {
       root.dataset.jobSearch = ev.target.value;
       const pos = ev.target.selectionStart;
