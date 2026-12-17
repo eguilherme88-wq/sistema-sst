@@ -8201,6 +8201,41 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const all = state.roleMatrix || [];
     return inativos.size ? all.filter(m => !inativos.has(roleMatrixEntryCode(m))) : all;
   }
+  // Mapa código do procedimento -> { cargos: [{cargo, n}], emps: [funcionários] } a partir da Matriz por Função.
+  function procVinculosMapa(){
+    const porCodigo = new Map(), funcsPorCargo = new Map();
+    (state.employees || []).forEach(e => { const c = String(e.cargo || '').trim(); if(c){ if(!funcsPorCargo.has(c)) funcsPorCargo.set(c, []); funcsPorCargo.get(c).push(e); } });
+    (state.roleMatrix || []).forEach(m => {
+      const cod = normalizeText(m.procCodigo || String(m.procedimento || '').split(' - ')[0]), cargo = String(m.cargo || '').trim();
+      if(!cod || !cargo) return;
+      if(!porCodigo.has(cod)) porCodigo.set(cod, new Set());
+      porCodigo.get(cod).add(cargo);
+    });
+    const out = new Map();
+    porCodigo.forEach((cargos, cod) => {
+      const lista = [...cargos].sort((a,b) => a.localeCompare(b, 'pt-BR')).map(c => ({ cargo: c, n: (funcsPorCargo.get(c) || []).length }));
+      const emps = lista.flatMap(c => funcsPorCargo.get(c.cargo) || []).sort((a,b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+      out.set(cod, { cargos: lista, emps });
+    });
+    return out;
+  }
+  function openProcVinculosModal(p, v, ver){
+    const E = empEsc;
+    const tabCargos = v.cargos.length ? `<div class="table-wrap"><table><thead><tr><th>Função / Cargo</th><th>Funcionários</th></tr></thead><tbody>${v.cargos.map(c => `<tr><td><strong>${E(c.cargo)}</strong></td><td>${c.n}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma função vinculada a este procedimento.</div>';
+    const tabEmps = v.emps.length ? `<div class="table-wrap"><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Função / Cargo</th><th>Setor</th></tr></thead><tbody>${v.emps.map(e => `<tr><td><strong>${E(e.nome || '—')}</strong></td><td>${E(e.matricula || '—')}</td><td>${E(e.cargo || '—')}</td><td>${E(e.setor || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhum funcionário com as funções vinculadas.</div>';
+    openModal(`
+      <h3>🔗 Vínculos · ${E(p.codigo)}</h3>
+      <div style="font-size:12px;color:var(--ink-dim);margin-bottom:12px;">${E(p.titulo || '')}</div>
+      <div class="rm-view-toggle" style="margin-bottom:12px"><button type="button" data-vinc-tab="cargos">📋 Funções (${v.cargos.length})</button><button type="button" data-vinc-tab="emps">👥 Funcionários (${v.emps.length})</button></div>
+      <div data-vinc-pane="cargos">${tabCargos}</div>
+      <div data-vinc-pane="emps">${tabEmps}</div>
+      <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Fechar</button></div>
+    `, ov => {
+      const mostrar = t => { ov.querySelectorAll('[data-vinc-pane]').forEach(x => x.style.display = x.dataset.vincPane === t ? '' : 'none'); ov.querySelectorAll('[data-vinc-tab]').forEach(x => x.classList.toggle('active', x.dataset.vincTab === t)); };
+      ov.querySelectorAll('[data-vinc-tab]').forEach(b => b.addEventListener('click', () => mostrar(b.dataset.vincTab)));
+      mostrar(ver === 'emps' ? 'emps' : 'cargos');
+    });
+  }
   function renderProcedureCatalog(root){
     ensureProcedureCatalog();
     const canCreate = checkPermission("Master");
@@ -8220,6 +8255,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       return true;
     }).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),"pt-BR",{numeric:true}));
     const ativos = all.filter(p => p.ativo !== false).length;
+    // Vínculos: funções da Matriz por Função que usam o procedimento e funcionários com essas funções.
+    const vinc = procVinculosMapa();
+    const vincDe = p => vinc.get(normalizeText(p.codigo)) || { cargos: [], emps: [] };
     root.innerHTML = `
       <div class="page-head">
         <div>
@@ -8239,10 +8277,11 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         </div>
       </div>
       <div class="panel">
-        ${rows.length ? `<div style="overflow:auto"><table style="table-layout:auto"><thead><tr><th style="width:13%">Código</th><th style="width:47%">Título do procedimento</th><th style="width:8%">Tipo</th><th style="width:8%">Revisão</th><th style="width:9%">Situação</th>${canCreate||canDelete?'<th style="width:15%">Ações</th>':''}</tr></thead><tbody>${rows.map(p=>`<tr>
+        ${rows.length ? `<div style="overflow:auto"><table style="table-layout:auto"><thead><tr><th style="width:12%">Código</th><th style="width:37%">Título do procedimento</th><th style="width:8%">Tipo</th><th style="width:7%">Funções</th><th style="width:8%">Funcionários</th><th style="width:8%">Revisão</th><th style="width:9%">Situação</th>${canCreate||canDelete?'<th style="width:15%">Ações</th>':''}</tr></thead><tbody>${rows.map(p=>`<tr>
           <td><strong>${empEsc(p.codigo)}</strong></td>
           <td>${empEsc(p.titulo)}${p.observacoes?`<br><small style="color:var(--ink-dim)">${empEsc(p.observacoes)}</small>`:''}${procLinkDe(p)?`<br><button class="action-link" data-open-procedure="${p.id}">📄 Abrir o procedimento</button>`:''}</td>
           <td>${empEsc(p.tipo || procedureTipoFromCode(p.codigo))}</td>
+          ${(() => { const v = vincDe(p); return `<td>${v.cargos.length ? `<button class="action-link" data-proc-vinc="${p.id}" data-proc-vinc-ver="cargos" title="Ver as funções vinculadas" style="font-weight:700">📋 ${v.cargos.length}</button>` : '<span style="color:var(--ink-dim)">0</span>'}</td><td>${v.emps.length ? `<button class="action-link" data-proc-vinc="${p.id}" data-proc-vinc-ver="emps" title="Ver os funcionários vinculados" style="font-weight:700">👥 ${v.emps.length}</button>` : '<span style="color:var(--ink-dim)">0</span>'}</td>`; })()}
           <td>${empEsc(p.revisao||'—')}</td>
           <td><span class="status-pill ${p.ativo!==false?'ok':'bad'}"><span class="dot"></span>${p.ativo!==false?'Ativo':'Inativo'}</span></td>
           ${canCreate||canDelete?`<td style="white-space:nowrap">${canCreate?`<button class="action-link" data-edit-procedure="${p.id}">✏️ Editar</button>`:''}${canDelete?` <button class="action-link danger-link" data-del-procedure="${p.id}">🗑️ Remover</button>`:''}</td>`:''}
@@ -8257,6 +8296,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     root.querySelector('#proc-clear')?.addEventListener('click', () => { root.dataset.procSearch = ''; root.dataset.procTipo = ''; root.dataset.procSit = ''; root.dataset.procMatriz = ''; refresh(); });
     root.querySelector('#btn-new-procedure')?.addEventListener('click', () => openProcedureModal());
     root.querySelectorAll('[data-edit-procedure]').forEach(b => b.addEventListener('click', () => openProcedureModal(b.dataset.editProcedure)));
+    root.querySelectorAll('[data-proc-vinc]').forEach(b => b.addEventListener('click', () => { const p = state.procedureCatalog.find(x => x.id === b.dataset.procVinc); if(p) openProcVinculosModal(p, vincDe(p), b.dataset.procVincVer); }));
     root.querySelectorAll('[data-open-procedure]').forEach(b => b.addEventListener('click', () => procAbrirDocumento(state.procedureCatalog.find(x => x.id === b.dataset.openProcedure))));
     root.querySelectorAll('[data-del-procedure]').forEach(b => b.addEventListener('click', async () => {
       const p = state.procedureCatalog.find(x => x.id === b.dataset.delProcedure);
