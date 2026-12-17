@@ -360,6 +360,10 @@
   .ghe-people-modal th,.ghe-people-modal td { white-space:normal; overflow-wrap:anywhere; padding:11px 14px; }
   .ghe-job-link { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:4px; margin:2px; padding:4px 7px; border-radius:999px; color:var(--blue); background:var(--panel-2); border:1px solid var(--line); font-size:11px; font-weight:700; text-decoration:underline; }
   .role-procedures-modal table { min-width: 980px; }
+  .modal.proc-vinc-modal { max-width: 1100px; width: calc(100vw - 32px); max-height: 94vh; overflow-x: hidden; scrollbar-width: none; }
+  .modal.proc-vinc-modal::-webkit-scrollbar { display: none; }
+  .proc-vinc-modal table { width:100%; min-width:0 !important; table-layout:auto; font-size:13.5px; }
+  .proc-vinc-modal th,.proc-vinc-modal td { white-space:normal; overflow-wrap:anywhere; padding:8px 12px; }
   .field-row.pte-inst-row{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px}
   @media (max-width:760px){.field-row.pte-inst-row{grid-template-columns:1fr}}
   .iso-tbl{min-width:0!important;table-layout:auto!important}
@@ -8221,8 +8225,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   function openProcVinculosModal(p, v, ver){
     const E = empEsc;
-    const tabCargos = v.cargos.length ? `<div class="table-wrap"><table><thead><tr><th>Função / Cargo</th><th>Funcionários</th></tr></thead><tbody>${v.cargos.map(c => `<tr><td><strong>${E(c.cargo)}</strong></td><td>${c.n}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma função vinculada a este procedimento.</div>';
-    const tabEmps = v.emps.length ? `<div class="table-wrap"><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Função / Cargo</th><th>Setor</th></tr></thead><tbody>${v.emps.map(e => `<tr><td><strong>${E(e.nome || '—')}</strong></td><td>${E(e.matricula || '—')}</td><td>${E(e.cargo || '—')}</td><td>${E(e.setor || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhum funcionário com as funções vinculadas.</div>';
+    const tabCargos = v.cargos.length ? `<div><table><thead><tr><th>Função / Cargo</th><th>Funcionários</th></tr></thead><tbody>${v.cargos.map(c => `<tr><td><strong>${E(c.cargo)}</strong></td><td>${c.n}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhuma função vinculada a este procedimento.</div>';
+    const tabEmps = v.emps.length ? `<div><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Função / Cargo</th><th>Setor</th></tr></thead><tbody>${v.emps.map(e => `<tr><td><strong>${E(e.nome || '—')}</strong></td><td>${E(e.matricula || '—')}</td><td>${E(e.cargo || '—')}</td><td>${E(e.setor || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhum funcionário com as funções vinculadas.</div>';
     openModal(`
       <h3>🔗 Vínculos · ${E(p.codigo)}</h3>
       <div style="font-size:12px;color:var(--ink-dim);margin-bottom:12px;">${E(p.titulo || '')}</div>
@@ -8231,6 +8235,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <div data-vinc-pane="emps">${tabEmps}</div>
       <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Fechar</button></div>
     `, ov => {
+      ov.querySelector('.modal')?.classList.add('proc-vinc-modal');
       const mostrar = t => { ov.querySelectorAll('[data-vinc-pane]').forEach(x => x.style.display = x.dataset.vincPane === t ? '' : 'none'); ov.querySelectorAll('[data-vinc-tab]').forEach(x => x.classList.toggle('active', x.dataset.vincTab === t)); };
       ov.querySelectorAll('[data-vinc-tab]').forEach(b => b.addEventListener('click', () => mostrar(b.dataset.vincTab)));
       mostrar(ver === 'emps' ? 'emps' : 'cargos');
