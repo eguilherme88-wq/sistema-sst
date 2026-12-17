@@ -708,7 +708,6 @@
   .sec-stack .sm:first-child{margin-left:0;}
   .sec-stack .more{background:var(--panel-2);color:var(--ink);border-color:var(--line);}
   .sec-count{font-size:12px;color:var(--ink-dim);}
-  .job-espec{display:block;width:max-content;max-width:100%;margin-top:4px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:var(--ink-dim);background:rgba(100,116,139,.13);border:1px solid rgba(100,116,139,.25);overflow-wrap:anywhere}
   .sec-people[data-people-kind]{cursor:pointer;border-radius:8px;padding:2px 4px;margin:-2px -4px}
   .sec-people[data-people-kind]:hover .sec-count,.sec-people[data-people-kind]:focus-visible .sec-count{color:var(--accent, #2563eb);text-decoration:underline}
   .sec-people[data-people-kind]:focus-visible{outline:2px solid var(--accent, #2563eb)}
@@ -11896,7 +11895,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       if(fDesc === "com" && !r.desc) return false;
       if(fDesc === "sem" && r.desc) return false;
       if(q){
-        const blob = empPlain([r.j.nome, r.j.especificacao, r.desc, ...r.setores.map(c=>c[0]), ...r.emps.map(e=>e.nome)].join(" "));
+        const blob = empPlain([r.j.nome, r.desc, ...r.setores.map(c=>c[0]), ...r.emps.map(e=>e.nome)].join(" "));
         if(!blob.includes(q)) return false;
       }
       return true;
@@ -11923,7 +11922,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         : `<div class="sm" style="background:hsl(${empHue(e.nome)},42%,42%);" title="${empEsc(e.nome)}">${empEsc(empInitials(e.nome))}</div>`).join("")
         + (emps.length>4 ? `<div class="sm more" title="${emps.slice(4).map(e=>empEsc(e.nome)).join(", ")}">+${emps.length-4}</div>` : "");
       return `<tr>
-        <td><div class="sec-name"><span class="sec-ico" style="background:hsla(${hue},65%,50%,.16);border:1px solid hsla(${hue},65%,50%,.35);">${empIcon(x.nome, EMP_ROLE_ICONS, "💼")}</span><span>${empEsc(x.nome)}${x.especificacao ? `<small class="job-espec" title="Especificação do cargo">🏷️ ${empEsc(x.especificacao)}</small>` : ""}</span></div></td>
+        <td><div class="sec-name"><span class="sec-ico" style="background:hsla(${hue},65%,50%,.16);border:1px solid hsla(${hue},65%,50%,.35);">${empIcon(x.nome, EMP_ROLE_ICONS, "💼")}</span><span>${empEsc(x.nome)}</span></div></td>
         <td>${desc ? `<div class="job-desc">${empEsc(desc)}</div>${desc.length>140 ? `<button type="button" class="job-more" aria-expanded="false">Ver mais</button>` : ""}` : `<span class="sec-none">📝 Sem descrição</span>`}</td>
         <td>${setores.length ? `<div class="job-chips">${setores.map(([st,n]) => { const h = empHue(st); return `<span class="emp-chip ${fSetor===st?"match":""}" style="background:hsla(${h},65%,50%,.16);border:1px solid hsla(${h},65%,50%,.35);" title="${n} colaborador${n===1?"":"es"} neste setor">${empIcon(st, EMP_SECTOR_ICONS, "🏢")} ${empEsc(st)}<span class="cnt">${n}</span></span>`; }).join("")}</div>` : `<span class="sec-none">💤 Nenhum setor ainda</span>`}</td>
         <td><div class="job-procs">${pc.t ? `<b>📑 ${pc.t} procedimento${pc.t===1?"":"s"}</b><small>Local ${pc.l} · Corporativo ${pc.t-pc.l}</small>` : `<span class="sec-none">📑 Nenhum procedimento</span><br>`}<button type="button" class="btn secondary job-procs-btn" data-job-procs="${empEsc(x.id)}" style="padding:5px 10px;font-size:12px">${podeProcs?"🔄 Atualizar":"👁️ Ver"}</button></div></td>
@@ -11951,7 +11950,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <span class="emp-count">${rows.length} de ${all.length} cargo${all.length===1?"":"s"}${hasFilter ? `<button type="button" class="emp-clear" id="job-clear">✖ Limpar filtros</button>` : ""}</span>
         </div>
         <div class="emp-filter-row">
-          <div><label for="job-search">🔍 Pesquisar</label><input id="job-search" type="search" value="${empEsc(fSearch)}" placeholder="Cargo, especificação, descrição, setor ou colaborador..."></div>
+          <div><label for="job-search">🔍 Pesquisar</label><input id="job-search" type="search" value="${empEsc(fSearch)}" placeholder="Cargo, descrição, setor ou colaborador..."></div>
           <div><label for="job-setor">🏢 Setor</label><select id="job-setor"><option value="">Todos os setores</option>${setorOptions.map(c=>`<option value="${empEsc(c)}" ${fSetor===c?"selected":""}>${empEsc(c)}</option>`).join("")}</select></div>
           <div><label for="job-sit">👥 Colaboradores</label><select id="job-sit"><option value="">Todos os cargos</option><option value="com" ${fSit==="com"?"selected":""}>Com colaboradores</option><option value="sem" ${fSit==="sem"?"selected":""}>Sem colaboradores</option></select></div>
           <div><label for="job-desc">📝 Descrição</label><select id="job-desc"><option value="">Todos</option><option value="com" ${fDesc==="com"?"selected":""}>Com descrição</option><option value="sem" ${fDesc==="sem"?"selected":""}>Sem descrição</option></select></div>
@@ -12027,9 +12026,6 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     openModal(`<h3>${id?"✏️ Editar":"➕ Novo"} Cargo / Função</h3>
       <form id="general-job-form">
         <div class="field"><label>Cargo / Função *</label><input name="nome" required value="${empEsc(x.nome||"")}" placeholder="Ex.: Almoxarife"></div>
-        <div class="field"><label>Especificação</label><input name="especificacao" list="job-espec-list" maxlength="120" value="${empEsc(x.especificacao||"")}" placeholder="Ex.: Faturamento (deixe em branco se o cargo não tiver)">
-          <datalist id="job-espec-list">${[...new Set((state.generalJobs||[]).map(j => String(j.especificacao||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR")).map(v => `<option value="${empEsc(v)}">`).join("")}</datalist>
-          <small style="display:block;color:var(--ink-dim);margin-top:4px">Detalha a área ou atividade do cargo. Ex.: Assistente Administrativo · especificação: Faturamento.</small></div>
         <div class="field"><label>Descrição</label><textarea name="descricao" rows="4">${empEsc(x.descricao||"")}</textarea></div>
         <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn">💾 Salvar</button></div>
       </form>`, ov => {
@@ -12038,7 +12034,6 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         const fd = new FormData(e.target);
         const nome = String(fd.get("nome")||"").trim();
         const descricao = String(fd.get("descricao")||"").trim();
-        const especificacao = String(fd.get("especificacao")||"").trim().replace(/\s+/g," ");
         if(!nome) return;
         if(state.generalJobs.some(z => z.id!==id && normalizeText(z.nome)===normalizeText(nome))){
           alert("Já existe um cargo com este nome."); return;
@@ -12047,7 +12042,6 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           const job = state.generalJobs.find(z=>z.id===id);
           const antigo = job.nome;
           job.nome = nome; job.descricao = descricao;
-          if(especificacao) job.especificacao = especificacao; else delete job.especificacao;
           // Mantém o vínculo: quem usava o nome antigo passa a usar o novo.
           if(antigo !== nome){
             const key = normalizeText(antigo);
@@ -12057,7 +12051,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
             (state.pgrRisks||[]).forEach(r => { if(normalizeText(r.atividade)===key) r.atividade = nome; });
           }
         } else {
-          state.generalJobs.push(especificacao ? {id:uid("cargo"), nome, especificacao, descricao} : {id:uid("cargo"), nome, descricao});
+          state.generalJobs.push({id:uid("cargo"), nome, descricao});
         }
         await saveState(); closeModal(); render();
       };
