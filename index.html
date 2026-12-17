@@ -8210,11 +8210,13 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const q = normalizeText(root.dataset.procSearch || "");
     const tipo = root.dataset.procTipo || "";
     const sit = root.dataset.procSit || "";
+    const matrizF = root.dataset.procMatriz || "";
     const tipos = [...new Set(all.map(p => p.tipo || procedureTipoFromCode(p.codigo)))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
     const rows = all.filter(p => {
       if(q && !normalizeText([p.codigo,p.titulo,p.revisao,p.observacoes].join(" ")).includes(q)) return false;
       if(tipo && (p.tipo || procedureTipoFromCode(p.codigo)) !== tipo) return false;
       if(sit && String(p.ativo !== false) !== sit) return false;
+      if(matrizF && (procEhJV(p.codigo) || procEhJV(p.titulo) ? 'local' : 'corporativo') !== matrizF) return false;
       return true;
     }).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),"pt-BR",{numeric:true}));
     const ativos = all.filter(p => p.ativo !== false).length;
@@ -8228,9 +8230,10 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       </div>
       <div class="panel annual-filter-panel" style="margin-bottom:14px;">
         <div class="panel-head"><h3>🔎 Filtros de pesquisa</h3><span>${rows.length} de ${all.length} · ${ativos} ativo${ativos===1?'':'s'}</span></div>
-        <div class="annual-filter-row" style="grid-template-columns:minmax(220px,1.6fr) minmax(150px,.7fr) minmax(150px,.7fr) auto;align-items:end;">
+        <div class="annual-filter-row" style="grid-template-columns:minmax(220px,1.6fr) minmax(150px,.7fr) minmax(170px,.8fr) minmax(150px,.7fr) auto;align-items:end;">
           <div><label>Pesquisar</label><input id="proc-search" type="search" value="${empEsc(root.dataset.procSearch||'')}" placeholder="Código, título ou observação..."></div>
           <div><label>Tipo</label><select id="proc-tipo"><option value="">Todos os tipos</option>${tipos.map(t=>`<option ${tipo===t?'selected':''}>${empEsc(t)}</option>`).join('')}</select></div>
+          <div><label>Matriz</label><select id="proc-matriz"><option value="">Local e corporativo</option><option value="local" ${matrizF==='local'?'selected':''}>Procedimento local (JV)</option><option value="corporativo" ${matrizF==='corporativo'?'selected':''}>Procedimento corporativo</option></select></div>
           <div><label>Situação</label><select id="proc-sit"><option value="">Todas</option><option value="true" ${sit==='true'?'selected':''}>Ativos</option><option value="false" ${sit==='false'?'selected':''}>Inativos</option></select></div>
           <div><button class="btn secondary" id="proc-clear">🧹 Limpar</button></div>
         </div>
@@ -8250,7 +8253,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     root.querySelector('#proc-search')?.addEventListener('input', e => { root.dataset.procSearch = e.target.value; refresh(); const i = root.querySelector('#proc-search'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); });
     root.querySelector('#proc-tipo')?.addEventListener('change', e => { root.dataset.procTipo = e.target.value; refresh(); });
     root.querySelector('#proc-sit')?.addEventListener('change', e => { root.dataset.procSit = e.target.value; refresh(); });
-    root.querySelector('#proc-clear')?.addEventListener('click', () => { root.dataset.procSearch = ''; root.dataset.procTipo = ''; root.dataset.procSit = ''; refresh(); });
+    root.querySelector('#proc-matriz')?.addEventListener('change', e => { root.dataset.procMatriz = e.target.value; refresh(); });
+    root.querySelector('#proc-clear')?.addEventListener('click', () => { root.dataset.procSearch = ''; root.dataset.procTipo = ''; root.dataset.procSit = ''; root.dataset.procMatriz = ''; refresh(); });
     root.querySelector('#btn-new-procedure')?.addEventListener('click', () => openProcedureModal());
     root.querySelectorAll('[data-edit-procedure]').forEach(b => b.addEventListener('click', () => openProcedureModal(b.dataset.editProcedure)));
     root.querySelectorAll('[data-open-procedure]').forEach(b => b.addEventListener('click', () => procAbrirDocumento(state.procedureCatalog.find(x => x.id === b.dataset.openProcedure))));
@@ -8901,9 +8905,11 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     btn.disabled = true; btn.textContent = "Gerando PDF...";
     try{
       var doc = new window.jspdf.jsPDF({ orientation:"landscape", unit:"mm", format:"a4" }), y = 10, W = doc.internal.pageSize.getWidth();
-      var img = document.querySelector("img");
-      if(img && img.naturalWidth){ try{ var h = 14, w = Math.min(60, h*img.naturalWidth/img.naturalHeight); doc.addImage(img, "PNG", 10, y, w, w*img.naturalHeight/img.naturalWidth); y += 18; }catch(e){} }
-      doc.setFont("helvetica","bold"); doc.setFontSize(15); doc.text(D.titulo, 10, y); y += 6;
+      var img = document.querySelector(".rel-head img"), tx = 10;
+      if(img && img.naturalWidth){ try{ var w = Math.min(55, 16*img.naturalWidth/img.naturalHeight), h = w*img.naturalHeight/img.naturalWidth; doc.addImage(img, "PNG", 10, y, w, h); tx = 10 + w + 6; }catch(e){} }
+      doc.setFont("helvetica","bold"); doc.setFontSize(15); doc.text(D.titulo, tx, y+7);
+      if(D.subtitulo){ doc.setFontSize(10); doc.setTextColor(85); doc.text(D.subtitulo, tx, y+12.5); doc.setTextColor(0); }
+      y += 19; doc.setDrawColor(31,157,85); doc.setLineWidth(0.6); doc.line(10, y-2, W-10, y-2); y += 3;
       doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.splitTextToSize(D.meta, W-20).forEach(function(l){ doc.text(l, 10, y); y += 4.4; });
       if(D.naoSalvo){ doc.setTextColor(180,83,9); doc.text("Atenção: inclui marcações feitas na tela que ainda não foram salvas no sistema.", 10, y+1); doc.setTextColor(0); y += 5; }
       doc.setFont("helvetica","bold"); doc.setFontSize(10); doc.text("Procedimentos: " + D.total + "     Realizados: " + D.feitos + "     Pendentes: " + D.pend + "     Cumprimento: " + D.pct + "%", 10, y+2); y += 6;
@@ -8921,7 +8927,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   // Relatório a partir da tela de acompanhamento: mesmas linhas, filtro e valores
   // (inclusive marcações ainda não salvas).
-  const MATRIZ_NOMES = { catarinense: 'Matriz Catarinense', corporativo: 'Matriz Corporativo' };
+  const MATRIZ_NOMES = { catarinense: 'Matriz Catarinense', corporativo: 'Matriz Corporativo', completa: 'Matriz completa' };
+  // Cabeçalho dos relatórios da Matriz por Função: logomarca + título ao lado (sem os dados da empresa).
+  function roleReportHeader(subtitulo){
+    const src = reportLogoSrc("treino-acompanhamento");
+    return `<div class="rel-head" style="display:flex;align-items:center;gap:18px;padding:0 0 10px;margin:0 0 10px;border-bottom:2px solid #1f9d55">${src?`<img src="${src}" alt="Logomarca" style="max-height:64px;max-width:220px;object-fit:contain;flex:0 0 auto">`:''}<div><h1 style="font-size:20px;margin:0">Relatório de Acompanhamento de Procedimentos por Função</h1>${subtitulo?`<div style="font-size:13px;color:#555;margin-top:3px;font-weight:700">${empEsc(subtitulo)}</div>`:''}</div></div>`;
+  }
   function printRoleComplianceFromScreen(ov, cargo, matriz=''){
     const E = empEsc, matrizNome = MATRIZ_NOMES[matriz] || '', sel = ov.querySelector('#role-employee-filter'), empId = sel?.value || '';
     const emp = empId ? (state.employees||[]).find(e => e.id === empId) : null;
@@ -8930,15 +8941,15 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       const c = r.cells, done = r.querySelector('.compliance-done').checked, d = r.querySelector('.compliance-date').value;
       const tipo = (tipoPorId.get(r.dataset.matrixId) || 'Obrigatório');
       return { nome: c[0].querySelector('strong')?.textContent || '', setor: c[0].querySelector('.muted')?.textContent || '', mat: c[1].textContent, proc: c[2].textContent, tipo, done, d, prox: r.querySelector('.compliance-next').textContent };
-    }).filter(x => !matriz || (matriz === 'catarinense' ? procEhJV(x.proc) : !procEhJV(x.proc)));
+    }).filter(x => !matriz || matriz === 'completa' || (matriz === 'catarinense' ? procEhJV(x.proc) : !procEhJV(x.proc)));
     if(!rows.length){ alert(`Não há procedimentos${matrizNome?` da ${matrizNome}`:''} para o relatório neste filtro.`); return; }
     const feitos = rows.filter(x => x.done).length, pend = rows.length - feitos, pct = Math.round(feitos / rows.length * 100);
     const naoSalvo = [...ov.querySelectorAll('[data-compliance-row]')].some(r => { const done = r.querySelector('.compliance-done').checked, d = r.querySelector('.compliance-date').value; return `${done?'1':'0'}|${done?d:''}` !== r.dataset.ini; });
     const porFunc = new Map(); rows.forEach(x => { const k = x.nome + '|' + x.mat; if(!porFunc.has(k)) porFunc.set(k, { nome:x.nome, mat:x.mat, setor:x.setor, t:0, f:0 }); const g = porFunc.get(k); g.t++; if(x.done) g.f++; });
     const w = window.open('', '_blank'); if(!w){ alert('O navegador bloqueou a janela do PDF. Permita pop-ups e tente novamente.'); return; }
     const agora = new Date();
-    const metaTxt = `${matrizNome?matrizNome+' · ':''}Cargo: ${cargo} · ${emp?`Funcionário: ${emp.nome} · Matrícula: ${emp.matricula||'—'}${emp.setor?` · Setor: ${emp.setor}`:''}`:'Todos os funcionários'}`;
-    const rel = { titulo: 'Relatório de Acompanhamento de Procedimentos' + (matrizNome ? ' · ' + matrizNome : ''), meta: metaTxt, naoSalvo, total: rows.length, feitos, pend, pct,
+    const metaTxt = `Cargo: ${cargo} · ${emp?`Funcionário: ${emp.nome} · Matrícula: ${emp.matricula||'—'}${emp.setor?` · Setor: ${emp.setor}`:''}`:'Todos os funcionários'}`;
+    const rel = { titulo: 'Relatório de Acompanhamento de Procedimentos por Função', subtitulo: matrizNome, meta: metaTxt, naoSalvo, total: rows.length, feitos, pend, pct,
       emitido: `Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}${currentUser?.name?` por ${currentUser.name}`:''}`,
       resumo: [...porFunc.values()].map(g => [g.nome, g.mat, g.setor, String(g.f), String(g.t-g.f), Math.round(g.f/g.t*100)+'%']),
       linhas: rows.map(x => [x.nome + (x.setor?`\n${x.setor}`:''), x.mat, x.proc, x.tipo, x.done?'Sim':'Não', x.done&&x.d?fmtDate(x.d):'—', x.prox]),
@@ -8952,9 +8963,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       .rel-bar{position:sticky;top:0;background:#fff;display:flex;gap:8px;align-items:center;padding:8px 0 10px;border-bottom:1px solid #ddd;margin-bottom:10px;z-index:5}.rel-bar button{font:700 13px Arial;padding:9px 14px;border-radius:6px;border:1px solid #bbb;background:#f3f3f3;cursor:pointer}.rel-bar button.pri{background:#e5a100;border-color:#e5a100;color:#fff}.rel-bar small{color:#666}
       @page{size:landscape;margin:10mm}@media print{body{margin:0}.rel-bar{display:none}}</style></head><body>
       <div class="rel-bar"><button class="pri" id="rel-dl">⬇️ Baixar PDF</button><button onclick="window.print()">🖨️ Imprimir</button><small>"Baixar PDF" salva o arquivo direto na pasta Downloads.</small></div>
-      ${reportLogoImgTag(70, "treino-acompanhamento")}
-      <h1>Relatório de Acompanhamento de Procedimentos${matrizNome?` · ${E(matrizNome)}`:''}</h1>
-      <div class="meta">${matrizNome?`Matriz: <strong>${E(matrizNome)}</strong> · `:''}Cargo: <strong>${E(cargo)}</strong> · ${emp?`Funcionário: <strong>${E(emp.nome)}</strong> · Matrícula: <strong>${E(emp.matricula||'—')}</strong>${emp.setor?` · Setor: <strong>${E(emp.setor)}</strong>`:''}`:'Todos os funcionários'} · Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}${currentUser?.name?` por ${E(currentUser.name)}`:''}</div>
+      ${roleReportHeader(matrizNome)}
+      <div class="meta">Cargo: <strong>${E(cargo)}</strong> · ${emp?`Funcionário: <strong>${E(emp.nome)}</strong> · Matrícula: <strong>${E(emp.matricula||'—')}</strong>${emp.setor?` · Setor: <strong>${E(emp.setor)}</strong>`:''}`:'Todos os funcionários'} · Emitido em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}${currentUser?.name?` por ${E(currentUser.name)}`:''}</div>
       ${naoSalvo?'<div class="aviso">⚠️ Este relatório inclui marcações feitas na tela que ainda não foram salvas no sistema.</div>':''}
       <div class="res"><div>Procedimentos<b>${rows.length}</b></div><div>Realizados<b class="ok">${feitos}</b></div><div>Pendentes<b class="pd">${pend}</b></div><div>Cumprimento<b>${pct}%</b><div class="bar"><i style="width:${pct}%"></i></div></div></div>
       ${porFunc.size > 1 ? `<h2>Resumo por funcionário</h2><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Setor</th><th>Realizados</th><th>Pendentes</th><th>Cumprimento</th></tr></thead><tbody>${[...porFunc.values()].map(g=>`<tr><td>${E(g.nome)}</td><td>${E(g.mat)}</td><td>${E(g.setor)}</td><td>${g.f}</td><td>${g.t-g.f}</td><td>${Math.round(g.f/g.t*100)}%</td></tr>`).join('')}</tbody></table>` : ''}
@@ -8987,7 +8997,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     })).join('');
     w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Matriz - ${cargo}</title><style>
       body{font-family:Arial,sans-serif;color:#202124;margin:24px}h1{font-size:22px;margin:0 0 5px}h2{font-size:16px;margin:24px 0 8px}.meta{color:#666;font-size:12px;margin-bottom:18px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #bbb;padding:7px;text-align:left;vertical-align:top}th{background:#eee}@page{size:landscape;margin:10mm}@media print{button{display:none}}
-      </style></head><body>${reportLogoImgTag(84, "treino-acompanhamento")}<h1>Relatório de Acompanhamento de Procedimentos</h1><div class="meta">Cargo: <strong>${cargo}</strong>${filtroTxt ? ` · ${filtroTxt} · ${procedimentos.length} procedimento${procedimentos.length === 1 ? '' : 's'}` : ''}${funcionarioSelecionado?` · Funcionário: <strong>${funcionarioSelecionado.nome||'—'}</strong> · Matrícula: <strong>${funcionarioSelecionado.matricula||'—'}</strong>`:' · Todos os funcionários'} · Emitido em ${new Date().toLocaleString('pt-BR')}</div>
+      </style></head><body>${roleReportHeader(mfPdf ? mfPdf.nome : '')}<div class="meta">Cargo: <strong>${cargo}</strong>${filtroTxt ? ` · ${filtroTxt} · ${procedimentos.length} procedimento${procedimentos.length === 1 ? '' : 's'}` : ''}${funcionarioSelecionado?` · Funcionário: <strong>${funcionarioSelecionado.nome||'—'}</strong> · Matrícula: <strong>${funcionarioSelecionado.matricula||'—'}</strong>`:' · Todos os funcionários'} · Emitido em ${new Date().toLocaleString('pt-BR')}</div>
       <h2>Procedimentos vinculados</h2><table><thead><tr><th>Procedimento</th><th>Tipo</th><th>Carga</th><th>Periodicidade</th><th>Detalhamento</th></tr></thead><tbody>${procedureRows||'<tr><td colspan="5">Nenhum procedimento.</td></tr>'}</tbody></table>
       <h2>Acompanhamento dos funcionários</h2><table><thead><tr><th>Funcionário</th><th>Matrícula</th><th>Procedimento</th><th>Tipo</th><th>Situação</th><th>Realizado em</th><th>Próxima realização</th></tr></thead><tbody>${employeeRows||'<tr><td colspan="7">Nenhum funcionário deste cargo.</td></tr>'}</tbody></table>
       <script>window.onload=()=>setTimeout(()=>window.print(),250);<\/script></body></html>`);
@@ -9007,6 +9017,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn secondary" id="role-compliance-pdf-cat" title="Procedimentos com JV">📄 Matriz Catarinense <span class="role-matriz-count" style="display:inline-block;min-width:22px;padding:1px 8px;margin-left:4px;border-radius:99px;background:var(--amber,#e5a100);color:#fff;font-weight:700;">${procedimentos.filter(p=>procEhJV(p.procedimento)).length}</span></button>
           <button type="button" class="btn secondary" id="role-compliance-pdf-corp" title="Demais procedimentos (sem JV)">📄 Matriz Corporativo <span class="role-matriz-count" style="display:inline-block;min-width:22px;padding:1px 8px;margin-left:4px;border-radius:99px;background:var(--amber,#e5a100);color:#fff;font-weight:700;">${procedimentos.filter(p=>!procEhJV(p.procedimento)).length}</span></button>
+          <button type="button" class="btn secondary" id="role-compliance-pdf-all" title="Todos os procedimentos do cargo">📄 Matriz completa <span class="role-matriz-count" style="display:inline-block;min-width:22px;padding:1px 8px;margin-left:4px;border-radius:99px;background:var(--amber,#e5a100);color:#fff;font-weight:700;">${procedimentos.length}</span></button>
         </div>
       </div>` : ''}
       <form id="role-compliance-form">
@@ -9091,6 +9102,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       if(empSel && employeeFilter && [...employeeFilter.options].some(o=>o.value===empSel)) employeeFilter.value=empSel;
       ov.querySelector('#role-compliance-pdf-cat')?.addEventListener('click',()=>printRoleComplianceFromScreen(ov,cargo,'catarinense'));
       ov.querySelector('#role-compliance-pdf-corp')?.addEventListener('click',()=>printRoleComplianceFromScreen(ov,cargo,'corporativo'));
+      ov.querySelector('#role-compliance-pdf-all')?.addEventListener('click',()=>printRoleComplianceFromScreen(ov,cargo,'completa'));
       applyEmployeeFilter();
       ov.querySelector('[data-back-role-procedures]')?.addEventListener('click',()=>openRoleProceduresModal(cargo));
       ov.querySelector('#role-compliance-form')?.addEventListener('submit',async e=>{
