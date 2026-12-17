@@ -8616,7 +8616,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
 
   // =====================================================================
   // Calendário de leitura dos procedimentos obrigatórios por função
-  //  state.procLeituraPlanos: [{id, employeeId, cargo, token, inicio, porDia, ordem ("avancado"|"basico"|""), diasSemana, pular, n, mask, envios}]
+  //  state.procLeituraPlanos: [{id, employeeId, cargo, token, inicio, porDia, ordem ("avancado"|"basico"|""), ordemMatriz ("local"|"corporativo"|""), diasSemana, pular, n, mask, envios}]
   //   A lista de procedimentos vem da Matriz por Função (obrigatórios do cargo, em ordem de código).
   //   "mask" guarda quais posições entraram no calendário (os ainda não lidos na criação).
   //  state.procLeiturasPend: leituras confirmadas no portal ainda não incorporadas ao
@@ -8639,10 +8639,13 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   // ordem: "" = pelo código; "avancado" = Avançados primeiro; "basico" = Básicos primeiro (dentro de cada nível, pelo código).
   const PL_ORDEM_NIVEL = { avancado: { "Avançado":0, "Obrigatório":1, "Básico":2 }, basico: { "Básico":0, "Obrigatório":1, "Avançado":2 } };
-  function plProcsDoCargo(cargo, ordem=""){
+  // ordemMatriz: "local" = procedimentos locais (JV) primeiro; "corporativo" = corporativos primeiro; "" = sem prioridade.
+  function plProcsDoCargo(cargo, ordem="", ordemMatriz=""){
     const c = String(cargo||"").trim(), rank = PL_ORDEM_NIVEL[ordem];
+    const ehLocal = m => procEhJV(m.procCodigo) || procEhJV(m.procedimento);
+    const rankM = m => ordemMatriz === "local" ? (ehLocal(m) ? 0 : 1) : ordemMatriz === "corporativo" ? (ehLocal(m) ? 1 : 0) : 0;
     return roleMatrixVisible().filter(m => String(m.cargo||"").trim() === c && ["Obrigatório","Avançado","Básico"].includes(m.tipo||"Obrigatório"))
-      .slice().sort((a,b) => (rank ? (rank[a.tipo||"Obrigatório"] - rank[b.tipo||"Obrigatório"]) : 0)
+      .slice().sort((a,b) => (rankM(a) - rankM(b)) || (rank ? (rank[a.tipo||"Obrigatório"] - rank[b.tipo||"Obrigatório"]) : 0)
         || String(a.procCodigo||a.procedimento).localeCompare(String(b.procCodigo||b.procedimento), "pt-BR", {numeric:true}));
   }
   const plLidoEm = (empId, m) => { const r = roleComplianceRecord(empId, m.id); return r?.realizado ? (r.dataRealizacao || "—") : ""; };
@@ -8656,7 +8659,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   // Agenda do plano: [{m, data, lido}]
   function plAgenda(pl){
-    const procs = plProcsDoCargo(pl.cargo, pl.ordem), lista = procs.filter((m,i) => plMaskHas(pl.mask, i)), por = Math.max(1, Number(pl.porDia)||2);
+    const procs = plProcsDoCargo(pl.cargo, pl.ordem, pl.ordemMatriz), lista = procs.filter((m,i) => plMaskHas(pl.mask, i)), por = Math.max(1, Number(pl.porDia)||2);
     const datas = plDatas(pl, Math.ceil(lista.length/por));
     return lista.map((m,i) => ({ m, data: datas[Math.floor(i/por)] || "", lido: plLidoEm(pl.employeeId, m), teste: roleComplianceRecord(pl.employeeId, m.id)?.teste || null }));
   }
@@ -8668,10 +8671,10 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   const plLink = token => `${window.location.href.split("#")[0].split("?")[0]}?leituraProc=1&t=${encodeURIComponent(token)}`;
   function isProcLeituraPortalMode(){ return new URLSearchParams(window.location.search).get("leituraProc") === "1"; }
   function plCriarPlano(emp, cfg){
-    const procs = plProcsDoCargo(emp.cargo, cfg.ordem), bits = procs.map(m => cfg.incluirLidos || !plLidoEm(emp.id, m));
+    const procs = plProcsDoCargo(emp.cargo, cfg.ordem, cfg.ordemMatriz), bits = procs.map(m => cfg.incluirLidos || !plLidoEm(emp.id, m));
     const antigo = plPlanoDe(emp.id);
     const pl = { id: antigo?.id || uid("plp"), employeeId: emp.id, cargo: String(emp.cargo||"").trim(), token: antigo?.token || Array.from(cipaRandomBytes(18), b => b.toString(16).padStart(2,"0")).join(""),
-      inicio: cfg.inicio, porDia: cfg.porDia, ordem: cfg.ordem || "", diasSemana: cfg.diasSemana, pular: cfg.pular, n: procs.length, mask: bits.every(Boolean) ? "" : plMaskEncode(bits),
+      inicio: cfg.inicio, porDia: cfg.porDia, ordem: cfg.ordem || "", ordemMatriz: cfg.ordemMatriz || "", diasSemana: cfg.diasSemana, pular: cfg.pular, n: procs.length, mask: bits.every(Boolean) ? "" : plMaskEncode(bits),
       criadoEm: new Date().toISOString(), criadoPor: currentUser?.name || "", envios: antigo?.envios || [] };
     state.procLeituraPlanos = (state.procLeituraPlanos||[]).filter(p => p.employeeId !== emp.id).concat(pl);
     return pl;
@@ -8805,7 +8808,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <div class="sub" style="margin-bottom:10px">${um?`Função <b>${E(um.cargo)}</b> · ${plProcsDoCargo(um.cargo).length} procedimento(s) obrigatório(s), ${plProcsDoCargo(um.cargo).filter(m=>plLidoEm(um.id,m)).length} já lido(s).`:`Será criado um calendário para cada funcionário filtrado, com os procedimentos obrigatórios da função de cada um. Calendários existentes serão refeitos.`}</div>
       <form id="pl-form">
         <div class="field-row"><div class="field"><label>Início das leituras *</label><input type="date" name="inicio" required value="${E(base.inicio||amanha)}"></div><div class="field"><label>Procedimentos por dia *</label><input type="number" name="porDia" min="1" max="20" required value="${E(base.porDia||2)}"></div></div>
-        <div class="field"><label>Começar a leitura pelos *</label><select name="ordem">${[["avancado","Avançados primeiro"],["basico","Básicos primeiro"],["","Ordem do código (sem prioridade de nível)"]].map(([v,l])=>`<option value="${v}" ${(base.ordem||"")===v?"selected":""}>${l}</option>`).join("")}</select></div>
+        <div class="field-row"><div class="field"><label>Começar pelos procedimentos *</label><select name="ordemMatriz">${[["local","Locais primeiro (JV)"],["corporativo","Corporativos primeiro"],["","Sem prioridade (local e corporativo juntos)"]].map(([v,l])=>`<option value="${v}" ${(base.ordemMatriz||"")===v?"selected":""}>${l}</option>`).join("")}</select></div>
+        <div class="field"><label>Começar a leitura pelos *</label><select name="ordem">${[["avancado","Avançados primeiro"],["basico","Básicos primeiro"],["","Ordem do código (sem prioridade de nível)"]].map(([v,l])=>`<option value="${v}" ${(base.ordem||"")===v?"selected":""}>${l}</option>`).join("")}</select></div></div>
         <div class="field"><label>Dias da semana com leitura *</label><div style="display:flex;gap:14px;flex-wrap:wrap">${PL_DIAS.map((l,i)=>`<label style="display:flex;gap:6px;align-items:center;font-weight:400;margin:0"><input type="checkbox" name="dias" value="${i}" style="width:auto" ${(base.diasSemana||[1,2,3,4,5]).includes(i)?"checked":""}> ${l}</label>`).join("")}</div></div>
         <div class="field"><label>Datas sem leitura (feriados, férias...)</label><input name="pular" value="${E((base.pular||[]).map(fmtDate).join(", "))}" placeholder="Ex.: 25/12/2026, 01/01/2027"></div>
         <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0 8px"><input type="checkbox" name="incluirLidos" style="width:auto"> Incluir também os procedimentos já lidos (releitura)</label>
@@ -8814,7 +8818,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Cancelar</button><button class="btn">📅 Gerar calendário${emps.length>1?"s":""}</button></div>
       </form>`, ov => {
       const f = ov.querySelector("#pl-form");
-      const ler = () => { const fd = new FormData(f); return { inicio: String(fd.get("inicio")||""), porDia: Math.max(1, Number(fd.get("porDia"))||2), ordem: String(fd.get("ordem")||""), diasSemana: fd.getAll("dias").map(Number), incluirLidos: !!fd.get("incluirLidos"), enviar: !!fd.get("enviar"),
+      const ler = () => { const fd = new FormData(f); return { inicio: String(fd.get("inicio")||""), porDia: Math.max(1, Number(fd.get("porDia"))||2), ordem: String(fd.get("ordem")||""), ordemMatriz: String(fd.get("ordemMatriz")||""), diasSemana: fd.getAll("dias").map(Number), incluirLidos: !!fd.get("incluirLidos"), enviar: !!fd.get("enviar"),
         pular: String(fd.get("pular")||"").split(/[,;\s]+/).map(x => { const m = x.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""; }).filter(Boolean) }; };
       const prev = () => { const c = ler(); if(!c.inicio || !c.diasSemana.length){ ov.querySelector("#pl-prev").textContent = "Escolha o início e ao menos um dia da semana."; return; }
         const ex = um || emps[0], qtd = plProcsDoCargo(ex.cargo).filter(m => c.incluirLidos || !plLidoEm(ex.id, m)).length, dias = Math.ceil(qtd / c.porDia), datas = plDatas({ ...c }, dias);
