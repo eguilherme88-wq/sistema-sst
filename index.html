@@ -709,6 +709,8 @@
   .sec-stack .more{background:var(--panel-2);color:var(--ink);border-color:var(--line);}
   .sec-count{font-size:12px;color:var(--ink-dim);}
   .rm-espec-tag{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;font-size:10.5px;font-weight:700;color:#6d28d9;background:rgba(124,58,237,.12);border:1px solid rgba(124,58,237,.3);white-space:nowrap}
+  .emp-espec.emp-brig{color:#b91c1c;background:rgba(220,38,38,.1);border-color:rgba(220,38,38,.3)}
+  .emp-brig-check{display:flex!important;align-items:center;gap:8px;cursor:pointer;font-weight:700}.emp-brig-check input{width:auto!important;margin:0}
   .emp-espec{display:block;width:max-content;max-width:100%;margin-top:4px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:var(--ink-dim);background:rgba(100,116,139,.13);border:1px solid rgba(100,116,139,.25);overflow-wrap:anywhere}
   .sec-people[data-people-kind]{cursor:pointer;border-radius:8px;padding:2px 4px;margin:-2px -4px}
   .sec-people[data-people-kind]:hover .sec-count,.sec-people[data-people-kind]:focus-visible .sec-count{color:var(--accent, #2563eb);text-decoration:underline}
@@ -8029,7 +8031,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const totalCargos = new Set(all.map(cargoDe).filter(Boolean)).size;
     const view = root.dataset.rmView || 'tabela';
     const cargosFiltradosSet = new Set(listaFiltrada.map(cargoDe).filter(Boolean));
-    const funcsVinculados = (state.employees || []).filter(e => cargosFiltradosSet.has(String(e.cargo || '').trim())).length;
+    const funcsVinculados = (state.employees || []).filter(e => [...cargosFiltradosSet].some(c => empNoCargo(e, c))).length;
     const totalCargosFiltrados = new Set(listaFiltrada.map(cargoDe).filter(Boolean)).size;
     root.innerHTML = `
       <div class="page-head">
@@ -8141,7 +8143,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       const job = (state.generalJobs || []).find(j => nt(j.nome) === nt(cargo));
       setoresDoCargo = new Set((state.generalSectors || []).filter(sec => job && Array.isArray(sec.cargoIds) && sec.cargoIds.includes(job.id)).map(sec => nt(sec.nome)));
     }
-    return (state.employees || []).filter(e => String(e.cargo||'').trim() === cargo && (setor == null || (setoresDoCargo ? !setoresDoCargo.has(nt(e.setor)) : nt(e.setor) === nt(setor))))
+    return (state.employees || []).filter(e => empNoCargo(e, cargo) && (setor == null || (setoresDoCargo ? !setoresDoCargo.has(nt(e.setor)) : nt(e.setor) === nt(setor))))
       .sort((a,b) => String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
   }
   function renderRoleMatrixTree(lista, qProc, norm, by){
@@ -8173,7 +8175,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       }).join('');
     } else {
       resumo = `👤 ${porCargo.size} cargo${porCargo.size===1?'':'s'} · ${total.toLocaleString('pt-BR')} vínculos`;
-      corpo = [...porCargo.keys()].map(c => cargoNode(c, null, (state.employees || []).filter(e => String(e.cargo || '').trim() === c).length)).join('');
+      corpo = [...porCargo.keys()].map(c => cargoNode(c, null, (state.employees || []).filter(e => empNoCargo(e, c)).length)).join('');
     }
     return `<div style="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:14px 16px 0">
         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">${toggle}<span style="font-size:13px;color:var(--ink-dim)">${resumo}${qProc?' (somente os procedimentos pesquisados aparecem)':''}</span></div>
@@ -8617,6 +8619,23 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     if(k) return !!ek && k === ek;
     return !(ek && Array.isArray(m && m.excetoEspec) && m.excetoEspec.includes(ek));
   }
+  // Brigada de Emergência: quem está ativo em Incêndio › Brigadistas também fica
+  // vinculado ao cargo da brigada (cadastro de cargos), além do próprio cargo.
+  function rmNorm(v){ return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim().toLowerCase(); }
+  function cargoBrigada(){ const js = state.generalJobs || []; const j = js.find(x => /^brigada( de)? emergencia/.test(rmNorm(x.nome))) || js.find(x => /brigada/.test(rmNorm(x.nome))); return j ? String(j.nome||"").trim() : ""; }
+  function ehBrigadista(e){ return !!e && (state.fireBrigadistas||[]).some(b => b && b.employeeId === e.id && b.ativo !== false); }
+  function empNoCargo(e, cargo){
+    const c = String(cargo||"").trim(); if(!e || !c) return false;
+    if(String(e.cargo||"").trim() === c) return true;
+    const cb = cargoBrigada(); return !!cb && rmNorm(c) === rmNorm(cb) && ehBrigadista(e);
+  }
+  // Mapa cargo -> funcionários, já com os brigadistas no cargo da brigada.
+  function funcsPorCargoComBrigada(){
+    const mp = new Map(), cb = cargoBrigada();
+    (state.employees || []).forEach(e => { const c = String(e.cargo || '').trim(); if(c){ if(!mp.has(c)) mp.set(c, []); mp.get(c).push(e); }
+      if(cb && c !== cb && ehBrigadista(e)){ if(!mp.has(cb)) mp.set(cb, []); mp.get(cb).push(e); } });
+    return mp;
+  }
   function rmTipo(m, emp){ const ek = rmEspecKey(emp && emp.especificacao); return (ek && m && m.tipoEspec && m.tipoEspec[ek]) || (m && m.tipo) || "Obrigatório"; }
   function rmEspecTag(m){ return m && String(m.especificacao||"").trim() ? ` <span class="rm-espec-tag" title="Só para quem tem esta especificação">🏷️ ${empEsc(String(m.especificacao).trim())}</span>` : ""; }
   function roleMatrixVisible(){
@@ -8626,8 +8645,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   // Mapa código do procedimento -> { cargos: [{cargo, n}], emps: [funcionários] } a partir da Matriz por Função.
   function procVinculosMapa(){
-    const porCodigo = new Map(), funcsPorCargo = new Map();
-    (state.employees || []).forEach(e => { const c = String(e.cargo || '').trim(); if(c){ if(!funcsPorCargo.has(c)) funcsPorCargo.set(c, []); funcsPorCargo.get(c).push(e); } });
+    const porCodigo = new Map(), funcsPorCargo = funcsPorCargoComBrigada();
     (state.roleMatrix || []).forEach(m => {
       const cod = normalizeText(m.procCodigo || String(m.procedimento || '').split(' - ')[0]), cargo = String(m.cargo || '').trim();
       if(!cod || !cargo) return;
@@ -8637,7 +8655,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const out = new Map();
     porCodigo.forEach((cargos, cod) => {
       const lista = [...cargos].sort((a,b) => a.localeCompare(b, 'pt-BR')).map(c => ({ cargo: c, n: (funcsPorCargo.get(c) || []).length }));
-      const emps = lista.flatMap(c => funcsPorCargo.get(c.cargo) || []).sort((a,b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+      const emps = [...new Map(lista.flatMap(c => funcsPorCargo.get(c.cargo) || []).map(e => [e.id, e])).values()].sort((a,b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
       out.set(cod, { cargos: lista, emps });
     });
     return out;
@@ -9034,7 +9052,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const linkMatriz = (cargo, n, matriz) => n ? `<button type="button" class="action-link" data-view-role-procedures="${encodeURIComponent(cargo)}" data-role-matriz="${matriz}" title="Ver somente os ${ROLE_MATRIZ_FILTRO[matriz].nome.toLowerCase()} deste cargo" style="font-weight:700;">${n} procedimento${n === 1 ? '' : 's'}</button>` : `<span style="color:var(--ink-dim);">— nenhum</span>`;
     // Mesma regra da tela "Funcionários vinculados": cargo do funcionário igual ao cargo da matriz.
     const funcs = new Map();
-    (state.employees || []).forEach(e => { const c = String(e.cargo || '').trim(); if(c) funcs.set(c, (funcs.get(c) || 0) + 1); });
+    funcsPorCargoComBrigada().forEach((lista, c) => funcs.set(c, lista.length));
     return `
       ${allowActions ? `<div class="rm-bulk-bar" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:var(--rm-sticky-top,0px);z-index:5;background:var(--panel);border-radius:12px 12px 0 0;">
         <span id="rm-sel-info" style="font-size:13px;color:var(--ink-dim);">Marque os cargos para remover vários de uma vez.</span>
@@ -9104,14 +9122,15 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   // ordem: "" = pelo código; "avancado" = Avançados primeiro; "basico" = Básicos primeiro (dentro de cada nível, pelo código).
   const PL_ORDEM_NIVEL = { avancado: { "Avançado":0, "Obrigatório":1, "Básico":2 }, basico: { "Básico":0, "Obrigatório":1, "Avançado":2 } };
   // ordemMatriz: "local" = procedimentos locais (JV) primeiro; "corporativo" = corporativos primeiro; "" = sem prioridade.
-  function plProcsDoCargo(cargo, ordem="", ordemMatriz="", espec=""){
-    const c = String(cargo||"").trim(), rank = PL_ORDEM_NIVEL[ordem], ek = rmEspecKey(espec);
+  function plProcsDoCargo(cargo, ordem="", ordemMatriz="", espec="", brig=false){
+    const c = String(cargo||"").trim(), rank = PL_ORDEM_NIVEL[ordem], ek = rmEspecKey(espec), cb = brig ? cargoBrigada() : "", vistos = new Set();
     const ehLocal = m => procEhJV(m.procCodigo) || procEhJV(m.procedimento);
     const rankM = m => ordemMatriz === "local" ? (ehLocal(m) ? 0 : 1) : ordemMatriz === "corporativo" ? (ehLocal(m) ? 1 : 0) : 0;
-    return roleMatrixVisible().filter(m => String(m.cargo||"").trim() === c && ["Obrigatório","Avançado","Básico"].includes(m.tipo||"Obrigatório") && rmAplica(m, { especificacao: espec }))
+    return roleMatrixVisible().filter(m => (String(m.cargo||"").trim() === c || (cb && String(m.cargo||"").trim() === cb)) && ["Obrigatório","Avançado","Básico"].includes(m.tipo||"Obrigatório") && rmAplica(m, { especificacao: espec }))
       .map(m => { const t = rmTipo(m, { especificacao: espec }); return t === (m.tipo||"Obrigatório") ? m : { ...m, tipo: t }; })
       .slice().sort((a,b) => (rankM(a) - rankM(b)) || (rank ? (rank[a.tipo||"Obrigatório"] - rank[b.tipo||"Obrigatório"]) : 0)
-        || String(a.procCodigo||a.procedimento).localeCompare(String(b.procCodigo||b.procedimento), "pt-BR", {numeric:true}));
+        || String(a.procCodigo||a.procedimento).localeCompare(String(b.procCodigo||b.procedimento), "pt-BR", {numeric:true}))
+      .filter(m => { const k = roleMatrixEntryCode(m); if(vistos.has(k)) return false; vistos.add(k); return true; });
   }
   const plLidoEm = (empId, m) => { const r = roleComplianceRecord(empId, m.id); return r?.realizado ? (r.dataRealizacao || "—") : ""; };
   function plMaskEncode(bits){ const bytes = new Uint8Array(Math.ceil(bits.length/8)); bits.forEach((b,i) => { if(b) bytes[i>>3] |= 1 << (i&7); }); let s = ""; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s); }
@@ -9124,22 +9143,22 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   // Agenda do plano: [{m, data, lido}]
   function plAgenda(pl){
-    const procs = plProcsDoCargo(pl.cargo, pl.ordem, pl.ordemMatriz, pl.espec || ""), lista = procs.filter((m,i) => plMaskHas(pl.mask, i)), por = Math.max(1, Number(pl.porDia)||2);
+    const procs = plProcsDoCargo(pl.cargo, pl.ordem, pl.ordemMatriz, pl.espec || "", !!pl.brig), lista = procs.filter((m,i) => plMaskHas(pl.mask, i)), por = Math.max(1, Number(pl.porDia)||2);
     const datas = plDatas(pl, Math.ceil(lista.length/por));
     return lista.map((m,i) => ({ m, data: datas[Math.floor(i/por)] || "", lido: plLidoEm(pl.employeeId, m), teste: roleComplianceRecord(pl.employeeId, m.id)?.teste || null }));
   }
   function plResumo(pl){
     const ag = plAgenda(pl), hoje = plHoje(), lidos = ag.filter(x => x.lido).length, atras = ag.filter(x => !x.lido && x.data && x.data < hoje).length;
-    return { ag, total: ag.length, lidos, atras, fim: ag.length ? ag[ag.length-1].data : "", desatualizado: pl.n != null && (plProcsDoCargo(pl.cargo, "", "", ((state.employees||[]).find(e => e.id === pl.employeeId) || {}).especificacao).length !== pl.n || rmEspecKey(pl.espec) !== rmEspecKey(((state.employees||[]).find(e => e.id === pl.employeeId) || {}).especificacao)) };
+    return { ag, total: ag.length, lidos, atras, fim: ag.length ? ag[ag.length-1].data : "", desatualizado: pl.n != null && (plProcsDoCargo(pl.cargo, "", "", ((state.employees||[]).find(e => e.id === pl.employeeId) || {}).especificacao, ehBrigadista((state.employees||[]).find(e => e.id === pl.employeeId))).length !== pl.n || !!pl.brig !== ehBrigadista((state.employees||[]).find(e => e.id === pl.employeeId)) || rmEspecKey(pl.espec) !== rmEspecKey(((state.employees||[]).find(e => e.id === pl.employeeId) || {}).especificacao)) };
   }
   const plPlanoDe = empId => (state.procLeituraPlanos||[]).find(p => p.employeeId === empId) || null;
   const plLink = token => `${window.location.href.split("#")[0].split("?")[0]}?leituraProc=1&t=${encodeURIComponent(token)}`;
   function isProcLeituraPortalMode(){ return new URLSearchParams(window.location.search).get("leituraProc") === "1"; }
   function plCriarPlano(emp, cfg){
-    const procs = plProcsDoCargo(emp.cargo, cfg.ordem, cfg.ordemMatriz, emp.especificacao), bits = procs.map(m => cfg.incluirLidos || !plLidoEm(emp.id, m));
+    const procs = plProcsDoCargo(emp.cargo, cfg.ordem, cfg.ordemMatriz, emp.especificacao, ehBrigadista(emp)), bits = procs.map(m => cfg.incluirLidos || !plLidoEm(emp.id, m));
     const antigo = plPlanoDe(emp.id);
     const pl = { id: antigo?.id || uid("plp"), employeeId: emp.id, cargo: String(emp.cargo||"").trim(), token: antigo?.token || Array.from(cipaRandomBytes(18), b => b.toString(16).padStart(2,"0")).join(""),
-      inicio: cfg.inicio, porDia: cfg.porDia, ...(String(emp.especificacao||"").trim() ? { espec: String(emp.especificacao).trim() } : {}), ordem: cfg.ordem || "", ordemMatriz: cfg.ordemMatriz || "", diasSemana: cfg.diasSemana, pular: cfg.pular, n: procs.length, mask: bits.every(Boolean) ? "" : plMaskEncode(bits),
+      inicio: cfg.inicio, porDia: cfg.porDia, ...(String(emp.especificacao||"").trim() ? { espec: String(emp.especificacao).trim() } : {}), ...(ehBrigadista(emp) ? { brig: true } : {}), ordem: cfg.ordem || "", ordemMatriz: cfg.ordemMatriz || "", diasSemana: cfg.diasSemana, pular: cfg.pular, n: procs.length, mask: bits.every(Boolean) ? "" : plMaskEncode(bits),
       criadoEm: new Date().toISOString(), criadoPor: currentUser?.name || "", envios: antigo?.envios || [] };
     state.procLeituraPlanos = (state.procLeituraPlanos||[]).filter(p => p.employeeId !== emp.id).concat(pl);
     return pl;
@@ -9225,7 +9244,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   // ---------- Tela no módulo Treinamentos ----------
   function renderProcLeitura(root){
     const E = empEsc, d = root.dataset, q = normalizeText(d.plQ||""), fc = d.plCargo||"", fs = d.plSt||"";
-    const emps = (state.employees||[]).filter(e => e.cargo && plProcsDoCargo(e.cargo, "", "", e.especificacao).length).sort((a,b) => String(a.nome).localeCompare(String(b.nome),"pt-BR"));
+    const emps = (state.employees||[]).filter(e => e.cargo && plProcsDoCargo(e.cargo, "", "", e.especificacao, ehBrigadista(e)).length).sort((a,b) => String(a.nome).localeCompare(String(b.nome),"pt-BR"));
     const cargos = [...new Set(emps.map(e => String(e.cargo).trim()))].sort((a,b) => a.localeCompare(b,"pt-BR"));
     const linhas = emps.map(e => { const pl = plPlanoDe(e.id), r = pl ? plResumo(pl) : null; const st = !pl ? "sem" : r.lidos >= r.total ? "ok" : r.atras ? "atras" : "andamento"; return { e, pl, r, st }; })
       .filter(x => (!fc || String(x.e.cargo).trim() === fc) && (!fs || x.st === fs) && (!q || normalizeText([x.e.nome,x.e.matricula,x.e.cargo,x.e.setor].join(" ")).includes(q)));
@@ -9270,7 +9289,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const um = emps.length === 1 ? emps[0] : null, base = um && plPlanoDe(um.id) || {}, auto = tercAutoOk();
     const amanha = (() => { const d = new Date(); d.setDate(d.getDate()+1); return plIso(d); })();
     openModal(`<h3>📅 ${um?`Calendário de leitura · ${E(um.nome)}`:`Gerar calendários · ${emps.length} funcionário(s)`}</h3>
-      <div class="sub" style="margin-bottom:10px">${um?`Função <b>${E(um.cargo)}</b> · ${plProcsDoCargo(um.cargo, "", "", um.especificacao).length} procedimento(s) obrigatório(s), ${plProcsDoCargo(um.cargo, "", "", um.especificacao).filter(m=>plLidoEm(um.id,m)).length} já lido(s).`:`Será criado um calendário para cada funcionário filtrado, com os procedimentos obrigatórios da função de cada um. Calendários existentes serão refeitos.`}</div>
+      <div class="sub" style="margin-bottom:10px">${um?`Função <b>${E(um.cargo)}</b> · ${plProcsDoCargo(um.cargo, "", "", um.especificacao, ehBrigadista(um)).length} procedimento(s) obrigatório(s), ${plProcsDoCargo(um.cargo, "", "", um.especificacao, ehBrigadista(um)).filter(m=>plLidoEm(um.id,m)).length} já lido(s).`:`Será criado um calendário para cada funcionário filtrado, com os procedimentos obrigatórios da função de cada um. Calendários existentes serão refeitos.`}</div>
       <form id="pl-form">
         <div class="field-row"><div class="field"><label>Início das leituras *</label><input type="date" name="inicio" required value="${E(base.inicio||amanha)}"></div><div class="field"><label>Procedimentos por dia *</label><input type="number" name="porDia" min="1" max="20" required value="${E(base.porDia||2)}"></div></div>
         <div class="field-row"><div class="field"><label>Começar pelos procedimentos *</label><select name="ordemMatriz">${[["local","Locais primeiro (JV)"],["corporativo","Corporativos primeiro"],["","Sem prioridade (local e corporativo juntos)"]].map(([v,l])=>`<option value="${v}" ${(base.ordemMatriz||"")===v?"selected":""}>${l}</option>`).join("")}</select></div>
@@ -9286,7 +9305,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       const ler = () => { const fd = new FormData(f); return { inicio: String(fd.get("inicio")||""), porDia: Math.max(1, Number(fd.get("porDia"))||2), ordem: String(fd.get("ordem")||""), ordemMatriz: String(fd.get("ordemMatriz")||""), diasSemana: fd.getAll("dias").map(Number), incluirLidos: !!fd.get("incluirLidos"), enviar: !!fd.get("enviar"),
         pular: String(fd.get("pular")||"").split(/[,;\s]+/).map(x => { const m = x.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""; }).filter(Boolean) }; };
       const prev = () => { const c = ler(); if(!c.inicio || !c.diasSemana.length){ ov.querySelector("#pl-prev").textContent = "Escolha o início e ao menos um dia da semana."; return; }
-        const ex = um || emps[0], qtd = plProcsDoCargo(ex.cargo, "", "", ex.especificacao).filter(m => c.incluirLidos || !plLidoEm(ex.id, m)).length, dias = Math.ceil(qtd / c.porDia), datas = plDatas({ ...c }, dias);
+        const ex = um || emps[0], qtd = plProcsDoCargo(ex.cargo, "", "", ex.especificacao, ehBrigadista(ex)).filter(m => c.incluirLidos || !plLidoEm(ex.id, m)).length, dias = Math.ceil(qtd / c.porDia), datas = plDatas({ ...c }, dias);
         ov.querySelector("#pl-prev").innerHTML = `${um?"":`Exemplo (${E(ex.nome)}): `}<b>${qtd}</b> procedimento(s) → <b>${dias}</b> dia(s) de leitura, de <b>${fmtDate(c.inicio)}</b> a <b>${fmtDate(datas[datas.length-1]||c.inicio)}</b>.`; };
       f.addEventListener("input", prev); f.addEventListener("change", prev); prev();
       f.addEventListener("submit", async e => { e.preventDefault(); const c = ler(); if(!c.diasSemana.length){ alert("Escolha ao menos um dia da semana."); return; }
@@ -9459,7 +9478,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       && (!fTipo || (m.tipo || 'Obrigatório') === fTipo)
       && (!fQ || semAcentoPdf(m.procedimento).includes(fQ)));
     const filtroTxt = [mfPdf ? `Matriz: <strong>${empEsc(mfPdf.nome)}</strong>` : '', fTipo ? `Tipo: <strong>${empEsc(fTipo)}</strong>` : '', filtro.q ? `Pesquisa: <strong>${empEsc(filtro.q)}</strong>` : ''].filter(Boolean).join(' · ');
-    const funcionarios = (state.employees || []).filter(e => String(e.cargo || '').trim() === cargo && (!employeeId || e.id === employeeId));
+    const funcionarios = (state.employees || []).filter(e => empNoCargo(e, cargo) && (!employeeId || e.id === employeeId));
     const funcionarioSelecionado = employeeId ? funcionarios[0] : null;
     // Funcionário escolhido: só os procedimentos que valem para ele (cargo + a especificação dele).
     if(funcionarioSelecionado) procedimentos = procedimentos.filter(m => rmAplica(m, funcionarioSelecionado));
@@ -9485,7 +9504,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   async function openRoleEmployeeTrackingModal(cargo, empSel=''){
     try{ await Promise.race([plSincronizar(true), new Promise(r => setTimeout(r, 5000))]); }catch(e){}
     const procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo);
-    const funcionarios = (state.employees || []).filter(e => String(e.cargo || '').trim() === cargo)
+    const funcionarios = (state.employees || []).filter(e => empNoCargo(e, cargo))
       .sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
     openModal(`
       <h3>Funcionários vinculados · ${cargo}</h3>
@@ -9618,7 +9637,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function openRoleProceduresModal(cargo, matriz=''){
     const mf = ROLE_MATRIZ_FILTRO[matriz];
     const procedimentos = roleMatrixVisible().filter(m => String(m.cargo || '').trim() === cargo && (!mf || mf.ok(m)));
-    const funcionarios = (state.employees || []).filter(e => String(e.cargo || '').trim() === cargo);
+    const funcionarios = (state.employees || []).filter(e => empNoCargo(e, cargo));
     const allowActions = checkPermission("Administrador");
     openModal(`
       <h3>${mf ? mf.nome : 'Procedimentos'} do cargo: ${cargo}</h3>
@@ -11763,7 +11782,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   document.addEventListener("keydown", ev => { if(ev.key !== "Enter" && ev.key !== " ") return; const el = ev.target.closest && ev.target.closest(".sec-people[data-people-kind]"); if(el){ ev.preventDefault(); abrirPessoasDe(el); } });
   function jobEmployees(jobName){
     const key = normalizeText(jobName);
-    return (state.employees||[]).filter(e => normalizeText(e.cargo||e.funcao) === key);
+    const cb = cargoBrigada(), ehB = cb && rmNorm(cb) === rmNorm(jobName);
+    return (state.employees||[]).filter(e => normalizeText(e.cargo||e.funcao) === key || (ehB && ehBrigadista(e)));
   }
   // Cadastro de Cargos · procedimentos do cargo conforme a Matriz de Procedimento por Função.
   // Duas colunas: à esquerda os procedimentos que podem ser incluídos, à direita os
@@ -12003,7 +12023,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     else if(fSort === "menos") rows.sort((a,b)=>a.emps.length-b.emps.length || byName(a,b));
     else rows.sort(byName);
 
-    const totalAlocados = all.reduce((n,r)=>n+r.emps.length,0);
+    const totalAlocados = new Set(all.flatMap(r => r.emps.map(e => e.id))).size;
     const vazios = all.filter(r=>!r.emps.length).length;
     const semDesc = all.filter(r=>!r.desc).length;
     const kpi = (icon, cls, num, label) => `<div class="annual-kpi"><div class="annual-kpi-icon ${cls}">${icon}</div><div><div class="num">${num}</div><div class="label">${label}</div></div></div>`;
@@ -13169,7 +13189,7 @@ function renderPcmsoDash(root){
         <div><label>🔍 Pesquisar no histórico</label><input id="dossier-search" value="${empEsc(search)}" placeholder="Treinamento, exame, EPI, risco..."></div>
         <div><label>🗂️ Módulo</label><select id="dossier-module"><option value="">Todos os módulos</option>${modules.map(m=>`<option ${moduleFilter===m?"selected":""}>${empEsc(m)}</option>`).join("")}</select></div><button type="button" class="btn secondary" id="dossier-clear" title="Limpar funcionário, pesquisa e módulo">🧹 Limpar filtros</button>
       </div></div>
-      <div class="panel" style="margin-bottom:14px"><div style="display:flex;align-items:center;gap:14px;padding:16px">${empAvatar(emp)}<div><h3 style="margin:0 0 4px">${empEsc(emp.nome)}</h3><div class="muted">🆔 ${empEsc(emp.matricula||"—")} · 💼 ${empEsc(emp.cargo||"—")}${String(emp.especificacao||"").trim() ? ` · 🏷️ ${empEsc(String(emp.especificacao).trim())}` : ""} · 🏢 ${empEsc(emp.setor||"—")} · 📅 Admissão ${fmtDate(emp.admissao)}</div></div></div></div>
+      <div class="panel" style="margin-bottom:14px"><div style="display:flex;align-items:center;gap:14px;padding:16px">${empAvatar(emp)}<div><h3 style="margin:0 0 4px">${empEsc(emp.nome)}</h3><div class="muted">🆔 ${empEsc(emp.matricula||"—")} · 💼 ${empEsc(emp.cargo||"—")}${String(emp.especificacao||"").trim() ? ` · 🏷️ ${empEsc(String(emp.especificacao).trim())}` : ""}${ehBrigadista(emp) ? " · 🚒 Brigada de Emergência" : ""} · 🏢 ${empEsc(emp.setor||"—")} · 📅 Admissão ${fmtDate(emp.admissao)}</div></div></div></div>
       <div class="emp-kpis" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">${Object.entries(counts).map(([m,n])=>`<div class="annual-kpi"><div class="annual-kpi-icon blue">${all.find(x=>x.module===m)?.icon||"📄"}</div><div><div class="num">${n}</div><div class="label">${empEsc(m)}</div></div></div>`).join("")||'<div class="empty">Sem registros vinculados.</div>'}</div>
       <div class="panel"><div class="panel-head"><h3>🕘 Linha do tempo completa</h3></div>${events.length?`<div style="padding:8px 16px">${events.map(x=>`<div style="display:grid;grid-template-columns:90px 42px minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)"><div class="muted">${x.date?fmtDate(x.date):"Sem data"}</div><div style="font-size:23px">${x.icon}</div><div><strong>${empEsc(x.title)}</strong><div class="muted">${empEsc(x.module)} · ${empEsc(x.detail)}</div></div>${x.status?`<span class="status-pill ok">${empEsc(x.status)}</span>`:""}</div>`).join("")}</div>`:'<div class="empty">Nenhum registro encontrado com os filtros atuais.</div>'}</div>`;
     const refresh=()=>renderEmployeeDossier(root);
@@ -13240,7 +13260,7 @@ function renderPcmsoDash(root){
               <div class="emp-sub">🆔 ${empEsc(e.matricula||"—")}</div></div>
             </div>
           </td>
-          <td>${cargoTxt ? `<span class="emp-role"><span class="emp-role-ico">${empIcon(cargoTxt, EMP_ROLE_ICONS, "💼")}</span>${empEsc(cargoTxt)}</span>` : "—"}${String(e.especificacao||"").trim() ? `<small class="emp-espec" title="Especificação">🏷️ ${empEsc(String(e.especificacao).trim())}</small>` : ""}</td>
+          <td>${cargoTxt ? `<span class="emp-role"><span class="emp-role-ico">${empIcon(cargoTxt, EMP_ROLE_ICONS, "💼")}</span>${empEsc(cargoTxt)}</span>` : "—"}${String(e.especificacao||"").trim() ? `<small class="emp-espec" title="Especificação">🏷️ ${empEsc(String(e.especificacao).trim())}</small>` : ""}${ehBrigadista(e) ? `<small class="emp-espec emp-brig" title="Brigada de Emergência">🚒 Brigada${cargoBrigada() ? ` · ${empEsc(cargoBrigada())}` : ""}</small>` : ""}</td>
           <td>${setorTxt ? `<span class="emp-chip" style="background:hsla(${hue},65%,50%,.16);border:1px solid hsla(${hue},65%,50%,.35);">${empIcon(setorTxt, EMP_SECTOR_ICONS, "🏢")} ${empEsc(setorTxt)}</span>` : "—"}</td>
           <td><div class="emp-contact">${contact}</div></td>
           <td class="emp-date">📅 ${fmtDate(e.admissao)}${dias!==null && dias>=0 && dias<=30 ? `<span class="emp-new">NOVO</span>` : ""}${e.admissao ? `<small>${empTenure(e.admissao)}</small>` : ""}</td>
@@ -18248,6 +18268,8 @@ function renderPcmsoDash(root){
         <div class="field"><label>Especificação (opcional)</label><input name="especificacao" id="employee-espec" list="employee-espec-list" maxlength="120" value="${esc(employee?.especificacao)}" placeholder="Ex.: Faturamento">
           <datalist id="employee-espec-list">${[...new Set((state.employees||[]).map(f => String(f.especificacao||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR")).map(v => `<option value="${esc(v)}">`).join("")}</datalist>
           <div style="font-size:11px;color:var(--ink-dim);margin-top:5px;">Área ou atividade do funcionário dentro do cargo. Ex.: Assistente Administrativo · Faturamento.</div></div>
+        <div class="field"><label class="emp-brig-check"><input type="checkbox" name="brigada" value="1" ${employee && ehBrigadista(employee) ? 'checked' : ''}> 🚒 Pertence à Brigada de Emergência</label>
+          <div style="font-size:11px;color:var(--ink-dim);margin-top:5px;">${cargoBrigada() ? `Marcado: o funcionário também fica vinculado ao cargo <strong>${esc(cargoBrigada())}</strong> (procedimentos da matriz da brigada) e entra em Incêndio › Brigadistas.` : `Marcado: o funcionário entra em Incêndio › Brigadistas. Para vincular também os procedimentos da brigada, cadastre o cargo "Brigada de Emergência" em Cadastro de Cargos.`}</div></div>
         <div class="field-row">
           <div class="field"><label>Telefone (WhatsApp)</label><input name="telefone" value="${esc(employee?.telefone)}" placeholder="(00) 00000-0000"></div>
           <div class="field"><label>E-mail</label><input type="email" name="email" value="${esc(employee?.email)}" placeholder="nome@empresa.com.br"></div>
@@ -18474,12 +18496,26 @@ function renderPcmsoDash(root){
         if(matriculaError) matriculaError.style.display = "none";
         matriculaInput?.setCustomValidity("");
 
+        const naBrigada = data.brigada === "1";
+        delete data.brigada;
+        let salvoId = employeeId;
         if(isEdit){
           const idx = state.employees.findIndex(x=>x.id===employeeId);
           if(idx < 0) return;
           state.employees[idx] = { ...state.employees[idx], ...data, foto: employeePhoto, biometricCredentialId:employeeBiometricCredentialId,biometricType:employeeBiometricType };
         } else {
-          state.employees.push({id:uid("emp"), ...data, foto: employeePhoto, biometricCredentialId:employeeBiometricCredentialId,biometricType:employeeBiometricType});
+          salvoId = uid("emp");
+          state.employees.push({id:salvoId, ...data, foto: employeePhoto, biometricCredentialId:employeeBiometricCredentialId,biometricType:employeeBiometricType});
+        }
+        // Brigada de Emergência: a marcação fica em Incêndio › Brigadistas (mesmo cadastro
+        // usado pelo portal de inspeções). Desmarcar só inativa o brigadista (mantém o histórico).
+        {
+          if(!Array.isArray(state.fireBrigadistas)) state.fireBrigadistas = [];
+          const rec = state.fireBrigadistas.find(b => b && b.employeeId === salvoId);
+          if(naBrigada){
+            if(rec){ if(rec.ativo === false){ rec.ativo = true; rec.updatedAt = new Date().toISOString(); } }
+            else state.fireBrigadistas.push({ id: uid("brig"), employeeId: salvoId, tercId: null, ativo: true, updatedAt: new Date().toISOString() });
+          } else if(rec && rec.ativo !== false){ rec.ativo = false; rec.updatedAt = new Date().toISOString(); }
         }
 
         await saveState();
