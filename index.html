@@ -3308,6 +3308,31 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     ]
   };
 
+  // Módulo Administração na Matriz de Acessos: só o Administrador configura,
+  // e vale para o nível Master. "Auditoria de Usuários" é exclusiva do
+  // Administrador e "Alterar Minha Senha" é sempre liberada.
+  const ADMIN_MATRIX_MODULE = { id: "admin-perms", name: "⚙️ Administração" };
+  const ADMIN_MATRIX_TABS = [
+    { id: "admin-users-tab", name: "👥 Gerenciar Usuários" },
+    { id: "admin-access-tab", name: "🔐 Matriz de Acessos" },
+    { id: "admin-install-tab", name: "📲 Instalar aplicativo" },
+    { id: "admin-logo-tab", name: "🖼️ Logo dos Relatórios" },
+    { id: "admin-portaria-tab", name: "🚧 Acesso de Terceiros" }
+  ];
+  function adminTabsLiberadas(user){
+    if(!user) return [];
+    if(user.role === "Administrador") return ADMIN_MATRIX_TABS.map(t => t.id).concat("admin-audit-tab");
+    if(user.role === "Master") return ADMIN_MATRIX_TABS.map(t => t.id).filter(id => !!getSubitemActionPermissions("Master", id).access);
+    return [];
+  }
+  // Ação (create/edit/delete) numa tela da Administração para o usuário atual.
+  function podeAcaoAdmin(tabId, action){
+    if(!currentUser) return false;
+    if(currentUser.role === "Administrador") return true;
+    if(currentUser.role === "Master") return !!getSubitemActionPermissions("Master", tabId)[action];
+    return false;
+  }
+
   function getAvailableModules(user) {
     if (!user) return [];
     if (user.role === "Administrador") return ALL_MODULES.map(m => m.id);
@@ -5371,7 +5396,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <h2>Administração · Gerenciamento de Usuários</h2>
           <div class="sub">${isMasterViewer ? 'Crie e gerencie contas de acesso dos usuários que você cadastrou.' : 'Crie, pesquise e edite contas de acesso do sistema. Todos os usuários cadastrados pelo Master também ficam visíveis para o Administrador.'}</div>
         </div>
-        <button class="btn" id="btn-new-user">+ Novo Usuário</button>
+        ${podeAcaoAdmin("admin-users-tab","create") ? `<button class="btn" id="btn-new-user">+ Novo Usuário</button>` : ''}
       </div>
 
       <div class="panel user-search-panel">
@@ -5440,9 +5465,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
                   ? (u.authUid ? `<span class="status-pill ok"><span class="dot"></span>🔒 Login seguro</span>${u.mustChangePassword ? '<br><small class="muted">Troca de senha pendente</small>' : ''}` : '<span class="status-pill bad"><span class="dot"></span>Sem conta</span><br><small class="muted">Use 🔑 Senha para criar</small>')
                   : '<span class="muted">••••••</span>'}</td>
                 <td class="row-actions user-actions">
-                  <button class="action-link" data-edit-user="${u.id}">✏️ Editar</button>
-                  <button class="action-link" data-edit-pass="${u.id}">🔑 Senha</button>
-                  ${u.username !== 'admin' && u.role !== 'Administrador' ? `<button class="action-link danger-link" data-del-user="${u.id}">🗑️ Remover</button>` : ''}
+                  ${podeAcaoAdmin("admin-users-tab","edit") ? `<button class="action-link" data-edit-user="${u.id}">✏️ Editar</button>
+                  <button class="action-link" data-edit-pass="${u.id}">🔑 Senha</button>` : ''}
+                  ${podeAcaoAdmin("admin-users-tab","delete") && u.username !== 'admin' && u.role !== 'Administrador' ? `<button class="action-link danger-link" data-del-user="${u.id}">🗑️ Remover</button>` : ''}
                 </td>
               </tr>
             `).join("")}
@@ -7297,6 +7322,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const accessibleModulesForConfig = isAdmin ? ALL_MODULES : ALL_MODULES.filter(m => masterAllowed.includes(m.id));
     const configuringMaster = selectedPermissionRole === "Master";
     const configuringUser = selectedPermissionRole === "Usuario";
+    const incluiAdminNaMatriz = isAdmin && configuringMaster;
+    const modulosNaMatriz = incluiAdminNaMatriz ? accessibleModulesForConfig.concat([ADMIN_MATRIX_MODULE]) : accessibleModulesForConfig;
+    const tabsDaMatriz = mod => mod.id === ADMIN_MATRIX_MODULE.id ? ADMIN_MATRIX_TABS : (MODULE_TABS[mod.id] || []);
 
     const actionCheckbox = (role, tabId, action, checked, disabled=false) => `
       <input type="checkbox" class="permission-subitem-action" data-role="${role}" data-tab="${tabId}" data-action="${action}"
@@ -7305,7 +7333,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     `;
 
     const getModuleAccess = (role, mod, userId) => {
-      const tabs = MODULE_TABS[mod.id] || [];
+      const tabs = tabsDaMatriz(mod);
       if(role === "Master") return tabs.length ? tabs.every(t => !!getSubitemActionPermissions("Master", t.id).access) : masterAllowed.includes(mod.id);
       return tabs.length ? tabs.every(t => !!getSubitemActionPermissions("Usuario", t.id, userId).access) : false;
     };
@@ -7357,8 +7385,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
                 </tr>
               </thead>
               <tbody>
-                ${accessibleModulesForConfig.map(mod => {
-                  const tabs = MODULE_TABS[mod.id] || [];
+                ${modulosNaMatriz.map(mod => {
+                  const tabs = tabsDaMatriz(mod);
                   const role = configuringMaster ? 'Master' : 'Usuario';
                   const moduleAccess = getModuleAccess(role, mod, selectedUser?.id);
                   const disabled = configuringMaster ? false : !selectedUser;
@@ -7452,8 +7480,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         }else{
           if(!state.roleSubitemPermissions) state.roleSubitemPermissions={Master:{}};
           if(!state.roleSubitemPermissions.Master) state.roleSubitemPermissions.Master={};
-          accessibleModulesForConfig.forEach(mod=>{
-            (MODULE_TABS[mod.id]||[]).forEach(tab=>{
+          modulosNaMatriz.forEach(mod=>{
+            tabsDaMatriz(mod).forEach(tab=>{
               const vals={};
               ['access','create','edit','delete'].forEach(action=>{
                 const cb=form.querySelector(`.permission-subitem-action[data-role="Master"][data-tab="${tab.id}"][data-action="${action}"]`);
@@ -20185,12 +20213,9 @@ function renderPcmsoDash(root){
       // Demais perfis: no módulo Administração só "Alterar Minha Senha".
       navItems = `<button data-tab="my-account-tab" class="active">🔑 Alterar Minha Senha</button>`;
     } else if(currentModule === "admin-perms"){
+      const admLib = adminTabsLiberadas(currentUser);
       navItems = `
-        <button data-tab="admin-users-tab" class="${currentTab==="admin-users-tab"?'active':''}">👥 Gerenciar Usuários</button>
-        <button data-tab="admin-access-tab" class="${currentTab==="admin-access-tab"?'active':''}">🔐 Matriz de Acessos</button>
-        <button data-tab="admin-install-tab" class="${currentTab==="admin-install-tab"?'active':''}">📲 Instalar aplicativo</button>
-        <button data-tab="admin-logo-tab" class="${currentTab==="admin-logo-tab"?'active':''}">🖼️ Logo dos Relatórios</button>
-        <button data-tab="admin-portaria-tab" class="${currentTab==="admin-portaria-tab"?'active':''}">🚧 Acesso de Terceiros</button>
+        ${ADMIN_MATRIX_TABS.filter(t => admLib.includes(t.id)).map(t => `<button data-tab="${t.id}" class="${currentTab===t.id?'active':''}">${t.name}</button>`).join('')}
         ${currentUser.role === "Administrador" ? `<button data-tab="admin-audit-tab" class="${currentTab==="admin-audit-tab"?'active':''}">🕵️ Auditoria de Usuários</button>` : ''}
         <button data-tab="my-account-tab" class="${currentTab==="my-account-tab"?'active':''}">🔑 Alterar Minha Senha</button>
       `;
@@ -20322,7 +20347,7 @@ function renderPcmsoDash(root){
         window.scrollTo(0, 0);
         currentModule = mod;
         if(mod === "admin-perms") {
-          currentTab = isAdminRole(currentUser) ? "admin-users-tab" : "my-account-tab";
+          currentTab = adminTabsLiberadas(currentUser)[0] || "my-account-tab";
         } else if(mod === "inicio") {
           currentTab = "inicio";
         } else {
@@ -20391,6 +20416,10 @@ function renderPcmsoDash(root){
 
     if(currentModule === "admin-perms"){
       if(!isAdminRole(currentUser)){ currentTab = "my-account-tab"; renderChangeMyPasswordCard(main); return; }
+      if(!adminTabsLiberadas(currentUser).includes(currentTab)){
+        currentTab = adminTabsLiberadas(currentUser)[0] || "my-account-tab";
+        if(currentTab === "my-account-tab"){ renderChangeMyPasswordCard(main); return; }
+      }
       if(currentTab === "admin-users-tab") renderAdminUsers(main);
       else if(currentTab === "admin-access-tab") renderAdminPermissions(main);
       else if(currentTab === "admin-install-tab") renderAdminInstall(main);
