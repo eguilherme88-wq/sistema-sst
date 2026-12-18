@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>COD-001 | Código de Conduta Solví</title>
+<style>
+:root{--navy:#142b45;--blue:#1e5b86;--teal:#168b83;--ink:#263445;--muted:#667789;--line:#dce4eb;--bg:#edf2f6;--soft:#f5f8fb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--ink);line-height:1.55}
+.topbar{background:linear-gradient(115deg,#10253d,#1d5275);color:#fff;padding:22px 30px;box-shadow:0 4px 18px #142b4526}
+.top-inner{max-width:1600px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:20px}
+.kicker{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#b8d6e7;font-weight:700}
+h1{font-size:clamp(21px,3vw,30px);margin:5px 0 3px;line-height:1.2}
+.subtitle{color:#d7e5ee;font-size:13px}
+.actions{display:flex;gap:9px;flex-wrap:wrap}
+button{border:1px solid #ffffff55;background:#ffffff16;color:#fff;padding:10px 14px;border-radius:9px;font-weight:650;cursor:pointer}
+button:hover{background:#ffffff2c}
+.lido-btn{background:#168b83!important;border-color:#168b83!important;font-size:14px;padding:12px 20px}.lido-btn.done{background:#0f6b4a!important;border-color:#0f6b4a!important;cursor:default}.lido-info{font-size:12px;color:#d7e5ee;margin-top:4px;text-align:right}
+.teste-btn{background:#f2a900!important;border-color:#f2a900!important;color:#142b45!important;font-size:14px;padding:12px 20px}.teste-btn:disabled{opacity:.45;cursor:not-allowed;background:#8a97a3!important;border-color:#8a97a3!important;color:#fff!important}.teste-info{font-size:12px;color:#ffd98a;margin-top:4px;text-align:right}
+.fs-btn{background:#ffffff22!important;border-color:#ffffff55!important;font-size:11px;padding:5px 10px;border-radius:7px;align-self:flex-start;font-weight:600;opacity:.85}.fs-btn:hover{opacity:1}
+.meta{max-width:1600px;margin:18px auto 0;padding:0 24px;display:flex;gap:10px;flex-wrap:wrap}
+.pill{background:#fff;border:1px solid var(--line);padding:7px 11px;border-radius:30px;font-size:12px;color:#526477}.pill b{color:var(--navy)}
+.wrap{max-width:1600px;margin:18px auto 40px;padding:0 24px}
+.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:start}
+.panel{background:#fff;border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 8px 24px #1b38500c}
+.panel-head{padding:17px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
+.panel-head h2{font-size:17px;margin:0;color:var(--navy)}.panel-head p{font-size:11px;color:var(--muted);margin:3px 0 0}
+.tag{font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;padding:6px 9px;border-radius:6px;background:#e4f4f0;color:#13796f;white-space:nowrap}
+.ig-wrap{padding:12px;background:#e9eef2}
+.ig-wrap img{display:block;width:100%;height:auto;margin:auto;border-radius:6px;box-shadow:0 3px 12px #172b3b18;cursor:zoom-in}
+.content{padding:20px 22px 26px;font-size:13px}
+.lead{background:linear-gradient(120deg,#eaf5f3,#f4f9fb);border:1px solid #d7ebe6;border-radius:10px;padding:14px;margin-bottom:16px}.lead strong{color:#126e68}
+.content h3{font-size:14px;color:var(--navy);margin:20px 0 9px}
+.rule{padding:10px 12px;border-radius:8px;background:#f4f7fa;margin:8px 0;font-size:12.5px}.rule b{color:var(--navy)}
+.warning{background:#fff5df;border:1px solid #f0dfb7;border-radius:9px;padding:12px;margin-top:14px;font-size:11.5px}
+.footer{border-top:1px solid var(--line);padding:12px 20px;color:var(--muted);font-size:10px;background:#fbfcfd}
+.zoom{display:none;position:fixed;inset:0;background:#0b1620ee;z-index:120;overflow:auto;padding:16px;cursor:zoom-out}.zoom.open{display:block}.zoom img{display:block;max-width:1400px;width:100%;margin:auto}
+.quiz-overlay{display:none;position:fixed;inset:0;background:#10253dcc;z-index:100;align-items:center;justify-content:center;padding:16px}.quiz-overlay.open{display:flex}
+.quiz-box{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:16px;padding:26px;box-shadow:0 20px 50px #0005}
+.quiz-box h2{margin:0 0 4px;color:#142b45}.quiz-box p.sub{margin:0 0 18px;color:#667789;font-size:13px}
+.quiz-opt{display:block;width:100%;text-align:left;background:#f5f8fb;border:2px solid #dce4eb;color:#263445;border-radius:10px;padding:12px 14px;margin:8px 0;cursor:pointer;font-size:14px}.quiz-opt:hover{border-color:#1e5b86;background:#f5f8fb}.quiz-opt.sel{background:#eaf2fa;border-color:#1e5b86;font-weight:700}
+.quiz-nav{display:flex;justify-content:space-between;gap:10px;margin-top:18px}.quiz-nav button{background:#142b45;color:#fff;border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer}.quiz-nav button:disabled{opacity:.4;cursor:default}.quiz-nav .ghost{background:#eaf0f5!important;color:#263445!important}
+.quiz-progress{height:8px;background:#edf2f6;border-radius:99px;overflow:hidden;margin-bottom:16px}.quiz-progress div{height:100%;background:#168b83;transition:width .3s}
+.chart-row{margin:14px 0}.chart-label{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:5px}.chart-track{height:26px;background:#edf2f6;border-radius:99px;overflow:hidden}.chart-fill{height:100%;display:flex;align-items:center;justify-content:flex-end;padding-right:10px;color:#fff;font-size:12px;font-weight:800;transition:width .6s}.fill-ok{background:#168b83}.fill-erro{background:#c0392b}
+.quiz-result-num{font-size:42px;font-weight:800;color:#142b45;text-align:center;margin:6px 0}.quiz-feedback{font-size:13px;background:#f5f8fb;border:1px solid #e5ebf0;border-radius:9px;padding:10px 12px;margin:8px 0}.quiz-feedback b.ok{color:#168b83}.quiz-feedback b.no{color:#c0392b}
+.close-btn{background:#eaf0f5;color:#263445;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:700}.close-btn:hover{background:#dde6ee}
+@media(max-width:980px){.grid{grid-template-columns:1fr}.top-inner{align-items:flex-start;flex-direction:column}.wrap,.meta{padding:0 12px}}
+@media print{body{background:#fff}.actions,.quiz-overlay,.zoom{display:none!important}.topbar{-webkit-print-color-adjust:exact;print-color-adjust:exact}.grid{grid-template-columns:1fr}.panel{box-shadow:none}}
+</style>
+</head>
+<body>
+<header class="topbar">
+ <div class="top-inner">
+  <div>
+   <div class="kicker">Programa de Integridade Sustentável · COD-001</div>
+   <h1>Código de Conduta Solví</h1>
+   <div class="subtitle">Princípios, compromissos e diretrizes éticas · Revisão Setembro/2023</div>
+  </div>
+  <div class="actions">
+   <div><button class="lido-btn" id="lidoBtn" onclick="marcarLido()">✓ Lido e compreendido</button><div class="lido-info" id="lidoInfo"></div></div>
+   <div><button class="teste-btn" id="testeBtn" onclick="abrirTeste()" disabled>📝 Fazer teste</button><div class="teste-info" id="testeInfo">🔒 Clique primeiro em “Lido e compreendido”</div></div>
+   <button class="fs-btn" id="fsBtn" onclick="alternarTelaCheia()" title="Tela cheia (F11 / Esc para sair)">⛶ Tela cheia</button>
+  </div>
+ </div>
+</header>
+<div class="meta">
+ <div class="pill"><b>Código:</b> COD-001</div>
+ <div class="pill"><b>Tipo:</b> Código</div>
+ <div class="pill"><b>Revisão:</b> Setembro/2023</div>
+ <div class="pill"><b>Abrangência:</b> colaboradores, diretores, conselheiros, fornecedores e prestadores</div>
+</div>
+<main class="wrap">
+<div class="grid">
+<section class="panel">
+ <div class="panel-head">
+  <div><h2>01 · Infográfico</h2><p>Clique na imagem para ampliar.</p></div>
+  <span class="tag">Infográfico</span>
+ </div>
+ <div class="ig-wrap"><img id="igImg" src="COD-001-Codigo-de-Conduta-Solvi-infografico.jpg" alt="Infográfico do Código de Conduta Solví – Revisão Setembro/2023" onclick="abrirZoom()"></div>
+</section>
+<section class="panel">
+ <div class="panel-head">
+  <div><h2>02 · Pontos principais</h2><p>O que você precisa saber para o teste.</p></div>
+  <span class="tag">Consulta rápida</span>
+ </div>
+ <div class="content">
+  <div class="lead"><strong>Objetivo:</strong> orientar as atitudes de todos com integridade, segurança e responsabilidade socioambiental. O código vale para 100% dos colaboradores, diretores, conselheiros, fornecedores e prestadores de serviços.</div>
+  <h3>Valores</h3>
+  <p>Equipe · Excelência com Dinamismo · Inovação · Integridade · Operar Seguro · Parceria · Responsabilidade Socioambiental.</p>
+  <h3>Compromissos dos colaboradores</h3>
+  <div class="rule"><b>Saúde e segurança:</b> operar seguro; álcool e drogas são proibidos em serviço (tolerância zero).</div>
+  <div class="rule"><b>Conflito de interesses:</b> interesses pessoais não podem prevalecer sobre os da empresa.</div>
+  <div class="rule"><b>Confidencialidade:</b> proteger dados, senhas, estratégias e contratos.</div>
+  <div class="rule"><b>Registros:</b> contabilidade exata e verdadeira.</div>
+  <div class="rule"><b>Respeito e diversidade:</b> combate ao assédio, à discriminação e ao preconceito.</div>
+  <h3>Partes interessadas</h3>
+  <div class="rule"><b>Fornecedores:</b> critérios técnicos; repúdio ao trabalho infantil ou forçado.</div>
+  <div class="rule"><b>Poder público:</b> suborno proibido e reuniões transparentes.</div>
+  <div class="rule"><b>Concorrência:</b> cartel e combinação de preços são proibidos.</div>
+  <h3>Regras do dia a dia</h3>
+  <div class="rule"><b>Presentes e brindes:</b> só institucionais, de até R$ 100 e no máximo 1 vez ao ano. Dinheiro é proibido.</div>
+  <div class="rule"><b>Campanha política ou sindical:</b> proibida no horário e no local de trabalho.</div>
+  <div class="rule"><b>Uso de ativos:</b> ferramentas, veículos e computadores só para o trabalho.</div>
+  <div class="rule"><b>Lavagem de dinheiro:</b> combate a transações ilícitas e caixa 2.</div>
+  <h3>Canal de Conduta</h3>
+  <p>O Comitê de Conduta garante isenção, confidencialidade, apuração imparcial e <b>não retaliação</b> a quem relata.</p>
+  <p>🌐 www.codigodecondutasolvi.com<br>📞 0800 721 0742 (Brasil)<br>✉️ comite.conduta@solvi.com<br>📮 Caixa Postal nº 31.256 – São Paulo/SP</p>
+  <div class="warning"><b>Sanções:</b> o descumprimento leva a medidas proporcionais, que vão da advertência à rescisão contratual ou demissão.</div>
+ </div>
+ <div class="footer">Resumo de consulta. Em caso de dúvida, prevalece o Código de Conduta oficial vigente.</div>
+</section>
+</div>
+</main>
+<div class="zoom" id="zoom" onclick="fecharZoom()"><img src="COD-001-Codigo-de-Conduta-Solvi-infografico.jpg" alt="Infográfico ampliado"></div>
+<div class="quiz-overlay" id="quizOverlay"><div class="quiz-box"><div id="quizContent"></div></div></div>
+<script>
+const PROC="COD-001 – Código de Conduta";
+function alternarTelaCheia(){const el=document.documentElement;const ativo=document.fullscreenElement||document.webkitFullscreenElement;if(ativo){if(document.exitFullscreen)document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen()}else{if(el.requestFullscreen)el.requestFullscreen();else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen()}}
+function atualizarBotaoTelaCheia(){const ativo=!!(document.fullscreenElement||document.webkitFullscreenElement);const b=document.getElementById("fsBtn");if(b)b.textContent=ativo?"⛶ Sair da tela cheia":"⛶ Tela cheia"}
+document.addEventListener("fullscreenchange",atualizarBotaoTelaCheia);document.addEventListener("webkitfullscreenchange",atualizarBotaoTelaCheia);
+function abrirZoom(){document.getElementById("zoom").classList.add("open")}
+function fecharZoom(){document.getElementById("zoom").classList.remove("open")}
+const SST_EMB=(function(){try{return window.parent!==window}catch(e){return true}})();function sstPost(m){try{if(SST_EMB)window.parent.postMessage(m,"*")}catch(e){}}
+function liberarTeste(){const tb=document.getElementById("testeBtn");if(tb)tb.disabled=false;const ti=document.getElementById("testeInfo");if(ti)ti.textContent="✓ Liberado — bom teste!"}
+function marcarLido(){const d=new Date();const txt="Confirmado em "+d.toLocaleDateString("pt-BR")+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});if(SST_EMB)sstPost({tipo:"sst-proc-lido"});else{try{localStorage.setItem("proc-COD-001-lido",txt)}catch(e){}}const b=document.getElementById("lidoBtn");b.classList.add("done");b.disabled=true;document.getElementById("lidoInfo").textContent=txt;liberarTeste()}
+if(!SST_EMB)try{const s=localStorage.getItem("proc-COD-001-lido");if(s){const b=document.getElementById("lidoBtn");b.classList.add("done");b.disabled=true;document.getElementById("lidoInfo").textContent=s;liberarTeste()}}catch(e){}
+const PERGUNTAS=[
+{q:"1. A quem se aplica o Código de Conduta?",opts:["Somente aos funcionários do setor administrativo","Somente aos diretores e conselheiros","A 100% dos colaboradores, diretores, conselheiros, fornecedores e prestadores de serviços","Somente aos fornecedores e prestadores de serviços"],certa:2,exp:"O Código vale para todos: colaboradores, diretores, conselheiros, fornecedores e prestadores de serviços."},
+{q:"2. Qual é a regra para receber presentes e brindes?",opts:["Qualquer valor, desde que seja declarado ao gestor","Apenas institucionais, de até R$ 100, no máximo 1 vez ao ano; dinheiro é proibido","Até R$ 500 por ano, inclusive em dinheiro","Presentes nunca podem ser recebidos, nem os institucionais"],certa:1,exp:"Somente brindes institucionais, de até R$ 100 e no máximo 1 vez ao ano. Receber dinheiro é proibido."},
+{q:"3. Sobre campanha política ou sindical, o Código determina que:",opts:["É proibida no horário e no local de trabalho","É permitida no intervalo de almoço, dentro da empresa","É permitida desde que autorizada pelo encarregado","Só é proibida durante o período eleitoral"],certa:0,exp:"Campanha política ou sindical é proibida no horário e no local de trabalho."},
+{q:"4. Qual compromisso de Saúde e Segurança está no Código de Conduta?",opts:["Uso de álcool permitido em pequenas quantidades fora da área operacional","Operar seguro, com tolerância zero para álcool e drogas em serviço","Usar EPI apenas quando houver fiscalização","Segurança é responsabilidade exclusiva do técnico de segurança"],certa:1,exp:"O compromisso é operar seguro, com zero álcool e drogas em serviço."},
+{q:"5. Quem relata uma situação ao Canal de Conduta (0800 721 0742, site ou e-mail) tem a garantia de:",opts:["Receber uma recompensa em dinheiro","Ter o nome divulgado para toda a equipe","Confidencialidade, apuração imparcial e não retaliação","Ser transferido de setor automaticamente"],certa:2,exp:"O Comitê de Conduta garante isenção, confidencialidade, apuração imparcial e não retaliação a quem relata."}
+];
+const N=PERGUNTAS.length;
+let qi=0,respostas=[];
+function abrirTeste(){if(document.getElementById("lidoBtn")&&!document.getElementById("lidoBtn").disabled){alert("Clique primeiro no botão \u201cLido e compreendido\u201d para liberar o teste.");return}qi=0;respostas=Array(N).fill(null);document.getElementById("quizOverlay").classList.add("open");mostrarPergunta()}
+function fecharTeste(){document.getElementById("quizOverlay").classList.remove("open")}
+function mostrarPergunta(){const p=PERGUNTAS[qi];document.getElementById("quizContent").innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><h2>Teste de compreensão</h2><button class="close-btn" onclick="fecharTeste()">✕ Fechar</button></div><p class="sub">Pergunta '+(qi+1)+' de '+N+' · '+PROC+'</p><div class="quiz-progress"><div style="width:'+((qi+1)/N*100)+'%"></div></div><h3 style="color:#142b45;margin:0 0 10px">'+p.q+'</h3>'+p.opts.map((o,i)=>'<button class="quiz-opt '+(respostas[qi]===i?'sel':'')+'" onclick="responder('+i+',this)">'+String.fromCharCode(65+i)+') '+o+'</button>').join('')+'<div class="quiz-nav"><button class="ghost" onclick="voltarPergunta()" '+(qi===0?'disabled':'')+'>← Anterior</button>'+(qi<N-1?'<button onclick="proximaPergunta()" id="btnProx" '+(respostas[qi]===null?'disabled':'')+'>Próxima →</button>':'<button onclick="concluirTeste()" id="btnFim" '+(respostas[qi]===null?'disabled':'')+'>Concluir teste ✓</button>')+'</div>'}
+function responder(i,el){respostas[qi]=i;document.querySelectorAll(".quiz-opt").forEach(b=>b.classList.remove("sel"));el.classList.add("sel");const b=document.getElementById("btnProx")||document.getElementById("btnFim");if(b)b.disabled=false}
+function proximaPergunta(){if(respostas[qi]===null)return;qi++;mostrarPergunta()}
+function voltarPergunta(){if(qi>0){qi--;mostrarPergunta()}}
+function concluirTeste(){if(respostas.includes(null)){alert("Responda todas as perguntas antes de concluir.");return}let acertos=0;respostas.forEach((r,i)=>{if(r===PERGUNTAS[i].certa)acertos++});const erros=N-acertos;const pctA=Math.round(acertos/N*100);const pctE=100-pctA;sstPost({tipo:"sst-proc-teste",acertos:acertos,total:N,pct:pctA});const msg=pctA===100?"🎉 Parabéns! Você acertou tudo.":pctA>=80?"👍 Muito bom! Revise apenas a(s) questão(ões) com erro.":pctA>=60?"⚠️ Atenção: releia o Código e refaça o teste.":"📖 Releia o Código de Conduta com atenção e tente novamente.";document.getElementById("quizContent").innerHTML='<div style="text-align:right"><button class="close-btn" onclick="fecharTeste()">✕ Fechar</button></div><h2>Resultado do teste</h2><p class="sub">'+PROC+' · '+N+' perguntas</p><div class="quiz-result-num">'+acertos+' de '+N+'</div><p style="text-align:center;margin:0">'+msg+'</p><div class="chart-row"><div class="chart-label"><span>✅ Acertos</span><span>'+acertos+' · '+pctA+'%</span></div><div class="chart-track"><div class="chart-fill fill-ok" style="width:'+pctA+'%">'+(pctA>0?pctA+'%':'')+'</div></div></div><div class="chart-row"><div class="chart-label"><span>❌ Erros</span><span>'+erros+' · '+pctE+'%</span></div><div class="chart-track"><div class="chart-fill fill-erro" style="width:'+pctE+'%">'+(pctE>0?pctE+'%':'')+'</div></div></div><h3 style="color:#142b45;margin-top:20px">Correção</h3>'+PERGUNTAS.map((p,i)=>'<div class="quiz-feedback"><b class="'+(respostas[i]===p.certa?'ok':'no')+'">'+(respostas[i]===p.certa?'✅ Correta':'❌ Errada')+'</b> — '+p.q+'<br>Sua resposta: '+(respostas[i]!==null?p.opts[respostas[i]]:'—')+'<br>'+(respostas[i]!==p.certa?'Resposta certa: <b>'+p.opts[p.certa]+'</b><br>':'')+p.exp+'</div>').join('')+'<div class="quiz-nav"><button class="ghost" onclick="abrirTeste()">↻ Refazer teste</button><button onclick="fecharTeste()">Fechar</button></div>'}
+document.getElementById("quizOverlay").addEventListener("click",e=>{if(e.target.id==="quizOverlay")fecharTeste()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){fecharZoom()}});
+window.addEventListener("message",function(e){if(e.source!==window.parent||!e.data||e.data.tipo!=="sst-proc-init")return;const d=e.data,b=document.getElementById("lidoBtn"),li=document.getElementById("lidoInfo"),tb=document.getElementById("testeBtn"),ti=document.getElementById("testeInfo");if(!b)return;
+if(d.lido){b.classList.add("done");b.disabled=true;li.textContent="Lido em "+d.lido;liberarTeste()}else{b.classList.remove("done");b.disabled=false;li.textContent=d.registrar?"":"Modo consulta: a leitura não é registrada";if(tb)tb.disabled=true;if(ti)ti.textContent="🔒 Clique primeiro em “Lido e compreendido”"}
+if(d.teste&&ti)ti.textContent="Último resultado: "+d.teste.pct+"% de acertos"+(d.lido?" · pode refazer":"")});
+sstPost({tipo:"sst-proc-pronto"});
+</script>
+</body>
+</html>
