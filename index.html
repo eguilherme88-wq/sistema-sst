@@ -7392,10 +7392,10 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
                   const disabled = configuringMaster ? false : !selectedUser;
                   return `
                     <tr class="module-row">
-                      <td style="padding:7px 8px;"><strong>${mod.name}</strong><div class="subitem-note">Marque o acesso do módulo para selecionar o acesso de todos os subitens.</div></td>
-                      <td colspan="4" style="padding:7px 3px;text-align:center;">
-                        <input type="checkbox" class="permission-module-access" data-role="${role}" data-module="${mod.id}" ${moduleAccess?'checked':''} ${disabled?'disabled':''} style="width:14px;height:14px;accent-color:var(--amber);">
-                      </td>
+                      <td style="padding:7px 8px;"><strong>${mod.name}</strong><div class="subitem-note">Marque uma coluna do módulo para aplicá-la a todos os subitens dele.</div></td>
+                      ${['access','create','edit','delete'].map((action,i)=>`<td class="${i===0?'role-separator':''}" style="padding:7px 3px;text-align:center;">
+                        <label style="display:inline-flex;align-items:center;gap:3px;font-size:9px;cursor:${disabled?'not-allowed':'pointer'};"><input type="checkbox" class="permission-module-access" data-role="${role}" data-module="${mod.id}" data-action="${action}" ${action==='access'&&moduleAccess?'checked':''} ${disabled?'disabled':''} style="width:14px;height:14px;accent-color:var(--amber);"> Todos</label>
+                      </td>`).join('')}
                     </tr>
                     ${tabs.map(tab => {
                       const pp = getSubitemActionPermissions(role, tab.id, selectedUser?.id);
@@ -7430,8 +7430,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     });
     root.querySelectorAll('.permission-module-access').forEach(toggle => {
       toggle.addEventListener('change', () => {
-        const role=toggle.dataset.role, modId=toggle.dataset.module;
-        root.querySelectorAll(`.subitem-row[data-module="${modId}"] .permission-subitem-action[data-role="${role}"][data-action="access"]:not(:disabled)`).forEach(cb=>cb.checked=toggle.checked);
+        const role=toggle.dataset.role, modId=toggle.dataset.module, action=toggle.dataset.action||'access';
+        root.querySelectorAll(`.subitem-row[data-module="${modId}"] .permission-subitem-action[data-role="${role}"][data-action="${action}"]:not(:disabled)`).forEach(cb=>cb.checked=toggle.checked);
         syncPermissionHeaders();
       });
     });
@@ -7442,7 +7442,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         toggle.indeterminate=boxes.some(cb=>cb.checked)&&!toggle.checked;
       });
       root.querySelectorAll('.permission-module-access').forEach(toggle=>{
-        const boxes=[...root.querySelectorAll(`.subitem-row[data-module="${toggle.dataset.module}"] .permission-subitem-action[data-role="${toggle.dataset.role}"][data-action="access"]:not(:disabled)`)];
+        const boxes=[...root.querySelectorAll(`.subitem-row[data-module="${toggle.dataset.module}"] .permission-subitem-action[data-role="${toggle.dataset.role}"][data-action="${toggle.dataset.action||'access'}"]:not(:disabled)`)];
         if(boxes.length){ toggle.checked=boxes.every(cb=>cb.checked); toggle.indeterminate=boxes.some(cb=>cb.checked)&&!toggle.checked; }
       });
     };
