@@ -8257,7 +8257,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function procedureLabel(p){ return `${p.codigo} - ${p.titulo}`; }
   // Conteúdo HTML publicado junto com o sistema (pasta procedimentos/). Vale quando o
   // procedimento não tem link próprio no cadastro.
-  const PROC_HTML_PADRAO = { "MES": "procedimentos/MES-Modelo-de-Empresariamento-Solvi.html", "COD-001": "procedimentos/COD-001-Codigo-de-Conduta-Solvi.html" };
+  const PROC_HTML_PADRAO = { "MES": "procedimentos/MES-Modelo-de-Empresariamento-Solvi.html", "COD-001": "procedimentos/COD-001-Codigo-de-Conduta-Solvi.html", "PCO-003": "procedimentos/PCO-003-Anticorrupcao-Solvi.html" };
   function procLinkDe(p){ if(!p) return ""; return String(p.link||"").trim() || PROC_HTML_PADRAO[String(p.codigo||"").trim().toUpperCase()] || ""; }
   function procLinkInterno(link){ try{ const u = new URL(link, window.location.href); return u.origin === window.location.origin && /\.html?$/i.test(u.pathname); }catch(e){ return false; } }
   function procTesteValido(q){
