@@ -9100,7 +9100,10 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   // Calendário de leitura dos procedimentos obrigatórios por função
   //  state.procLeituraPlanos: [{id, employeeId, cargo, token, inicio, porDia, ordem ("avancado"|"basico"|""), ordemMatriz ("local"|"corporativo"|""), diasSemana, pular, n, mask, envios}]
   //   A lista de procedimentos vem da Matriz por Função (obrigatórios do cargo, em ordem de código).
-  //   "mask" guarda quais posições entraram no calendário (os ainda não lidos na criação).
+  //   O calendário traz sempre TODOS os procedimentos do cargo. Só vale a leitura feita pelo
+  //   próprio calendário: pl.lidos {matrixId: data} e pl.testes {matrixId: resultado}.
+  //   Leituras registradas fora do calendário (antes dele ou em outras telas) não contam.
+  //   ("mask" de calendários antigos é ignorado.)
   //  state.procLeiturasPend: leituras confirmadas no portal ainda não incorporadas ao
   //   acompanhamento compacto; o sistema as aplica ao carregar e as remove ao salvar.
   // =====================================================================
@@ -9133,8 +9136,14 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       .filter(m => { const k = roleMatrixEntryCode(m); if(vistos.has(k)) return false; vistos.add(k); return true; });
   }
   const plLidoEm = (empId, m) => { const r = roleComplianceRecord(empId, m.id); return r?.realizado ? (r.dataRealizacao || "—") : ""; };
-  function plMaskEncode(bits){ const bytes = new Uint8Array(Math.ceil(bits.length/8)); bits.forEach((b,i) => { if(b) bytes[i>>3] |= 1 << (i&7); }); let s = ""; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s); }
-  function plMaskHas(mask, i){ if(!mask) return true; try{ const b = atob(mask); return !!(b.charCodeAt(i>>3) & (1 << (i&7))); }catch(e){ return true; } }
+  // Registra no próprio calendário a leitura ("Li e compreendi") e o resultado do teste.
+  function plMarcar(pl, act){
+    if(!pl || !act || !act.m) return;
+    if(!pl.lidos || typeof pl.lidos !== "object") pl.lidos = {};
+    if(!pl.lidos[act.m]) pl.lidos[act.m] = String(act.d || plHoje()).slice(0,10);
+    const q = act.q ? procTesteValido(act.q) : null;
+    if(q){ if(!pl.testes || typeof pl.testes !== "object") pl.testes = {}; pl.testes[act.m] = q; }
+  }
   function plDatas(pl, qtd){
     const out = [], dias = new Set((pl.diasSemana&&pl.diasSemana.length)?pl.diasSemana:[1,2,3,4,5]), pular = new Set(pl.pular||[]);
     const d = new Date(`${pl.inicio}T00:00:00`); let guarda = 0;
@@ -9143,9 +9152,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   // Agenda do plano: [{m, data, lido}]
   function plAgenda(pl){
-    const procs = plProcsDoCargo(pl.cargo, pl.ordem, pl.ordemMatriz, pl.espec || "", !!pl.brig), lista = procs.filter((m,i) => plMaskHas(pl.mask, i)), por = Math.max(1, Number(pl.porDia)||2);
+    const procs = plProcsDoCargo(pl.cargo, pl.ordem, pl.ordemMatriz, pl.espec || "", !!pl.brig), lista = procs, por = Math.max(1, Number(pl.porDia)||2);
     const datas = plDatas(pl, Math.ceil(lista.length/por));
-    return lista.map((m,i) => ({ m, data: datas[Math.floor(i/por)] || "", lido: plLidoEm(pl.employeeId, m), teste: roleComplianceRecord(pl.employeeId, m.id)?.teste || null }));
+    return lista.map((m,i) => ({ m, data: datas[Math.floor(i/por)] || "", lido: (pl.lidos && pl.lidos[m.id]) || "", teste: (pl.testes && pl.testes[m.id]) || null }));
   }
   function plResumo(pl){
     const ag = plAgenda(pl), hoje = plHoje(), lidos = ag.filter(x => x.lido).length, atras = ag.filter(x => !x.lido && x.data && x.data < hoje).length;
@@ -9155,10 +9164,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   const plLink = token => `${window.location.href.split("#")[0].split("?")[0]}?leituraProc=1&t=${encodeURIComponent(token)}`;
   function isProcLeituraPortalMode(){ return new URLSearchParams(window.location.search).get("leituraProc") === "1"; }
   function plCriarPlano(emp, cfg){
-    const procs = plProcsDoCargo(emp.cargo, cfg.ordem, cfg.ordemMatriz, emp.especificacao, ehBrigadista(emp)), bits = procs.map(m => cfg.incluirLidos || !plLidoEm(emp.id, m));
+    const procs = plProcsDoCargo(emp.cargo, cfg.ordem, cfg.ordemMatriz, emp.especificacao, ehBrigadista(emp)), lidosAnt = {}, testesAnt = {};
     const antigo = plPlanoDe(emp.id);
+    // Refazer mantém o que já foi lido/testado pelo calendário (dos procedimentos que continuam no cargo).
+    procs.forEach(m => { if(antigo?.lidos?.[m.id]) lidosAnt[m.id] = antigo.lidos[m.id]; if(antigo?.testes?.[m.id]) testesAnt[m.id] = antigo.testes[m.id]; });
     const pl = { id: antigo?.id || uid("plp"), employeeId: emp.id, cargo: String(emp.cargo||"").trim(), token: antigo?.token || Array.from(cipaRandomBytes(18), b => b.toString(16).padStart(2,"0")).join(""),
-      inicio: cfg.inicio, porDia: cfg.porDia, ...(String(emp.especificacao||"").trim() ? { espec: String(emp.especificacao).trim() } : {}), ...(ehBrigadista(emp) ? { brig: true } : {}), ordem: cfg.ordem || "", ordemMatriz: cfg.ordemMatriz || "", diasSemana: cfg.diasSemana, pular: cfg.pular, n: procs.length, mask: bits.every(Boolean) ? "" : plMaskEncode(bits),
+      inicio: cfg.inicio, porDia: cfg.porDia, ...(String(emp.especificacao||"").trim() ? { espec: String(emp.especificacao).trim() } : {}), ...(ehBrigadista(emp) ? { brig: true } : {}), ordem: cfg.ordem || "", ordemMatriz: cfg.ordemMatriz || "", diasSemana: cfg.diasSemana, pular: cfg.pular, n: procs.length, lidos: lidosAnt, testes: testesAnt,
       criadoEm: new Date().toISOString(), criadoPor: currentUser?.name || "", envios: antigo?.envios || [] };
     state.procLeituraPlanos = (state.procLeituraPlanos||[]).filter(p => p.employeeId !== emp.id).concat(pl);
     return pl;
@@ -9289,23 +9300,22 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const um = emps.length === 1 ? emps[0] : null, base = um && plPlanoDe(um.id) || {}, auto = tercAutoOk();
     const amanha = (() => { const d = new Date(); d.setDate(d.getDate()+1); return plIso(d); })();
     openModal(`<h3>📅 ${um?`Calendário de leitura · ${E(um.nome)}`:`Gerar calendários · ${emps.length} funcionário(s)`}</h3>
-      <div class="sub" style="margin-bottom:10px">${um?`Função <b>${E(um.cargo)}</b> · ${plProcsDoCargo(um.cargo, "", "", um.especificacao, ehBrigadista(um)).length} procedimento(s) obrigatório(s), ${plProcsDoCargo(um.cargo, "", "", um.especificacao, ehBrigadista(um)).filter(m=>plLidoEm(um.id,m)).length} já lido(s).`:`Será criado um calendário para cada funcionário filtrado, com os procedimentos obrigatórios da função de cada um. Calendários existentes serão refeitos.`}</div>
+      <div class="sub" style="margin-bottom:10px">${um?`Função <b>${E(um.cargo)}</b> · ${plProcsDoCargo(um.cargo, "", "", um.especificacao, ehBrigadista(um)).length} procedimento(s) obrigatório(s), ${(() => { const a = plPlanoDe(um.id); return a ? plProcsDoCargo(um.cargo, "", "", um.especificacao, ehBrigadista(um)).filter(m => a.lidos && a.lidos[m.id]).length : 0; })()} já lido(s) pelo calendário. Todos entram no calendário; só conta a leitura feita por ele.`:`Será criado um calendário para cada funcionário filtrado, com os procedimentos obrigatórios da função de cada um. Calendários existentes serão refeitos.`}</div>
       <form id="pl-form">
         <div class="field-row"><div class="field"><label>Início das leituras *</label><input type="date" name="inicio" required value="${E(base.inicio||amanha)}"></div><div class="field"><label>Procedimentos por dia *</label><input type="number" name="porDia" min="1" max="20" required value="${E(base.porDia||2)}"></div></div>
         <div class="field-row"><div class="field"><label>Começar pelos procedimentos *</label><select name="ordemMatriz">${[["local","Locais primeiro (JV)"],["corporativo","Corporativos primeiro"],["","Sem prioridade (local e corporativo juntos)"]].map(([v,l])=>`<option value="${v}" ${(base.ordemMatriz||"")===v?"selected":""}>${l}</option>`).join("")}</select></div>
         <div class="field"><label>Começar a leitura pelos *</label><select name="ordem">${[["avancado","Avançados primeiro"],["basico","Básicos primeiro"],["","Ordem do código (sem prioridade de nível)"]].map(([v,l])=>`<option value="${v}" ${(base.ordem||"")===v?"selected":""}>${l}</option>`).join("")}</select></div></div>
         <div class="field"><label>Dias da semana com leitura *</label><div style="display:flex;gap:14px;flex-wrap:wrap">${PL_DIAS.map((l,i)=>`<label style="display:flex;gap:6px;align-items:center;font-weight:400;margin:0"><input type="checkbox" name="dias" value="${i}" style="width:auto" ${(base.diasSemana||[1,2,3,4,5]).includes(i)?"checked":""}> ${l}</label>`).join("")}</div></div>
         <div class="field"><label>Datas sem leitura (feriados, férias...)</label><input name="pular" value="${E((base.pular||[]).map(fmtDate).join(", "))}" placeholder="Ex.: 25/12/2026, 01/01/2027"></div>
-        <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0 8px"><input type="checkbox" name="incluirLidos" style="width:auto"> Incluir também os procedimentos já lidos (releitura)</label>
         ${auto?`<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:0 0 8px"><input type="checkbox" name="enviar" style="width:auto" checked> Enviar o link por e-mail ao funcionário depois de gerar</label>`:""}
         <div class="note" id="pl-prev"></div>
         <div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Cancelar</button><button class="btn">📅 Gerar calendário${emps.length>1?"s":""}</button></div>
       </form>`, ov => {
       const f = ov.querySelector("#pl-form");
-      const ler = () => { const fd = new FormData(f); return { inicio: String(fd.get("inicio")||""), porDia: Math.max(1, Number(fd.get("porDia"))||2), ordem: String(fd.get("ordem")||""), ordemMatriz: String(fd.get("ordemMatriz")||""), diasSemana: fd.getAll("dias").map(Number), incluirLidos: !!fd.get("incluirLidos"), enviar: !!fd.get("enviar"),
+      const ler = () => { const fd = new FormData(f); return { inicio: String(fd.get("inicio")||""), porDia: Math.max(1, Number(fd.get("porDia"))||2), ordem: String(fd.get("ordem")||""), ordemMatriz: String(fd.get("ordemMatriz")||""), diasSemana: fd.getAll("dias").map(Number), enviar: !!fd.get("enviar"),
         pular: String(fd.get("pular")||"").split(/[,;\s]+/).map(x => { const m = x.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : ""; }).filter(Boolean) }; };
       const prev = () => { const c = ler(); if(!c.inicio || !c.diasSemana.length){ ov.querySelector("#pl-prev").textContent = "Escolha o início e ao menos um dia da semana."; return; }
-        const ex = um || emps[0], qtd = plProcsDoCargo(ex.cargo, "", "", ex.especificacao, ehBrigadista(ex)).filter(m => c.incluirLidos || !plLidoEm(ex.id, m)).length, dias = Math.ceil(qtd / c.porDia), datas = plDatas({ ...c }, dias);
+        const ex = um || emps[0], qtd = plProcsDoCargo(ex.cargo, "", "", ex.especificacao, ehBrigadista(ex)).length, dias = Math.ceil(qtd / c.porDia), datas = plDatas({ ...c }, dias);
         ov.querySelector("#pl-prev").innerHTML = `${um?"":`Exemplo (${E(ex.nome)}): `}<b>${qtd}</b> procedimento(s) → <b>${dias}</b> dia(s) de leitura, de <b>${fmtDate(c.inicio)}</b> a <b>${fmtDate(datas[datas.length-1]||c.inicio)}</b>.`; };
       f.addEventListener("input", prev); f.addEventListener("change", prev); prev();
       f.addEventListener("submit", async e => { e.preventDefault(); const c = ler(); if(!c.diasSemana.length){ alert("Escolha ao menos um dia da semana."); return; }
@@ -9362,6 +9372,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function plApplyLeitura(st, act){
     const pl = (st.procLeituraPlanos||[]).find(p => p.token && p.token === act.token); if(!pl) throw new Error("Link inválido. Peça um novo link à Segurança do Trabalho.");
     if(!Array.isArray(st.procLeiturasPend)) st.procLeiturasPend = [];
+    plMarcar(pl, act);
     if(act.q){
       const q = procTesteValido(act.q); if(!q) throw new Error("Resultado do teste inválido.");
       st.procLeiturasPend = st.procLeiturasPend.filter(p => !(p.e === pl.employeeId && p.m === act.m && p.q));
@@ -9381,8 +9392,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     tela(`<div id="pl-head">${head()}</div><div class="mobile-card" id="pl-host"></div><p class="sub" style="font-size:12px;text-align:center;margin-top:10px">Ao clicar em "Li e compreendi" você declara que leu o procedimento e compreendeu o seu conteúdo. A leitura fica registrada com data.</p>`);
     const registrar = async act => {
       state.procLeiturasPend = [{ e: pl.employeeId, m: act.m, d: act.d, at: act.at, ...(act.q ? { q: act.q } : {}) }];
-      if(window.firestoreProcLeitura){ await window.firestoreProcLeitura(act); plAplicarPendentes(); }
-      else { plAplicarPendentes(); await saveState(); }
+      if(window.firestoreProcLeitura){ await window.firestoreProcLeitura(act); plMarcar(pl, act); plAplicarPendentes(); }
+      else { plMarcar(pl, act); plAplicarPendentes(); await saveState(); }
       app.querySelector("#pl-head").innerHTML = head();
     };
     plMontarCalendario(app.querySelector("#pl-host"), pl, true,
@@ -22669,6 +22680,11 @@ function renderPcmsoDash(root){
     try{
       const apl = new Set(mine.__procAplicadas || []);
       mine.procLeiturasPend = (fresh.procLeiturasPend||[]).filter(p => !apl.has(`${p.e}|${p.m}|${p.at}`));
+      // Leituras/testes feitos no portal do calendário enquanto este sistema estava aberto.
+      const fp = new Map((fresh.procLeituraPlanos||[]).map(p => [p.id, p]));
+      (mine.procLeituraPlanos||[]).forEach(p => { const f = fp.get(p.id); if(!f || f.token !== p.token) return;
+        Object.entries(f.lidos||{}).forEach(([k,v]) => { if(!(p.lidos ||= {})[k]) p.lidos[k] = v; });
+        Object.entries(f.testes||{}).forEach(([k,v]) => { const t = (p.testes ||= {})[k]; if(!t || String(v?.em||"") > String(t.em||"")) p.testes[k] = v; }); });
       delete mine.__procAplicadas;
     }catch(e){ console.warn("Mescla das leituras não aplicada:", e); }
     return mine;
