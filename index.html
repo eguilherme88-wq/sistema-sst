@@ -9108,7 +9108,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         <button type="button" class="btn secondary" id="rm-remove-selected" style="margin-left:auto;" disabled>🗑️ Remover selecionados</button>
       </div>` : ''}
       <table>
-        <thead><tr>${allowActions?'<th style="width:44px"><input type="checkbox" id="rm-sel-all" title="Selecionar todos os cargos listados" style="width:auto;cursor:pointer"></th>':''}<th>Cargo / Função</th><th>Funcionários vinculados</th><th>Procedimentos local</th><th>Procedimentos corporativos</th><th>Procedimentos</th>${allowActions?'<th>Ações</th>':''}</tr></thead>
+        <thead><tr>${allowActions?'<th style="width:44px"><input type="checkbox" id="rm-sel-all" title="Selecionar todos os cargos listados" style="width:auto;cursor:pointer"></th>':''}<th>Cargo / Função</th><th>Funcionários vinculados</th><th>Procedimentos local</th><th>Procedimentos corporativos</th><th>Procedimentos</th></tr></thead>
         <tbody>
           ${cargos.map(cargo=>{
             const total = totais.get(cargo) || 0;
@@ -9120,7 +9120,6 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
               <td>${linkMatriz(cargo, totLocal.get(cargo) || 0, 'local')}</td>
               <td>${linkMatriz(cargo, totCorp.get(cargo) || 0, 'corporativo')}</td>
               <td><button type="button" class="btn secondary" data-view-role-procedures="${encodeURIComponent(cargo)}" title="${total} procedimento${total === 1 ? '' : 's'} no total">👁️ Ver procedimentos</button></td>
-              ${allowActions?`<td><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn secondary" data-edit-role-cargo="${encodeURIComponent(cargo)}">✏️ Editar</button></div></td>`:''}
             </tr>
           `;}).join("")}
         </tbody>
