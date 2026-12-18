@@ -9162,10 +9162,18 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     return out;
   }
   // Agenda do plano: [{m, data, lido}]
+  // O sistema troca os calendários pela versão do banco a cada sincronização (a cada 2 min).
+  // Telas abertas guardam o objeto antigo: sempre ler e gravar no calendário atual.
+  function plAtual(pl){ return (pl && (state.procLeituraPlanos||[]).find(p => p.id === pl.id && p.token === pl.token)) || pl; }
   function plAgenda(pl){
+    pl = plAtual(pl);
     const procs = plProcsDoCargo(pl.cargo, pl.ordem, pl.ordemMatriz, pl.espec || "", !!pl.brig), lista = procs, por = Math.max(1, Number(pl.porDia)||2);
     const datas = plDatas(pl, Math.ceil(lista.length/por));
-    return lista.map((m,i) => { const lido = (pl.lidos && pl.lidos[m.id]) || "", teste = (pl.testes && pl.testes[m.id]) || null, temTeste = plTemTeste(m);
+    return lista.map((m,i) => { const lido = (pl.lidos && pl.lidos[m.id]) || "", temTeste = plTemTeste(m);
+      // Teste feito depois da leitura no calendário que não chegou ao calendário (versão anterior
+      // do sistema): recupera do acompanhamento da Matriz.
+      let teste = (pl.testes && pl.testes[m.id]) || null;
+      if(!teste && lido && lido !== "—"){ const t = roleComplianceRecord(pl.employeeId, m.id)?.teste; if(t && String(t.em||"").slice(0,10) >= lido) teste = t; }
       // Concluído: leu e, quando o procedimento tem teste, acertou 70% ou mais.
       return { m, data: datas[Math.floor(i/por)] || "", lido, teste, temTeste, ok: !!lido && (!temTeste || plAprovado(teste)) }; });
   }
@@ -9342,6 +9350,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   }
   // ---------- Calendário (sistema e portal) ----------
   function plCalendarioHtml(pl, mesRef, diaSel, editavel){
+    pl = plAtual(pl);
     const E = empEsc, r = plResumo(pl), hoje = plHoje(), porData = {};
     r.ag.forEach(x => { if(x.data) (porData[x.data] ||= []).push(x); });
     const [ay, am] = mesRef.split("-").map(Number), prim = new Date(ay, am-1, 1), ultDia = new Date(ay, am, 0).getDate();
@@ -9387,12 +9396,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     // Quem pode editar o calendário registra a leitura e o teste aqui também (ex.: leitura
     // feita junto com o funcionário). Fica gravado quem registrou.
     const ed = checkPermission("Administrador");
-    const sub = () => { const r = plResumo(pl); return `${r.lidos}/${r.total} concluídos · ${r.atras} atrasado(s) · de ${fmtDate(pl.inicio)} a ${fmtDate(r.fim)}${ed ? "" : " · modo consulta"}`; };
+    const sub = () => { const r = plResumo(pl); return `${r.lidos}/${r.total} concluídos · ${r.atras} atrasado(s) · de ${fmtDate(plAtual(pl).inicio)} a ${fmtDate(r.fim)}${ed ? "" : " · modo consulta"}`; };
     openModal(`<h3>📅 ${empEsc(emp.nome)} · ${empEsc(pl.cargo)}</h3><div class="sub" id="pl-ver-sub" style="margin-bottom:10px">${sub()}</div><div id="pl-ver-host"></div><div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Fechar</button></div>`,
       ov => { accModalGuard(ov, "860px");
         const registrar = async act => {
           act.por = currentUser?.name || "Sistema";
-          plMarcar(pl, act);
+          plMarcar(plAtual(pl), act);
           if(act.concluido !== false){ state.procLeiturasPend = [{ e: pl.employeeId, m: act.m, d: act.d, at: act.at, ...(act.q ? { q: act.q } : {}) }]; plAplicarPendentes(); }
           await saveState();
           const s2 = ov.querySelector("#pl-ver-sub"); if(s2) s2.textContent = sub();
@@ -9428,8 +9437,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     tela(`<div id="pl-head">${head()}</div><div class="mobile-card" id="pl-host"></div><p class="sub" style="font-size:12px;text-align:center;margin-top:10px">Ao clicar em "Li e compreendi" você declara que leu o procedimento e compreendeu o seu conteúdo. A leitura fica registrada com data.</p>`);
     const registrar = async act => {
       state.procLeiturasPend = act.concluido === false ? [] : [{ e: pl.employeeId, m: act.m, d: act.d, at: act.at, ...(act.q ? { q: act.q } : {}) }];
-      if(window.firestoreProcLeitura){ await window.firestoreProcLeitura(act); plMarcar(pl, act); plAplicarPendentes(); }
-      else { plMarcar(pl, act); plAplicarPendentes(); await saveState(); }
+      if(window.firestoreProcLeitura){ await window.firestoreProcLeitura(act); plMarcar(plAtual(pl), act); plAplicarPendentes(); }
+      else { plMarcar(plAtual(pl), act); plAplicarPendentes(); await saveState(); }
       app.querySelector("#pl-head").innerHTML = head();
     };
     plMontarCalendario(app.querySelector("#pl-host"), pl, true,
