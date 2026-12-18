@@ -9150,7 +9150,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function plMarcar(pl, act){
     if(!pl || !act || !act.m) return;
     if(!pl.lidos || typeof pl.lidos !== "object") pl.lidos = {};
-    if(!pl.lidos[act.m]) pl.lidos[act.m] = String(act.d || plHoje()).slice(0,10);
+    if(!pl.lidos[act.m]){ pl.lidos[act.m] = String(act.d || plHoje()).slice(0,10); if(act.por){ if(!pl.regPor || typeof pl.regPor !== "object") pl.regPor = {}; pl.regPor[act.m] = String(act.por).slice(0,80); } }
     const q = act.q ? procTesteValido(act.q) : null;
     if(q){ if(!pl.testes || typeof pl.testes !== "object") pl.testes = {}; const ant = pl.testes[act.m];
       if(!(plAprovado(ant) && !plAprovado(q))) pl.testes[act.m] = q; }
@@ -9367,7 +9367,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
               + (editavel ? `<button type="button" class="btn" data-pl-abrir="${E(x.m.id)}">📝 ${x.teste ? "Refazer o teste" : "Fazer o teste"}</button>` : "")
               + `<small style="color:var(--red);max-width:260px;text-align:right">Só será concluído com teste igual ou maior que ${PL_NOTA_MIN}%.</small>`;
             if(editavel) return x.temTeste ? `<button type="button" class="btn" data-pl-abrir="${E(x.m.id)}">📄 Ler o procedimento e fazer o teste</button>` : `<button type="button" class="btn" data-pl-ler="${E(x.m.id)}">✅ Li e compreendi</button>`;
-            return accPill(atr ? "bad" : "warn", atr ? "Atrasado" : "A ler"); })()}${tst}</div></div>`; }).join(""):'<div class="sub">Nenhuma leitura neste dia.</div>'}`;
+            return accPill(atr ? "bad" : "warn", atr ? "Atrasado" : "A ler"); })()}${tst}${x.lido && pl.regPor && pl.regPor[x.m.id] ? `<small style="color:var(--ink-dim)">Registrado no sistema por ${E(pl.regPor[x.m.id])}</small>` : ""}</div></div>`; }).join(""):'<div class="sub">Nenhuma leitura neste dia.</div>'}`;
   }
   function plDiaInicial(pl){ const r = plResumo(pl), hoje = plHoje(); const datas = [...new Set(r.ag.map(x => x.data).filter(Boolean))]; return datas.find(d => d === hoje) || r.ag.find(x => !x.ok && x.data)?.data || datas[datas.length-1] || hoje; }
   function plMontarCalendario(host, pl, editavel, onLer, onTeste){
@@ -9383,9 +9383,23 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     draw();
   }
   function openPlVer(empId){
-    const emp = (state.employees||[]).find(e => e.id === empId), pl = plPlanoDe(empId); if(!emp || !pl) return; const r = plResumo(pl);
-    openModal(`<h3>📅 ${empEsc(emp.nome)} · ${empEsc(pl.cargo)}</h3><div class="sub" style="margin-bottom:10px">${r.lidos}/${r.total} lidos · ${r.atras} atrasado(s) · de ${fmtDate(pl.inicio)} a ${fmtDate(r.fim)}</div><div id="pl-ver-host"></div><div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Fechar</button></div>`,
-      ov => { accModalGuard(ov, "860px"); plMontarCalendario(ov.querySelector("#pl-ver-host"), pl, false); });
+    const emp = (state.employees||[]).find(e => e.id === empId), pl = plPlanoDe(empId); if(!emp || !pl) return;
+    // Quem pode editar o calendário registra a leitura e o teste aqui também (ex.: leitura
+    // feita junto com o funcionário). Fica gravado quem registrou.
+    const ed = checkPermission("Administrador");
+    const sub = () => { const r = plResumo(pl); return `${r.lidos}/${r.total} concluídos · ${r.atras} atrasado(s) · de ${fmtDate(pl.inicio)} a ${fmtDate(r.fim)}${ed ? "" : " · modo consulta"}`; };
+    openModal(`<h3>📅 ${empEsc(emp.nome)} · ${empEsc(pl.cargo)}</h3><div class="sub" id="pl-ver-sub" style="margin-bottom:10px">${sub()}</div><div id="pl-ver-host"></div><div class="modal-actions"><button type="button" class="btn secondary" onclick="window.closeModal()">Fechar</button></div>`,
+      ov => { accModalGuard(ov, "860px");
+        const registrar = async act => {
+          act.por = currentUser?.name || "Sistema";
+          plMarcar(pl, act);
+          if(act.concluido !== false){ state.procLeiturasPend = [{ e: pl.employeeId, m: act.m, d: act.d, at: act.at, ...(act.q ? { q: act.q } : {}) }]; plAplicarPendentes(); }
+          await saveState();
+          const s2 = ov.querySelector("#pl-ver-sub"); if(s2) s2.textContent = sub();
+        };
+        plMontarCalendario(ov.querySelector("#pl-ver-host"), pl, ed,
+          ed ? mId => { const x = plAgenda(pl).find(y => y.m.id === mId); return registrar({ m: mId, d: plHoje(), at: new Date().toISOString(), concluido: !(x && x.temTeste) }); } : null,
+          ed ? (mId, q) => registrar({ m: mId, d: plHoje(), at: new Date().toISOString(), q, concluido: plAprovado(q) }) : null); });
   }
   // ---------- Portal do funcionário ----------
   function plApplyLeitura(st, act){
@@ -22706,6 +22720,7 @@ function renderPcmsoDash(root){
       const fp = new Map((fresh.procLeituraPlanos||[]).map(p => [p.id, p]));
       (mine.procLeituraPlanos||[]).forEach(p => { const f = fp.get(p.id); if(!f || f.token !== p.token) return;
         Object.entries(f.lidos||{}).forEach(([k,v]) => { if(!(p.lidos ||= {})[k]) p.lidos[k] = v; });
+        Object.entries(f.regPor||{}).forEach(([k,v]) => { if(!(p.regPor ||= {})[k]) p.regPor[k] = v; });
         Object.entries(f.testes||{}).forEach(([k,v]) => { const t = (p.testes ||= {})[k]; if(!t || String(v?.em||"") > String(t.em||"")) p.testes[k] = v; }); });
       delete mine.__procAplicadas;
     }catch(e){ console.warn("Mescla das leituras não aplicada:", e); }
