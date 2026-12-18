@@ -147,6 +147,9 @@ p{margin:8px 0}
 .chart-row{margin:14px 0}.chart-label{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:5px}.chart-track{height:26px;background:#edf2f6;border-radius:99px;overflow:hidden}.chart-fill{height:100%;display:flex;align-items:center;justify-content:flex-end;padding-right:10px;color:#fff;font-size:12px;font-weight:800;transition:width .6s}.fill-ok{background:#168b83}.fill-erro{background:#c0392b}
 .quiz-result-num{font-size:42px;font-weight:800;color:#142b45;text-align:center;margin:6px 0}.quiz-feedback{font-size:13px;background:#f5f8fb;border:1px solid #e5ebf0;border-radius:9px;padding:10px 12px;margin:8px 0}.quiz-feedback b.ok{color:#168b83}.quiz-feedback b.no{color:#c0392b}
 @media print{.left-toggle,.quiz-overlay{display:none!important}}
+/* Leitura e teste só existem dentro do Calendário de Leitura (o sistema avisa com registrar=true). */
+body:not(.sst-reg) .reg-only{display:none!important}body.sst-reg .consulta-tag{display:none!important}
+.consulta-tag{align-self:center;background:#ffffff1f;border:1px solid #ffffff55;color:#fff;border-radius:9px;padding:9px 14px;font-size:13px;font-weight:700}
 </style>
 </head>
 <body>
@@ -158,8 +161,9 @@ p{margin:8px 0}
    <div class="subtitle">Visualização lado a lado: conteúdo original e versão resumida para consulta rápida</div>
   </div>
   <div class="actions">
-   <div><button class="lido-btn" id="lidoBtn" onclick="marcarLido()">✓ Lido e compreendido</button><div class="lido-info" id="lidoInfo"></div></div>
-   <div><button class="teste-btn" id="testeBtn" onclick="abrirTeste()" disabled>📝 Fazer teste</button><div class="teste-info" id="testeInfo">🔒 Clique primeiro em “Lido e compreendido”</div></div>
+   <div class="consulta-tag" title="A confirmação de leitura e o teste ficam disponíveis no Calendário de Leitura">📖 Modo consulta</div>
+<div class="reg-only"><button class="lido-btn" id="lidoBtn" onclick="marcarLido()">✓ Lido e compreendido</button><div class="lido-info" id="lidoInfo"></div></div>
+   <div class="reg-only"><button class="teste-btn" id="testeBtn" onclick="abrirTeste()" disabled>📝 Fazer teste</button><div class="teste-info" id="testeInfo">🔒 Clique primeiro em “Lido e compreendido”</div></div>
    <button class="fs-btn" id="fsBtn" onclick="alternarTelaCheia()" title="Tela cheia (F11 / Esc para sair)">⛶ Tela cheia</button>
   </div>
  </div>
@@ -291,7 +295,7 @@ function atualizarBotaoTelaCheia(){const ativo=!!(document.fullscreenElement||do
 document.addEventListener("fullscreenchange",atualizarBotaoTelaCheia);document.addEventListener("webkitfullscreenchange",atualizarBotaoTelaCheia);
 const SST_EMB=(function(){try{return window.parent!==window}catch(e){return true}})();function sstPost(m){try{if(SST_EMB)window.parent.postMessage(m,"*")}catch(e){}}
 function liberarTeste(){const tb=document.getElementById("testeBtn");if(tb)tb.disabled=false;const ti=document.getElementById("testeInfo");if(ti)ti.textContent="✓ Liberado — bom teste!"}
-function marcarLido(){const d=new Date();const txt="Confirmado em "+d.toLocaleDateString("pt-BR")+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});if(SST_EMB)sstPost({tipo:"sst-proc-lido"});else{try{localStorage.setItem("proc-MES-lido",txt)}catch(e){}}const b=document.getElementById("lidoBtn");b.textContent="✓ Lido e compreendido";b.classList.add("done");b.disabled=true;document.getElementById("lidoInfo").textContent=txt;liberarTeste()}
+function marcarLido(){if(!document.body.classList.contains("sst-reg"))return;const d=new Date();const txt="Confirmado em "+d.toLocaleDateString("pt-BR")+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});if(SST_EMB)sstPost({tipo:"sst-proc-lido"});else{try{localStorage.setItem("proc-MES-lido",txt)}catch(e){}}const b=document.getElementById("lidoBtn");b.textContent="✓ Lido e compreendido";b.classList.add("done");b.disabled=true;document.getElementById("lidoInfo").textContent=txt;liberarTeste()}
 if(!SST_EMB)try{const s=localStorage.getItem("proc-MES-lido");if(s){const b=document.getElementById("lidoBtn");b.classList.add("done");b.disabled=true;document.getElementById("lidoInfo").textContent=s;liberarTeste()}}catch(e){}
 const PERGUNTAS=[
 {q:"1. Qual é a frequência do DDE dos funcionários?",opts:["Diariamente, de forma individual por setor","Somente às quartas-feiras","Uma vez por mês","Somente quando houver treinamento"],certa:0,exp:"O DDE dos funcionários é realizado diariamente, de forma individual por setor."},
@@ -301,7 +305,7 @@ const PERGUNTAS=[
 ];
 const NOTA_MIN=70;
 let qi=0, respostas=[];
-function abrirTeste(){if(document.getElementById("lidoBtn") && !document.getElementById("lidoBtn").disabled){alert("Clique primeiro no botão \u201cLido e compreendido\u201d para liberar o teste.");return}qi=0;respostas=Array(4).fill(null);document.getElementById("quizOverlay").classList.add("open");mostrarPergunta()}
+function abrirTeste(){if(!document.body.classList.contains("sst-reg"))return;if(document.getElementById("lidoBtn") && !document.getElementById("lidoBtn").disabled){alert("Clique primeiro no botão \u201cLido e compreendido\u201d para liberar o teste.");return}qi=0;respostas=Array(4).fill(null);document.getElementById("quizOverlay").classList.add("open");mostrarPergunta()}
 function fecharTeste(){document.getElementById("quizOverlay").classList.remove("open")}
 function mostrarPergunta(){const p=PERGUNTAS[qi];document.getElementById("quizContent").innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><h2>Teste de compreensão</h2><button onclick="fecharTeste()" style="background:#eaf0f5;color:#263445;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:700">✕ Fechar</button></div><p class="sub">Pergunta '+(qi+1)+' de 4 · Procedimento JV.GS.06.01 – DDE · aprovação com '+NOTA_MIN+'% ou mais</p><div class="quiz-progress"><div style="width:'+((qi+1)/4*100)+'%"></div></div><h3 style="color:#142b45;margin:0 0 10px">'+p.q+'</h3>'+p.opts.map((o,i)=>'<button class="quiz-opt '+(respostas[qi]===i?'sel':'')+'" onclick="responder('+i+',this)">'+String.fromCharCode(65+i)+') '+o+'</button>').join('')+'<div class="quiz-nav"><button class="ghost" onclick="voltarPergunta()" '+(qi===0?'disabled':'')+'>← Anterior</button>'+(qi<3?'<button onclick="proximaPergunta()" id="btnProx" '+(respostas[qi]===null?'disabled':'')+'>Próxima →</button>':'<button onclick="concluirTeste()" id="btnFim" '+(respostas[qi]===null?'disabled':'')+'>Concluir teste ✓</button>')+'</div>'}
 function responder(i,el){respostas[qi]=i;document.querySelectorAll(".quiz-opt").forEach(b=>b.classList.remove("sel"));el.classList.add("sel");const b=document.getElementById("btnProx")||document.getElementById("btnFim");if(b)b.disabled=false}
@@ -314,7 +318,7 @@ function fecharInfografico(){document.getElementById("igOverlay").classList.remo
 function imprimirInfografico(){document.body.classList.add("printing-ig");window.print();setTimeout(()=>document.body.classList.remove("printing-ig"),500)}
 document.getElementById("igOverlay").addEventListener("click",e=>{if(e.target.id==="igOverlay")fecharInfografico()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")fecharInfografico()});
-window.addEventListener("message",function(e){if(e.source!==window.parent||!e.data||e.data.tipo!=="sst-proc-init")return;const d=e.data,b=document.getElementById("lidoBtn"),li=document.getElementById("lidoInfo"),tb=document.getElementById("testeBtn"),ti=document.getElementById("testeInfo");if(!b)return;
+window.addEventListener("message",function(e){if(e.source!==window.parent||!e.data||e.data.tipo!=="sst-proc-init")return;document.body.classList.toggle("sst-reg",!!e.data.registrar);if(!e.data.registrar){fecharTeste();return}const d=e.data,b=document.getElementById("lidoBtn"),li=document.getElementById("lidoInfo"),tb=document.getElementById("testeBtn"),ti=document.getElementById("testeInfo");if(!b)return;
 if(d.lido){b.classList.add("done");b.disabled=true;li.textContent="Lido em "+d.lido;liberarTeste()}else{b.classList.remove("done");b.disabled=false;li.textContent=d.registrar?"":"Modo consulta: a leitura não é registrada";if(tb)tb.disabled=true;if(ti)ti.textContent="🔒 Clique primeiro em “Lido e compreendido”"}
 if(d.teste&&ti)ti.textContent=d.teste.pct>=NOTA_MIN?"✓ Teste concluído com "+d.teste.pct+"%"+(d.lido?" · pode refazer":""):"↻ Refaça o teste: mínimo "+NOTA_MIN+"% (último: "+d.teste.pct+"%)"});
 sstPost({tipo:"sst-proc-pronto"});

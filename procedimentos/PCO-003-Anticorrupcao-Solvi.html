@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PCO-003 | Política Anticorrupção Solví</title>
+<style>
+:root{--navy:#142b45;--blue:#1e5b86;--teal:#168b83;--ink:#263445;--muted:#667789;--line:#dce4eb;--bg:#edf2f6;--soft:#f5f8fb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--ink);line-height:1.55}
+.topbar{background:linear-gradient(115deg,#10253d,#1d5275);color:#fff;padding:22px 30px;box-shadow:0 4px 18px #142b4526}
+.top-inner{max-width:1600px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:20px}
+.kicker{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#b8d6e7;font-weight:700}
+h1{font-size:clamp(21px,3vw,30px);margin:5px 0 3px;line-height:1.2}
+.subtitle{color:#d7e5ee;font-size:13px}
+.actions{display:flex;gap:9px;flex-wrap:wrap}
+button{border:1px solid #ffffff55;background:#ffffff16;color:#fff;padding:10px 14px;border-radius:9px;font-weight:650;cursor:pointer}
+button:hover{background:#ffffff2c}
+.lido-btn{background:#168b83!important;border-color:#168b83!important;font-size:14px;padding:12px 20px}.lido-btn.done{background:#0f6b4a!important;border-color:#0f6b4a!important;cursor:default}.lido-info{font-size:12px;color:#d7e5ee;margin-top:4px;text-align:right}
+.teste-btn{background:#f2a900!important;border-color:#f2a900!important;color:#142b45!important;font-size:14px;padding:12px 20px}.teste-btn:disabled{opacity:.45;cursor:not-allowed;background:#8a97a3!important;border-color:#8a97a3!important;color:#fff!important}.teste-info{font-size:12px;color:#ffd98a;margin-top:4px;text-align:right}
+.fs-btn{background:#ffffff22!important;border-color:#ffffff55!important;font-size:11px;padding:5px 10px;border-radius:7px;align-self:flex-start;font-weight:600;opacity:.85}.fs-btn:hover{opacity:1}
+.meta{max-width:1600px;margin:18px auto 0;padding:0 24px;display:flex;gap:10px;flex-wrap:wrap}
+.pill{background:#fff;border:1px solid var(--line);padding:7px 11px;border-radius:30px;font-size:12px;color:#526477}.pill b{color:var(--navy)}
+.wrap{max-width:1600px;margin:18px auto 40px;padding:0 24px}
+.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:start}
+.panel{background:#fff;border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 8px 24px #1b38500c}
+.panel-head{padding:17px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
+.panel-head h2{font-size:17px;margin:0;color:var(--navy)}.panel-head p{font-size:11px;color:var(--muted);margin:3px 0 0}
+.tag{font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;padding:6px 9px;border-radius:6px;background:#e4f4f0;color:#13796f;white-space:nowrap}
+.ig-wrap{padding:12px;background:#e9eef2}
+.ig-wrap img{display:block;width:100%;height:auto;margin:auto;border-radius:6px;box-shadow:0 3px 12px #172b3b18;cursor:zoom-in}
+.content{padding:20px 22px 26px;font-size:13px}
+.lead{background:linear-gradient(120deg,#eaf5f3,#f4f9fb);border:1px solid #d7ebe6;border-radius:10px;padding:14px;margin-bottom:16px}.lead strong{color:#126e68}
+.content h3{font-size:14px;color:var(--navy);margin:20px 0 9px}
+.rule{padding:10px 12px;border-radius:8px;background:#f4f7fa;margin:8px 0;font-size:12.5px}.rule b{color:var(--navy)}
+.warning{background:#fff5df;border:1px solid #f0dfb7;border-radius:9px;padding:12px;margin-top:14px;font-size:11.5px}
+.footer{border-top:1px solid var(--line);padding:12px 20px;color:var(--muted);font-size:10px;background:#fbfcfd}
+.zoom{display:none;position:fixed;inset:0;background:#0b1620ee;z-index:120;overflow:auto;padding:16px;cursor:zoom-out}.zoom.open{display:block}.zoom img{display:block;max-width:1400px;width:100%;margin:auto}
+.quiz-overlay{display:none;position:fixed;inset:0;background:#10253dcc;z-index:100;align-items:center;justify-content:center;padding:16px}.quiz-overlay.open{display:flex}
+.quiz-box{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:16px;padding:26px;box-shadow:0 20px 50px #0005}
+.quiz-box h2{margin:0 0 4px;color:#142b45}.quiz-box p.sub{margin:0 0 18px;color:#667789;font-size:13px}
+.quiz-opt{display:block;width:100%;text-align:left;background:#f5f8fb;border:2px solid #dce4eb;color:#263445;border-radius:10px;padding:12px 14px;margin:8px 0;cursor:pointer;font-size:14px}.quiz-opt:hover{border-color:#1e5b86;background:#f5f8fb}.quiz-opt.sel{background:#eaf2fa;border-color:#1e5b86;font-weight:700}
+.quiz-nav{display:flex;justify-content:space-between;gap:10px;margin-top:18px}.quiz-nav button{background:#142b45;color:#fff;border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer}.quiz-nav button:disabled{opacity:.4;cursor:default}.quiz-nav .ghost{background:#eaf0f5!important;color:#263445!important}
+.quiz-progress{height:8px;background:#edf2f6;border-radius:99px;overflow:hidden;margin-bottom:16px}.quiz-progress div{height:100%;background:#168b83;transition:width .3s}
+.chart-row{margin:14px 0}.chart-label{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:5px}.chart-track{height:26px;background:#edf2f6;border-radius:99px;overflow:hidden}.chart-fill{height:100%;display:flex;align-items:center;justify-content:flex-end;padding-right:10px;color:#fff;font-size:12px;font-weight:800;transition:width .6s}.fill-ok{background:#168b83}.fill-erro{background:#c0392b}
+.quiz-result-num{font-size:42px;font-weight:800;color:#142b45;text-align:center;margin:6px 0}.quiz-feedback{font-size:13px;background:#f5f8fb;border:1px solid #e5ebf0;border-radius:9px;padding:10px 12px;margin:8px 0}.quiz-feedback b.ok{color:#168b83}.quiz-feedback b.no{color:#c0392b}
+.close-btn{background:#eaf0f5;color:#263445;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:700}.close-btn:hover{background:#dde6ee}
+@media(max-width:980px){.grid{grid-template-columns:1fr}.top-inner{align-items:flex-start;flex-direction:column}.wrap,.meta{padding:0 12px}}
+@media print{body{background:#fff}.actions,.quiz-overlay,.zoom{display:none!important}.topbar{-webkit-print-color-adjust:exact;print-color-adjust:exact}.grid{grid-template-columns:1fr}.panel{box-shadow:none}}
+/* Leitura e teste só existem dentro do Calendário de Leitura (o sistema avisa com registrar=true). */
+body:not(.sst-reg) .reg-only{display:none!important}body.sst-reg .consulta-tag{display:none!important}
+.consulta-tag{align-self:center;background:#ffffff1f;border:1px solid #ffffff55;color:#fff;border-radius:9px;padding:9px 14px;font-size:13px;font-weight:700}
+</style>
+</head>
+<body>
+<header class="topbar">
+ <div class="top-inner">
+  <div>
+   <div class="kicker">Programa de Integridade Sustentável · PCO-003</div>
+   <h1>Política Anticorrupção</h1>
+   <div class="subtitle">Nosso compromisso com a ética, a integridade e a transparência · Revisão Outubro/2025</div>
+  </div>
+  <div class="actions">
+   <div class="consulta-tag" title="A confirmação de leitura e o teste ficam disponíveis no Calendário de Leitura">📖 Modo consulta</div>
+<div class="reg-only"><button class="lido-btn" id="lidoBtn" onclick="marcarLido()">✓ Lido e compreendido</button><div class="lido-info" id="lidoInfo"></div></div>
+   <div class="reg-only"><button class="teste-btn" id="testeBtn" onclick="abrirTeste()" disabled>📝 Fazer teste</button><div class="teste-info" id="testeInfo">🔒 Clique primeiro em “Lido e compreendido”</div></div>
+   <button class="fs-btn" id="fsBtn" onclick="alternarTelaCheia()" title="Tela cheia (F11 / Esc para sair)">⛶ Tela cheia</button>
+  </div>
+ </div>
+</header>
+<div class="meta">
+ <div class="pill"><b>Código:</b> PCO-003</div>
+ <div class="pill"><b>Tipo:</b> PCO</div>
+ <div class="pill"><b>Revisão:</b> Outubro/2025</div>
+ <div class="pill"><b>Abrangência:</b> colaboradores, diretores e terceiros/parceiros</div>
+</div>
+<main class="wrap">
+<div class="grid">
+<section class="panel">
+ <div class="panel-head">
+  <div><h2>01 · Infográfico</h2><p>Clique na imagem para ampliar.</p></div>
+  <span class="tag">Infográfico</span>
+ </div>
+ <div class="ig-wrap"><img id="igImg" src="PCO-003-Anticorrupcao-Solvi-infografico.jpg" alt="Infográfico da Política Anticorrupção Solví – Revisão Outubro/2025" onclick="abrirZoom()"></div>
+</section>
+<section class="panel">
+ <div class="panel-head">
+  <div><h2>02 · Pontos principais</h2><p>O que você precisa saber para o teste.</p></div>
+  <span class="tag">Consulta rápida</span>
+ </div>
+ <div class="content">
+  <div class="lead"><strong>Objetivo:</strong> garantir que todos atuem com ética, integridade e transparência, em conformidade com as leis do Brasil e internacionais. A política é obrigatória para todos os colaboradores, diretores e terceiros/parceiros.</div>
+  <h3>Tolerância zero (item 4.1)</h3>
+  <div class="rule"><b>Suborno e propina:</b> é proibido oferecer, prometer ou receber dinheiro ou vantagens para obter benefícios. Vale para a corrupção ativa e a passiva.</div>
+  <h3>Definições e proibições (capítulos 4 e 6)</h3>
+  <div class="rule"><b>Agente público (4.2):</b> funcionários públicos, eleitos, partidos ou pessoas que atuam em nome do governo. Familiares também contam quando usados para dar vantagem a um agente público (4.2.1).</div>
+  <div class="rule"><b>Qualquer coisa de valor (4.3):</b> benefícios, favores, serviços gratuitos, entretenimento ou presentes acima de R$ 100.</div>
+  <div class="rule"><b>Vantagem imprópria (4.4):</b> qualquer vantagem, financeira ou não, usada para cometer ato de corrupção.</div>
+  <div class="rule"><b>Terceiros e parceiros (4.5):</b> fornecedores, prestadores de serviços, intermediários e representantes também precisam seguir a política.</div>
+  <div class="rule"><b>Pagamento facilitador (4.6):</b> é proibido pagar para agilizar ou facilitar atos públicos de rotina.</div>
+  <div class="rule"><b>Conflito de interesses (6):</b> é proibido usar o cargo ou informações confidenciais para benefício próprio.</div>
+  <h3>Regras do dia a dia (capítulo 5)</h3>
+  <div class="rule"><b>Viagens e hospitalidade (5.1):</b> só quando previstas em contrato e nas políticas internas.</div>
+  <div class="rule"><b>Brindes e presentes (5.2):</b> só institucionais, no máximo 1 vez ao ano por agente, até R$ 100. Dinheiro é proibido.</div>
+  <div class="rule"><b>Doações e patrocínios (5.3):</b> só para fins sociais e comunitários legítimos, documentados e aprovados.</div>
+  <div class="rule"><b>Contribuições políticas (5.4):</b> só nos limites da lei eleitoral; o engajamento é pessoal, sem uso da empresa.</div>
+  <div class="rule"><b>Registros contábeis (5.5):</b> 100% transparentes e precisos; caixa 2 e fraudes são proibidos.</div>
+  <h3>Como agir e denunciar (item 7)</h3>
+  <p>Viu algo errado? Relate. O canal garante sigilo, confidencialidade e <b>não retaliação</b>.</p>
+  <p>🌐 www.codigodecondutasolvi.com<br>📞 0800 721 0742<br>👥 Comitê de Conduta Solví</p>
+ </div>
+ <div class="footer">Resumo de consulta. Em caso de dúvida, prevalece a Política Anticorrupção oficial vigente.</div>
+</section>
+</div>
+</main>
+<div class="zoom" id="zoom" onclick="fecharZoom()"><img src="PCO-003-Anticorrupcao-Solvi-infografico.jpg" alt="Infográfico ampliado"></div>
+<div class="quiz-overlay" id="quizOverlay"><div class="quiz-box"><div id="quizContent"></div></div></div>
+<script>
+const PROC="PCO-003 – Política Anticorrupção";
+function alternarTelaCheia(){const el=document.documentElement;const ativo=document.fullscreenElement||document.webkitFullscreenElement;if(ativo){if(document.exitFullscreen)document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen()}else{if(el.requestFullscreen)el.requestFullscreen();else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen()}}
+function atualizarBotaoTelaCheia(){const ativo=!!(document.fullscreenElement||document.webkitFullscreenElement);const b=document.getElementById("fsBtn");if(b)b.textContent=ativo?"⛶ Sair da tela cheia":"⛶ Tela cheia"}
+document.addEventListener("fullscreenchange",atualizarBotaoTelaCheia);document.addEventListener("webkitfullscreenchange",atualizarBotaoTelaCheia);
+function abrirZoom(){document.getElementById("zoom").classList.add("open")}
+function fecharZoom(){document.getElementById("zoom").classList.remove("open")}
+const SST_EMB=(function(){try{return window.parent!==window}catch(e){return true}})();function sstPost(m){try{if(SST_EMB)window.parent.postMessage(m,"*")}catch(e){}}
+function liberarTeste(){const tb=document.getElementById("testeBtn");if(tb)tb.disabled=false;const ti=document.getElementById("testeInfo");if(ti)ti.textContent="✓ Liberado — bom teste!"}
+function marcarLido(){if(!document.body.classList.contains("sst-reg"))return;const d=new Date();const txt="Confirmado em "+d.toLocaleDateString("pt-BR")+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});if(SST_EMB)sstPost({tipo:"sst-proc-lido"});else{try{localStorage.setItem("proc-PCO-003-lido",txt)}catch(e){}}const b=document.getElementById("lidoBtn");b.classList.add("done");b.disabled=true;document.getElementById("lidoInfo").textContent=txt;liberarTeste()}
+if(!SST_EMB)try{const s=localStorage.getItem("proc-PCO-003-lido");if(s){const b=document.getElementById("lidoBtn");b.classList.add("done");b.disabled=true;document.getElementById("lidoInfo").textContent=s;liberarTeste()}}catch(e){}
+const PERGUNTAS=[
+{q:"1. O que a Política Anticorrupção diz sobre suborno e propina?",opts:["É permitido quando o valor é pequeno","Tolerância zero: é proibido oferecer, prometer ou receber dinheiro ou vantagens para obter benefícios","É proibido só oferecer; receber é permitido","Só é proibido quando envolve agente público estrangeiro"],certa:1,exp:"Tolerância zero (item 4.1): proibição irrestrita de suborno, corrupção ativa e passiva."},
+{q:"2. O que é um pagamento facilitador?",opts:["Um desconto dado a clientes que pagam à vista","Um pagamento para agilizar ou facilitar atos públicos de rotina — e ele é proibido","Uma taxa oficial paga ao governo, com recibo","O reembolso de despesas de viagem do colaborador"],certa:1,exp:"Item 4.6: é proibido pagar para agilizar ou facilitar atos públicos de rotina."},
+{q:"3. Qual é a regra para brindes e presentes a um agente público?",opts:["Qualquer valor, desde que seja no fim do ano","Até R$ 1.000, em dinheiro ou vale-presente","Só institucionais, no máximo 1 vez ao ano por agente, até R$ 100; dinheiro é proibido","Presentes são livres se o gestor aprovar depois"],certa:2,exp:"Item 5.2: apenas brindes institucionais, no máximo 1 vez ao ano por agente, até R$ 100. Dinheiro é proibido."},
+{q:"4. A quem a Política Anticorrupção se aplica?",opts:["Somente à diretoria","Somente a quem trabalha com compras e contratos","A todos os colaboradores, diretores e terceiros/parceiros","Somente aos fornecedores"],certa:2,exp:"Aplicação geral (itens 1 e 3): obrigatória para todos os colaboradores, diretores e terceiros/parceiros."},
+{q:"5. Viu algo errado? Qual canal usar e o que é garantido a quem relata?",opts:["Comentar com os colegas; não há garantia","Canal de Denúncia (site, 0800 721 0742 ou Comitê de Conduta), com sigilo, confidencialidade e não retaliação","Enviar um e-mail para o cliente envolvido","Esperar a próxima auditoria para comentar"],certa:1,exp:"Item 7: Canal de Denúncia — www.codigodecondutasolvi.com, 0800 721 0742 ou Comitê de Conduta Solví — com sigilo, confidencialidade e não retaliação."}
+];
+const N=PERGUNTAS.length;
+const NOTA_MIN=70;
+let qi=0,respostas=[];
+function abrirTeste(){if(!document.body.classList.contains("sst-reg"))return;if(document.getElementById("lidoBtn")&&!document.getElementById("lidoBtn").disabled){alert("Clique primeiro no botão \u201cLido e compreendido\u201d para liberar o teste.");return}qi=0;respostas=Array(N).fill(null);document.getElementById("quizOverlay").classList.add("open");mostrarPergunta()}
+function fecharTeste(){document.getElementById("quizOverlay").classList.remove("open")}
+function mostrarPergunta(){const p=PERGUNTAS[qi];document.getElementById("quizContent").innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><h2>Teste de compreensão</h2><button class="close-btn" onclick="fecharTeste()">✕ Fechar</button></div><p class="sub">Pergunta '+(qi+1)+' de '+N+' · '+PROC+' · aprovação com '+NOTA_MIN+'% ou mais</p><div class="quiz-progress"><div style="width:'+((qi+1)/N*100)+'%"></div></div><h3 style="color:#142b45;margin:0 0 10px">'+p.q+'</h3>'+p.opts.map((o,i)=>'<button class="quiz-opt '+(respostas[qi]===i?'sel':'')+'" onclick="responder('+i+',this)">'+String.fromCharCode(65+i)+') '+o+'</button>').join('')+'<div class="quiz-nav"><button class="ghost" onclick="voltarPergunta()" '+(qi===0?'disabled':'')+'>← Anterior</button>'+(qi<N-1?'<button onclick="proximaPergunta()" id="btnProx" '+(respostas[qi]===null?'disabled':'')+'>Próxima →</button>':'<button onclick="concluirTeste()" id="btnFim" '+(respostas[qi]===null?'disabled':'')+'>Concluir teste ✓</button>')+'</div>'}
+function responder(i,el){respostas[qi]=i;document.querySelectorAll(".quiz-opt").forEach(b=>b.classList.remove("sel"));el.classList.add("sel");const b=document.getElementById("btnProx")||document.getElementById("btnFim");if(b)b.disabled=false}
+function proximaPergunta(){if(respostas[qi]===null)return;qi++;mostrarPergunta()}
+function voltarPergunta(){if(qi>0){qi--;mostrarPergunta()}}
+function concluirTeste(){if(respostas.includes(null)){alert("Responda todas as perguntas antes de concluir.");return}let acertos=0;respostas.forEach((r,i)=>{if(r===PERGUNTAS[i].certa)acertos++});const erros=N-acertos;const pctA=Math.round(acertos/N*100);const pctE=100-pctA;sstPost({tipo:"sst-proc-teste",acertos:acertos,total:N,pct:pctA});const aprov=pctA>=NOTA_MIN;const msg=aprov?(pctA===100?"🎉 Parabéns! Você acertou tudo.":"✅ Teste concluído! Revise apenas a(s) questão(ões) com erro."):'<span style="display:block;background:#fdecea;border:1px solid #f5c2bc;color:#7d2a20;border-radius:10px;padding:12px;margin:10px 0"><b>❌ Teste não concluído.</b><br>Você acertou '+pctA+'%. O procedimento só será concluído com teste igual ou maior que '+NOTA_MIN+'%. Releia o procedimento e refaça o teste.</span>';const ti=document.getElementById("testeInfo");if(ti)ti.textContent=aprov?"✓ Teste concluído com "+pctA+"%":"↻ Refaça o teste: mínimo "+NOTA_MIN+"% (último: "+pctA+"%)";document.getElementById("quizContent").innerHTML='<div style="text-align:right"><button class="close-btn" onclick="fecharTeste()">✕ Fechar</button></div><h2>Resultado do teste</h2><p class="sub">'+PROC+' · '+N+' perguntas</p><div class="quiz-result-num">'+acertos+' de '+N+'</div><p style="text-align:center;margin:0">'+msg+'</p><div class="chart-row"><div class="chart-label"><span>✅ Acertos</span><span>'+acertos+' · '+pctA+'%</span></div><div class="chart-track"><div class="chart-fill fill-ok" style="width:'+pctA+'%">'+(pctA>0?pctA+'%':'')+'</div></div></div><div class="chart-row"><div class="chart-label"><span>❌ Erros</span><span>'+erros+' · '+pctE+'%</span></div><div class="chart-track"><div class="chart-fill fill-erro" style="width:'+pctE+'%">'+(pctE>0?pctE+'%':'')+'</div></div></div><h3 style="color:#142b45;margin-top:20px">Correção</h3>'+PERGUNTAS.map((p,i)=>'<div class="quiz-feedback"><b class="'+(respostas[i]===p.certa?'ok':'no')+'">'+(respostas[i]===p.certa?'✅ Correta':'❌ Errada')+'</b> — '+p.q+'<br>Sua resposta: '+(respostas[i]!==null?p.opts[respostas[i]]:'—')+'<br>'+(respostas[i]!==p.certa?'Resposta certa: <b>'+p.opts[p.certa]+'</b><br>':'')+p.exp+'</div>').join('')+'<div class="quiz-nav">'+(aprov?'<button class="ghost" onclick="abrirTeste()">↻ Refazer teste</button><button onclick="fecharTeste()">Fechar</button>':'<button class="ghost" onclick="fecharTeste()">Reler o procedimento</button><button onclick="abrirTeste()" style="background:#c0392b">↻ Refazer o teste</button>')+'</div>'}
+document.getElementById("quizOverlay").addEventListener("click",e=>{if(e.target.id==="quizOverlay")fecharTeste()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){fecharZoom()}});
+window.addEventListener("message",function(e){if(e.source!==window.parent||!e.data||e.data.tipo!=="sst-proc-init")return;document.body.classList.toggle("sst-reg",!!e.data.registrar);if(!e.data.registrar){fecharTeste();return}const d=e.data,b=document.getElementById("lidoBtn"),li=document.getElementById("lidoInfo"),tb=document.getElementById("testeBtn"),ti=document.getElementById("testeInfo");if(!b)return;
+if(d.lido){b.classList.add("done");b.disabled=true;li.textContent="Lido em "+d.lido;liberarTeste()}else{b.classList.remove("done");b.disabled=false;li.textContent=d.registrar?"":"Modo consulta: a leitura não é registrada";if(tb)tb.disabled=true;if(ti)ti.textContent="🔒 Clique primeiro em “Lido e compreendido”"}
+if(d.teste&&ti)ti.textContent=d.teste.pct>=NOTA_MIN?"✓ Teste concluído com "+d.teste.pct+"%"+(d.lido?" · pode refazer":""):"↻ Refaça o teste: mínimo "+NOTA_MIN+"% (último: "+d.teste.pct+"%)"});
+sstPost({tipo:"sst-proc-pronto"});
+</script>
+</body>
+</html>
