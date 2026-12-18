@@ -8280,7 +8280,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const fr = ov.querySelector("iframe"), st = t => { ov.querySelector("#proc-doc-st").textContent = t; };
     const fmtLido = v => !v ? null : v === "—" ? "—" : fmtDate(v);
     const init = () => { try{ fr.contentWindow?.postMessage({ tipo: "sst-proc-init", lido: fmtLido(opts.lido), teste: opts.teste || null, registrar: !!opts.onLido }, "*"); }catch(e){} };
-    if(opts.lido) st(`✓ Lido em ${fmtLido(opts.lido)}${opts.teste ? ` · teste: ${opts.teste.pct}% de acertos` : ""}`);
+    if(opts.lido) st(`✓ Lido em ${fmtLido(opts.lido)}${opts.teste ? ` · teste: ${opts.teste.pct}% de acertos${opts.teste.pct >= 70 ? "" : " · refaça (mínimo 70%)"}` : " · faça o teste"}`);
     else if(!opts.onLido) st("Modo consulta");
     let ocupado = false;
     const onMsg = async e => {
@@ -8296,7 +8296,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       } else if(d.tipo === "sst-proc-teste" && opts.onTeste){
         const t = procTesteValido({ ...d, em: new Date().toISOString() }); if(!t) return;
         ocupado = true; st("Registrando resultado...");
-        try{ await opts.onTeste(t); opts.teste = t; st(`✓ Lido em ${fmtLido(opts.lido) || "—"} · teste: ${t.pct}% de acertos`); }
+        try{ await opts.onTeste(t); opts.teste = t; st(`✓ Lido em ${fmtLido(opts.lido) || "—"} · teste: ${t.pct}% de acertos${t.pct >= 70 ? " · concluído" : " · abaixo de 70%: refaça o teste"}`); }
         catch(err){ st(""); alert("Não foi possível registrar o resultado do teste: " + (err?.message||err)); }
         ocupado = false;
       }
@@ -9136,13 +9136,24 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       .filter(m => { const k = roleMatrixEntryCode(m); if(vistos.has(k)) return false; vistos.add(k); return true; });
   }
   const plLidoEm = (empId, m) => { const r = roleComplianceRecord(empId, m.id); return r?.realizado ? (r.dataRealizacao || "—") : ""; };
+  // Nota mínima do teste: o procedimento só fica concluído com 70% ou mais de acertos.
+  const PL_NOTA_MIN = 70;
+  const plAprovado = t => !!t && Number(t.pct) >= PL_NOTA_MIN;
+  // Procedimento com teste = HTML do próprio sistema (pasta procedimentos/), que traz o teste.
+  function plTemTeste(m){
+    const cod = normalizeText(m?.procCodigo || String(m?.procedimento||"").split(" - ")[0]);
+    const p = (state.procedureCatalog||[]).find(c => normalizeText(c.codigo) === cod) || { codigo: m?.procCodigo || cod };
+    const link = procLinkDe(p); return !!link && procLinkInterno(link);
+  }
   // Registra no próprio calendário a leitura ("Li e compreendi") e o resultado do teste.
+  // Um teste aprovado não é substituído por uma tentativa posterior abaixo da nota mínima.
   function plMarcar(pl, act){
     if(!pl || !act || !act.m) return;
     if(!pl.lidos || typeof pl.lidos !== "object") pl.lidos = {};
     if(!pl.lidos[act.m]) pl.lidos[act.m] = String(act.d || plHoje()).slice(0,10);
     const q = act.q ? procTesteValido(act.q) : null;
-    if(q){ if(!pl.testes || typeof pl.testes !== "object") pl.testes = {}; pl.testes[act.m] = q; }
+    if(q){ if(!pl.testes || typeof pl.testes !== "object") pl.testes = {}; const ant = pl.testes[act.m];
+      if(!(plAprovado(ant) && !plAprovado(q))) pl.testes[act.m] = q; }
   }
   function plDatas(pl, qtd){
     const out = [], dias = new Set((pl.diasSemana&&pl.diasSemana.length)?pl.diasSemana:[1,2,3,4,5]), pular = new Set(pl.pular||[]);
@@ -9154,10 +9165,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
   function plAgenda(pl){
     const procs = plProcsDoCargo(pl.cargo, pl.ordem, pl.ordemMatriz, pl.espec || "", !!pl.brig), lista = procs, por = Math.max(1, Number(pl.porDia)||2);
     const datas = plDatas(pl, Math.ceil(lista.length/por));
-    return lista.map((m,i) => ({ m, data: datas[Math.floor(i/por)] || "", lido: (pl.lidos && pl.lidos[m.id]) || "", teste: (pl.testes && pl.testes[m.id]) || null }));
+    return lista.map((m,i) => { const lido = (pl.lidos && pl.lidos[m.id]) || "", teste = (pl.testes && pl.testes[m.id]) || null, temTeste = plTemTeste(m);
+      // Concluído: leu e, quando o procedimento tem teste, acertou 70% ou mais.
+      return { m, data: datas[Math.floor(i/por)] || "", lido, teste, temTeste, ok: !!lido && (!temTeste || plAprovado(teste)) }; });
   }
   function plResumo(pl){
-    const ag = plAgenda(pl), hoje = plHoje(), lidos = ag.filter(x => x.lido).length, atras = ag.filter(x => !x.lido && x.data && x.data < hoje).length;
+    const ag = plAgenda(pl), hoje = plHoje(), lidos = ag.filter(x => x.ok).length, atras = ag.filter(x => !x.ok && x.data && x.data < hoje).length;
     return { ag, total: ag.length, lidos, atras, fim: ag.length ? ag[ag.length-1].data : "", desatualizado: pl.n != null && (plProcsDoCargo(pl.cargo, "", "", ((state.employees||[]).find(e => e.id === pl.employeeId) || {}).especificacao, ehBrigadista((state.employees||[]).find(e => e.id === pl.employeeId))).length !== pl.n || !!pl.brig !== ehBrigadista((state.employees||[]).find(e => e.id === pl.employeeId)) || rmEspecKey(pl.espec) !== rmEspecKey(((state.employees||[]).find(e => e.id === pl.employeeId) || {}).especificacao)) };
   }
   const plPlanoDe = empId => (state.procLeituraPlanos||[]).find(p => p.employeeId === empId) || null;
@@ -9334,7 +9347,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const [ay, am] = mesRef.split("-").map(Number), prim = new Date(ay, am-1, 1), ultDia = new Date(ay, am, 0).getDate();
     const nomeMes = prim.toLocaleDateString("pt-BR", { month:"long", year:"numeric" });
     let cel = ""; for(let i = 0; i < prim.getDay(); i++) cel += `<div></div>`;
-    for(let dd = 1; dd <= ultDia; dd++){ const iso = `${ay}-${String(am).padStart(2,"0")}-${String(dd).padStart(2,"0")}`, L = porData[iso]||[], lidos = L.filter(x => x.lido).length;
+    for(let dd = 1; dd <= ultDia; dd++){ const iso = `${ay}-${String(am).padStart(2,"0")}-${String(dd).padStart(2,"0")}`, L = porData[iso]||[], lidos = L.filter(x => x.ok).length;
       const cls = !L.length ? "pl-vazio" : lidos === L.length ? "pl-ok" : iso < hoje ? "pl-atras" : iso === hoje ? "pl-hoje" : "pl-fut";
       cel += `<button type="button" class="pl-dia ${cls} ${iso===diaSel?"pl-sel":""} ${iso===hoje?"pl-hj":""}" data-pl-dia="${iso}" ${L.length?"":"disabled"}><b>${dd}</b>${L.length?`<small>${lidos}/${L.length}</small>`:""}</button>`; }
     const sel = (porData[diaSel]||[]);
@@ -9345,12 +9358,18 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <div class="pl-leg"><span><i style="background:rgba(46,125,50,.35)"></i>Lido</span><span><i style="background:rgba(245,183,0,.5)"></i>Hoje</span><span><i style="background:rgba(220,38,38,.35)"></i>Atrasado</span><span><i style="background:var(--panel-2);border:1px solid var(--line)"></i>A ler</span><span style="margin-left:auto"><b style="padding:1px 7px;border-radius:5px;background:#f5b700;color:#1d2329">Avançado</b> <b style="padding:1px 7px;border-radius:5px;background:#2e9e5b;color:#fff">Básico</b> = nível do procedimento</span></div>
       <h3 style="margin:14px 0 8px">📖 ${diaSel?`Leituras de ${E(fmtDate(diaSel))}${diaSel===hoje?" · hoje":""}`:"Escolha um dia"}</h3>
       ${sel.length?sel.map(x => { const p = catalogo.get(normalizeText(x.m.procCodigo||String(x.m.procedimento||"").split(" - ")[0])), link = procLinkDe(p);
-        const tst = x.teste ? accPill(x.teste.pct >= 75 ? "ok" : x.teste.pct >= 50 ? "warn" : "bad", `Teste: ${x.teste.pct}% de acertos (${x.teste.acertos}/${x.teste.total})`) : "";
+        const tst = x.teste ? accPill(plAprovado(x.teste) ? "ok" : "bad", `Teste: ${x.teste.pct}% de acertos (${x.teste.acertos}/${x.teste.total})${plAprovado(x.teste) ? "" : ` · mínimo ${PL_NOTA_MIN}%`}`) : "";
         const nv = x.m.tipo || "Obrigatório", nvCor = nv === "Básico" ? "background:#2e9e5b;color:#fff" : nv === "Avançado" ? "background:#f5b700;color:#1d2329" : "background:#64748b;color:#fff";
         return `<div class="pl-item"><div><span title="Nível do procedimento" style="display:inline-block;padding:2px 8px;margin:0 6px 3px 0;border-radius:5px;font-size:11.5px;font-weight:800;vertical-align:middle;${nvCor}">${E(nv)}</span><b>${E(x.m.procedimento||x.m.procCodigo)}</b>${p?.revisao?` <small style="color:var(--ink-dim)">${E(p.revisao)}</small>`:""}<br>${link?(procLinkInterno(link)?`<button type="button" class="action-link" data-pl-abrir="${E(x.m.id)}">📄 Abrir o procedimento</button>`:`<a href="${E(link)}" target="_blank" rel="noopener">📄 Abrir o procedimento</a>`):'<small style="color:var(--ink-dim)">Consulte o procedimento na intranet / com o seu líder.</small>'}</div>
-          <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">${x.lido?accPill("ok",`Lido em ${x.lido==="—"?"—":fmtDate(x.lido)}`):editavel?`<button type="button" class="btn" data-pl-ler="${E(x.m.id)}">✅ Li e compreendi</button>`:accPill(x.data<hoje?"bad":"warn", x.data<hoje?"Atrasado":"A ler")}${tst}</div></div>`; }).join(""):'<div class="sub">Nenhuma leitura neste dia.</div>'}`;
+          <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">${(() => { const qd = v => !v || v === "—" ? "—" : fmtDate(String(v).slice(0,10)), atr = !x.ok && x.data && x.data < hoje;
+            if(x.ok) return accPill("ok", `✓ Concluído em ${qd(x.temTeste && x.teste ? x.teste.em : x.lido)}`) + (x.temTeste ? `<small style="color:var(--ink-dim)">Lido em ${qd(x.lido)}</small>` : "");
+            if(x.lido) return accPill(atr ? "bad" : "warn", `Lido em ${qd(x.lido)} · ${x.teste ? "teste abaixo de " + PL_NOTA_MIN + "%" : "falta o teste"}`)
+              + (editavel ? `<button type="button" class="btn" data-pl-abrir="${E(x.m.id)}">📝 ${x.teste ? "Refazer o teste" : "Fazer o teste"}</button>` : "")
+              + `<small style="color:var(--red);max-width:260px;text-align:right">Só será concluído com teste igual ou maior que ${PL_NOTA_MIN}%.</small>`;
+            if(editavel) return x.temTeste ? `<button type="button" class="btn" data-pl-abrir="${E(x.m.id)}">📄 Ler o procedimento e fazer o teste</button>` : `<button type="button" class="btn" data-pl-ler="${E(x.m.id)}">✅ Li e compreendi</button>`;
+            return accPill(atr ? "bad" : "warn", atr ? "Atrasado" : "A ler"); })()}${tst}</div></div>`; }).join(""):'<div class="sub">Nenhuma leitura neste dia.</div>'}`;
   }
-  function plDiaInicial(pl){ const r = plResumo(pl), hoje = plHoje(); const datas = [...new Set(r.ag.map(x => x.data).filter(Boolean))]; return datas.find(d => d === hoje) || r.ag.find(x => !x.lido && x.data)?.data || datas[datas.length-1] || hoje; }
+  function plDiaInicial(pl){ const r = plResumo(pl), hoje = plHoje(); const datas = [...new Set(r.ag.map(x => x.data).filter(Boolean))]; return datas.find(d => d === hoje) || r.ag.find(x => !x.ok && x.data)?.data || datas[datas.length-1] || hoje; }
   function plMontarCalendario(host, pl, editavel, onLer, onTeste){
     let dia = plDiaInicial(pl), mes = dia.slice(0,7);
     const draw = () => { host.innerHTML = plCalendarioHtml(pl, mes, dia, editavel);
@@ -9373,6 +9392,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     const pl = (st.procLeituraPlanos||[]).find(p => p.token && p.token === act.token); if(!pl) throw new Error("Link inválido. Peça um novo link à Segurança do Trabalho.");
     if(!Array.isArray(st.procLeiturasPend)) st.procLeiturasPend = [];
     plMarcar(pl, act);
+    // Acompanhamento da Matriz: só recebe o procedimento concluído (sem teste: "Li e compreendi";
+    // com teste: aprovado com 70% ou mais).
+    if(act.concluido === false) return { ok: true };
     if(act.q){
       const q = procTesteValido(act.q); if(!q) throw new Error("Resultado do teste inválido.");
       st.procLeiturasPend = st.procLeiturasPend.filter(p => !(p.e === pl.employeeId && p.m === act.m && p.q));
@@ -9391,14 +9413,14 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       <div style="margin-top:10px;height:10px;background:var(--panel-2);border-radius:99px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div><small>${r.lidos} de ${r.total} procedimentos lidos (${pct}%)${r.atras?` · <b style="color:var(--red)">${r.atras} atrasado(s)</b>`:""}</small></div>`; };
     tela(`<div id="pl-head">${head()}</div><div class="mobile-card" id="pl-host"></div><p class="sub" style="font-size:12px;text-align:center;margin-top:10px">Ao clicar em "Li e compreendi" você declara que leu o procedimento e compreendeu o seu conteúdo. A leitura fica registrada com data.</p>`);
     const registrar = async act => {
-      state.procLeiturasPend = [{ e: pl.employeeId, m: act.m, d: act.d, at: act.at, ...(act.q ? { q: act.q } : {}) }];
+      state.procLeiturasPend = act.concluido === false ? [] : [{ e: pl.employeeId, m: act.m, d: act.d, at: act.at, ...(act.q ? { q: act.q } : {}) }];
       if(window.firestoreProcLeitura){ await window.firestoreProcLeitura(act); plMarcar(pl, act); plAplicarPendentes(); }
       else { plMarcar(pl, act); plAplicarPendentes(); await saveState(); }
       app.querySelector("#pl-head").innerHTML = head();
     };
     plMontarCalendario(app.querySelector("#pl-host"), pl, true,
-      mId => registrar({ token, m: mId, d: plHoje(), at: new Date().toISOString() }),
-      (mId, q) => registrar({ token, m: mId, d: plHoje(), at: new Date().toISOString(), q }));
+      mId => { const x = plAgenda(pl).find(y => y.m.id === mId); return registrar({ token, m: mId, d: plHoje(), at: new Date().toISOString(), concluido: !(x && x.temTeste) }); },
+      (mId, q) => registrar({ token, m: mId, d: plHoje(), at: new Date().toISOString(), q, concluido: plAprovado(q) }));
   }
 
   // Gera o arquivo PDF direto (sem depender da janela de impressão). Roda dentro da
