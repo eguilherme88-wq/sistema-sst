@@ -235,7 +235,7 @@
   .user-search-field,.user-role-filter{margin:0;}
   .user-search-row input,.user-search-row select{margin:0;width:100%;}
   .role-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 7px;border-radius:6px;background:var(--panel-2);font-weight:700;font-size:10px;white-space:nowrap;}
-  #sst-module-select option.mod-sem-acesso,#sst-module-select option:disabled{color:#b3b3b3;background:#f6f6f6;font-style:italic}
+  #sst-module-select option.mod-sem-acesso,#sst-module-select option:disabled{color:#b3b3b3;background:#f6f6f6;font-style:normal}
   .role-administrador{background:#fff1cf;color:#8a5a00}.role-master{background:#f3e8ff;color:#6b21a8}.role-usuario{background:#e8f1ff;color:#1d4ed8}.role-cipa{background:#e9f8ef;color:#166534}
   .terminal-user-panel{border-left:3px solid var(--yellow);}
   .system-badge{font-size:10px;padding:4px 8px;border-radius:6px;background:var(--panel-2);color:var(--ink-dim);font-weight:600;}
@@ -3312,13 +3312,14 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     if (!user) return [];
     if (user.role === "Administrador") return ALL_MODULES.map(m => m.id);
     if (user.role === "Master") {
+      // A Matriz de Acessos é a referência: o módulo aparece se ao menos um
+      // subitem estiver com "Acesso" marcado para o nível Master. Módulos sem
+      // subitens seguem a lista antiga (modulePermissions.master).
       const allowed = state.modulePermissions?.master;
-      const base = Array.isArray(allowed) ? allowed : ALL_MODULES.map(m => m.id);
-      // Respeita a Matriz de Acessos: o módulo só aparece se ao menos um
-      // subitem estiver com "Acesso" marcado para o nível Master.
-      return base.filter(modId => {
+      const legado = Array.isArray(allowed) ? allowed : ALL_MODULES.map(m => m.id);
+      return ALL_MODULES.map(m => m.id).filter(modId => {
         const tabs = MODULE_TABS[modId] || [];
-        return !tabs.length || tabs.some(t => !!getSubitemActionPermissions("Master", t.id).access);
+        return tabs.length ? tabs.some(t => !!getSubitemActionPermissions("Master", t.id).access) : legado.includes(modId);
       });
     }
     if (user.role === "Usuario") {
@@ -7461,6 +7462,12 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
               state.roleSubitemPermissions.Master[tab.id]=vals;
             });
           });
+          // Mantém a lista de módulos do Master em sincronia com a matriz
+          // (usada também para limitar o que o nível Usuário pode receber).
+          state.modulePermissions.master = ALL_MODULES.filter(mod=>{
+            const tabs=MODULE_TABS[mod.id]||[];
+            return tabs.length ? tabs.some(t=>!!getSubitemActionPermissions("Master",t.id).access) : (state.modulePermissions.master||[]).includes(mod.id);
+          }).map(mod=>mod.id);
           await saveState();
           alert('Permissões do nível Master atualizadas com sucesso!');
         }
