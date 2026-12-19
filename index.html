@@ -12046,7 +12046,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <div class="jp-list" id="jp-lista-d"></div>
         </section>
         <div class="jp-meio">
-          <div class="field" style="margin:0"><label>Nível ao incluir</label><select id="jp-nivel"><option>Básico</option><option>Avançado</option></select></div>
+          <div class="field" style="margin:0"><label title="Nível usado ao incluir e ao trocar o nível">Nível</label><select id="jp-nivel"><option>Básico</option><option>Avançado</option></select></div>
           <div class="jp-todos" id="jp-todos-box">
             <div class="field"><label>Aplicar em</label><select id="jp-alvo"><option value="este">Só este cargo</option><option value="todos">Todos os cargos</option><option value="escolher">Escolher cargos…</option></select></div>
             <button type="button" class="btn secondary" id="jp-escolher" style="display:none">🎯 Escolher cargos</button>
@@ -12054,6 +12054,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <div class="jp-todos-info" id="jp-todos-info"></div>
           <button type="button" class="btn" id="jp-incluir" title="Incluir os marcados">Incluir ▶</button>
           <button type="button" class="btn secondary" id="jp-tirar" title="Desvincular os marcados">◀ Desvincular</button>
+          <button type="button" class="btn secondary" id="jp-trocar-nivel" title="Troca o nível dos marcados na lista da direita para o nível escolhido acima. Com Todos os cargos ou Escolher cargos, troca em todos os cargos que já têm o procedimento.">⇄ Trocar nível</button>
         </div>
         <section class="jp-col">
           <h4 style="display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;justify-content:space-between"><span id="jp-tit-a">Vinculados</span> <small>(<span id="jp-n-a">0</span> · <span id="jp-s-a">0</span> marcado(s))</small><span class="jp-nivel-todos" style="margin:0;font-weight:500">Todos os visíveis: <button type="button" class="jp-nv-all" data-nv="Básico">Básico</button> <button type="button" class="jp-nv-all" data-nv="Avançado">Avançado</button></span></h4>
@@ -12124,8 +12125,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         bt.textContent = outros.length ? `🎯 ${outros.length} escolhido${outros.length===1?'':'s'} · alterar` : '🎯 Escolher cargos';
         bt.title = outros.join(', ');
         info.textContent = espec ? 'Outros cargos: disponível só em "Procedimentos do cargo (todos os colaboradores)".'
-          : md === 'todos' ? `Incluir/Desvincular vale para os ${todosCargos().length} cargos e é gravado na hora.`
-          : md === 'escolher' ? (outros.length ? `Incluir/Desvincular vale para este cargo e mais ${outros.length} e é gravado na hora.` : 'Clique em Escolher cargos e marque os cargos.')
+          : md === 'todos' ? `Incluir, Desvincular e Trocar nível valem para os ${todosCargos().length} cargos e são gravados na hora.`
+          : md === 'escolher' ? (outros.length ? `Incluir, Desvincular e Trocar nível valem para este cargo e mais ${outros.length} e são gravados na hora.` : 'Clique em Escolher cargos e marque os cargos.')
           : '';
       };
       // Janela de escolha dos cargos (dentro desta janela, para não perder o que está em edição).
@@ -12203,6 +12204,24 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           return;
         }
         mv.forEach(x => { x.ligado = false; x.sel = false; }); tudo();
+      });
+      // Trocar nível: os marcados na direita passam para o nível escolhido. Em todos/escolhidos,
+      // troca em todos os cargos de destino que já têm o procedimento (não cria vínculos novos).
+      ov.querySelector('#jp-trocar-nivel').addEventListener('click', async () => {
+        const nv = val('#jp-nivel') || 'Básico', mv = lista.filter(x => x.ligado && x.sel);
+        if(!mv.length){ alert('Marque na lista da direita os procedimentos que terão o nível trocado.'); return; }
+        const cargos = alvoCargos();
+        if(precisaEscolher(cargos)) return;
+        if(!cargos){ mv.forEach(x => { x.tipo = nv; x.sel = false; }); tudo(); return; }
+        const ks = new Set(cargos.map(c => normalizeText(c))), cods = new Set(mv.map(x => x.k));
+        const alvo = (state.roleMatrix||[]).filter(m => cods.has(codeOf(m)) && ks.has(normalizeText(String(m.cargo||'').trim())));
+        const nCargos = new Set(alvo.map(m => normalizeText(String(m.cargo||'').trim()))).size;
+        const mudam = alvo.filter(m => (m.tipo||'') !== nv || m.tipoEspec).length;
+        if(!alvo.length){ alert('Nenhum destes cargos tem os procedimentos marcados gravados. Use Incluir ▶ para vinculá-los.'); return; }
+        if(!confirm(`Trocar o nível de ${mv.length} procedimento(s) para ${nv} em ${descAlvo(cargos)}?\n\n${nCargos} cargo(s) têm esses procedimentos hoje (${mudam} vínculo(s) vão mudar), inclusive nas especificações.\nCargos que não têm o procedimento não são alterados.\nA alteração é gravada agora, sem precisar clicar em Salvar.`)) return;
+        alvo.forEach(m => { m.tipo = nv; delete m.tipoEspec; });
+        mv.forEach(x => { x.tipo = nv; if(x.ini) x.tipoIni = nv; x.sel = false; });
+        await gravarTodos(`✅ Nível trocado para ${nv} em ${nCargos} cargo(s).\n• ${mudam} vínculo(s) alterado(s)`);
       });
       ov.querySelectorAll('.jp-nv-all').forEach(b => b.addEventListener('click', () => {
         lista.filter(x => x.ligado && visivel(x, 'a')).forEach(x => x.tipo = b.dataset.nv); tudo();
