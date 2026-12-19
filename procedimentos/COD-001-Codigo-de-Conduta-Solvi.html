@@ -27,6 +27,11 @@ button:hover{background:#ffffff2c}
 .panel-head{padding:17px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
 .panel-head h2{font-size:17px;margin:0;color:var(--navy)}.panel-head p{font-size:11px;color:var(--muted);margin:3px 0 0}
 .tag{font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;padding:6px 9px;border-radius:6px;background:#e4f4f0;color:#13796f;white-space:nowrap}
+.doc-wrap{background:#dfe6ec;padding:14px;height:calc(100vh - 250px);min-height:520px;overflow:auto}
+.doc-wrap img{display:block;width:100%;max-width:720px;height:auto;margin:0 auto 14px;background:#fff;box-shadow:0 3px 12px #172b3b26;border-radius:3px;aspect-ratio:875/1241}
+.doc-tools{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}.doc-tools select{max-width:210px}.doc-tools a,.doc-tools select{font-size:12px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:#fff;color:var(--navy);text-decoration:none;font-weight:650;font-family:inherit}
+.ig-btn{background:#2e9b47!important;border-color:#2e9b47!important;font-size:13px;padding:9px 14px;align-self:flex-start}
+.zoom .zoom-close{position:fixed;top:14px;right:18px;background:#fff;color:#142b45;border:0;border-radius:8px;padding:8px 12px;font-weight:800;cursor:pointer;z-index:2}
 .ig-wrap{padding:12px;background:#e9eef2}
 .ig-wrap img{display:block;width:100%;height:auto;margin:auto;border-radius:6px;box-shadow:0 3px 12px #172b3b18;cursor:zoom-in}
 .content{padding:20px 22px 26px;font-size:13px}
@@ -45,7 +50,7 @@ button:hover{background:#ffffff2c}
 .chart-row{margin:14px 0}.chart-label{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:5px}.chart-track{height:26px;background:#edf2f6;border-radius:99px;overflow:hidden}.chart-fill{height:100%;display:flex;align-items:center;justify-content:flex-end;padding-right:10px;color:#fff;font-size:12px;font-weight:800;transition:width .6s}.fill-ok{background:#168b83}.fill-erro{background:#c0392b}
 .quiz-result-num{font-size:42px;font-weight:800;color:#142b45;text-align:center;margin:6px 0}.quiz-feedback{font-size:13px;background:#f5f8fb;border:1px solid #e5ebf0;border-radius:9px;padding:10px 12px;margin:8px 0}.quiz-feedback b.ok{color:#168b83}.quiz-feedback b.no{color:#c0392b}
 .close-btn{background:#eaf0f5;color:#263445;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:700}.close-btn:hover{background:#dde6ee}
-@media(max-width:980px){.grid{grid-template-columns:1fr}.top-inner{align-items:flex-start;flex-direction:column}.wrap,.meta{padding:0 12px}}
+@media(max-width:980px){.doc-wrap{height:auto;max-height:80vh}.grid{grid-template-columns:1fr}.top-inner{align-items:flex-start;flex-direction:column}.wrap,.meta{padding:0 12px}}
 @media print{body{background:#fff}.actions,.quiz-overlay,.zoom{display:none!important}.topbar{-webkit-print-color-adjust:exact;print-color-adjust:exact}.grid{grid-template-columns:1fr}.panel{box-shadow:none}}
 /* Leitura e teste só existem dentro do Calendário de Leitura (o sistema avisa com registrar=true). */
 body:not(.sst-reg) .reg-only{display:none!important}body.sst-reg .consulta-tag{display:none!important}
@@ -64,6 +69,7 @@ body:not(.sst-reg) .reg-only{display:none!important}body.sst-reg .consulta-tag{d
    <div class="consulta-tag" title="A confirmação de leitura e o teste ficam disponíveis no Calendário de Leitura">📖 Modo consulta</div>
 <div class="reg-only"><button class="lido-btn" id="lidoBtn" onclick="marcarLido()">✓ Lido e compreendido</button><div class="lido-info" id="lidoInfo"></div></div>
    <div class="reg-only"><button class="teste-btn" id="testeBtn" onclick="abrirTeste()" disabled>📝 Fazer teste</button><div class="teste-info" id="testeInfo">🔒 Clique primeiro em “Lido e compreendido”</div></div>
+   <button class="ig-btn" onclick="abrirZoom()" title="Ver o infográfico do Código de Conduta">🖼️ Infográfico</button>
    <button class="fs-btn" id="fsBtn" onclick="alternarTelaCheia()" title="Tela cheia (F11 / Esc para sair)">⛶ Tela cheia</button>
   </div>
  </div>
@@ -78,10 +84,57 @@ body:not(.sst-reg) .reg-only{display:none!important}body.sst-reg .consulta-tag{d
 <div class="grid">
 <section class="panel">
  <div class="panel-head">
-  <div><h2>01 · Infográfico</h2><p>Clique na imagem para ampliar.</p></div>
-  <span class="tag">Infográfico</span>
+  <div><h2>01 · Código de Conduta</h2><p>Documento completo · Revisão Setembro/2023 · 46 páginas</p></div>
+  <div class="doc-tools"><select onchange="irPagina(this.value)" title="Ir para o capítulo"><option value="">Ir para…</option><option value="1">Capa</option><option value="2">Palavra do Líder</option><option value="4">Sumário</option><option value="6">1. Princípios Organizacionais</option><option value="8">2. Definições</option><option value="10">3. Abrangência</option><option value="11">4. Princípios de Gestão</option><option value="12">5. Objetivos</option><option value="13">6. Condutas dos colaboradores</option><option value="18">7. Fornecedores e prestadores</option><option value="20">8. Condutas da Solví</option><option value="38">9. Lideranças</option><option value="39">10. Comitê de Conduta</option><option value="40">11 a 13. Divulgação, Sanções, Consultas</option><option value="41">14. Comunicação de violação</option><option value="42">15. Canal de Conduta</option><option value="43">16 e 17. Termo e Considerações</option><option value="44">18. Anexo I – Termo</option></select><a href="COD-001-Codigo-de-Conduta-Solvi.pdf" target="_blank" rel="noopener">⬇ PDF</a></div>
  </div>
- <div class="ig-wrap"><img id="igImg" src="COD-001-Codigo-de-Conduta-Solvi-infografico.jpg" alt="Infográfico do Código de Conduta Solví – Revisão Setembro/2023" onclick="abrirZoom()"></div>
+ <div class="doc-wrap" id="docWrap">
+  <img id="pg1" src="COD-001-paginas/p-01.jpg" width="875" height="1241" alt="Código de Conduta – página 1 de 46" loading="eager" decoding="async">
+  <img id="pg2" src="COD-001-paginas/p-02.jpg" width="875" height="1241" alt="Código de Conduta – página 2 de 46" loading="eager" decoding="async">
+  <img id="pg3" src="COD-001-paginas/p-03.jpg" width="875" height="1241" alt="Código de Conduta – página 3 de 46" loading="lazy" decoding="async">
+  <img id="pg4" src="COD-001-paginas/p-04.jpg" width="875" height="1241" alt="Código de Conduta – página 4 de 46" loading="lazy" decoding="async">
+  <img id="pg5" src="COD-001-paginas/p-05.jpg" width="875" height="1241" alt="Código de Conduta – página 5 de 46" loading="lazy" decoding="async">
+  <img id="pg6" src="COD-001-paginas/p-06.jpg" width="875" height="1241" alt="Código de Conduta – página 6 de 46" loading="lazy" decoding="async">
+  <img id="pg7" src="COD-001-paginas/p-07.jpg" width="875" height="1241" alt="Código de Conduta – página 7 de 46" loading="lazy" decoding="async">
+  <img id="pg8" src="COD-001-paginas/p-08.jpg" width="875" height="1241" alt="Código de Conduta – página 8 de 46" loading="lazy" decoding="async">
+  <img id="pg9" src="COD-001-paginas/p-09.jpg" width="875" height="1241" alt="Código de Conduta – página 9 de 46" loading="lazy" decoding="async">
+  <img id="pg10" src="COD-001-paginas/p-10.jpg" width="875" height="1241" alt="Código de Conduta – página 10 de 46" loading="lazy" decoding="async">
+  <img id="pg11" src="COD-001-paginas/p-11.jpg" width="875" height="1241" alt="Código de Conduta – página 11 de 46" loading="lazy" decoding="async">
+  <img id="pg12" src="COD-001-paginas/p-12.jpg" width="875" height="1241" alt="Código de Conduta – página 12 de 46" loading="lazy" decoding="async">
+  <img id="pg13" src="COD-001-paginas/p-13.jpg" width="875" height="1241" alt="Código de Conduta – página 13 de 46" loading="lazy" decoding="async">
+  <img id="pg14" src="COD-001-paginas/p-14.jpg" width="875" height="1241" alt="Código de Conduta – página 14 de 46" loading="lazy" decoding="async">
+  <img id="pg15" src="COD-001-paginas/p-15.jpg" width="875" height="1241" alt="Código de Conduta – página 15 de 46" loading="lazy" decoding="async">
+  <img id="pg16" src="COD-001-paginas/p-16.jpg" width="875" height="1241" alt="Código de Conduta – página 16 de 46" loading="lazy" decoding="async">
+  <img id="pg17" src="COD-001-paginas/p-17.jpg" width="875" height="1241" alt="Código de Conduta – página 17 de 46" loading="lazy" decoding="async">
+  <img id="pg18" src="COD-001-paginas/p-18.jpg" width="875" height="1241" alt="Código de Conduta – página 18 de 46" loading="lazy" decoding="async">
+  <img id="pg19" src="COD-001-paginas/p-19.jpg" width="875" height="1241" alt="Código de Conduta – página 19 de 46" loading="lazy" decoding="async">
+  <img id="pg20" src="COD-001-paginas/p-20.jpg" width="875" height="1241" alt="Código de Conduta – página 20 de 46" loading="lazy" decoding="async">
+  <img id="pg21" src="COD-001-paginas/p-21.jpg" width="875" height="1241" alt="Código de Conduta – página 21 de 46" loading="lazy" decoding="async">
+  <img id="pg22" src="COD-001-paginas/p-22.jpg" width="875" height="1241" alt="Código de Conduta – página 22 de 46" loading="lazy" decoding="async">
+  <img id="pg23" src="COD-001-paginas/p-23.jpg" width="875" height="1241" alt="Código de Conduta – página 23 de 46" loading="lazy" decoding="async">
+  <img id="pg24" src="COD-001-paginas/p-24.jpg" width="875" height="1241" alt="Código de Conduta – página 24 de 46" loading="lazy" decoding="async">
+  <img id="pg25" src="COD-001-paginas/p-25.jpg" width="875" height="1241" alt="Código de Conduta – página 25 de 46" loading="lazy" decoding="async">
+  <img id="pg26" src="COD-001-paginas/p-26.jpg" width="875" height="1241" alt="Código de Conduta – página 26 de 46" loading="lazy" decoding="async">
+  <img id="pg27" src="COD-001-paginas/p-27.jpg" width="875" height="1241" alt="Código de Conduta – página 27 de 46" loading="lazy" decoding="async">
+  <img id="pg28" src="COD-001-paginas/p-28.jpg" width="875" height="1241" alt="Código de Conduta – página 28 de 46" loading="lazy" decoding="async">
+  <img id="pg29" src="COD-001-paginas/p-29.jpg" width="875" height="1241" alt="Código de Conduta – página 29 de 46" loading="lazy" decoding="async">
+  <img id="pg30" src="COD-001-paginas/p-30.jpg" width="875" height="1241" alt="Código de Conduta – página 30 de 46" loading="lazy" decoding="async">
+  <img id="pg31" src="COD-001-paginas/p-31.jpg" width="875" height="1241" alt="Código de Conduta – página 31 de 46" loading="lazy" decoding="async">
+  <img id="pg32" src="COD-001-paginas/p-32.jpg" width="875" height="1241" alt="Código de Conduta – página 32 de 46" loading="lazy" decoding="async">
+  <img id="pg33" src="COD-001-paginas/p-33.jpg" width="875" height="1241" alt="Código de Conduta – página 33 de 46" loading="lazy" decoding="async">
+  <img id="pg34" src="COD-001-paginas/p-34.jpg" width="875" height="1241" alt="Código de Conduta – página 34 de 46" loading="lazy" decoding="async">
+  <img id="pg35" src="COD-001-paginas/p-35.jpg" width="875" height="1241" alt="Código de Conduta – página 35 de 46" loading="lazy" decoding="async">
+  <img id="pg36" src="COD-001-paginas/p-36.jpg" width="875" height="1241" alt="Código de Conduta – página 36 de 46" loading="lazy" decoding="async">
+  <img id="pg37" src="COD-001-paginas/p-37.jpg" width="875" height="1241" alt="Código de Conduta – página 37 de 46" loading="lazy" decoding="async">
+  <img id="pg38" src="COD-001-paginas/p-38.jpg" width="875" height="1241" alt="Código de Conduta – página 38 de 46" loading="lazy" decoding="async">
+  <img id="pg39" src="COD-001-paginas/p-39.jpg" width="875" height="1241" alt="Código de Conduta – página 39 de 46" loading="lazy" decoding="async">
+  <img id="pg40" src="COD-001-paginas/p-40.jpg" width="875" height="1241" alt="Código de Conduta – página 40 de 46" loading="lazy" decoding="async">
+  <img id="pg41" src="COD-001-paginas/p-41.jpg" width="875" height="1241" alt="Código de Conduta – página 41 de 46" loading="lazy" decoding="async">
+  <img id="pg42" src="COD-001-paginas/p-42.jpg" width="875" height="1241" alt="Código de Conduta – página 42 de 46" loading="lazy" decoding="async">
+  <img id="pg43" src="COD-001-paginas/p-43.jpg" width="875" height="1241" alt="Código de Conduta – página 43 de 46" loading="lazy" decoding="async">
+  <img id="pg44" src="COD-001-paginas/p-44.jpg" width="875" height="1241" alt="Código de Conduta – página 44 de 46" loading="lazy" decoding="async">
+  <img id="pg45" src="COD-001-paginas/p-45.jpg" width="875" height="1241" alt="Código de Conduta – página 45 de 46" loading="lazy" decoding="async">
+  <img id="pg46" src="COD-001-paginas/p-46.jpg" width="875" height="1241" alt="Código de Conduta – página 46 de 46" loading="lazy" decoding="async">
+ </div>
 </section>
 <section class="panel">
  <div class="panel-head">
@@ -116,7 +169,7 @@ body:not(.sst-reg) .reg-only{display:none!important}body.sst-reg .consulta-tag{d
 </section>
 </div>
 </main>
-<div class="zoom" id="zoom" onclick="fecharZoom()"><img src="COD-001-Codigo-de-Conduta-Solvi-infografico.jpg" alt="Infográfico ampliado"></div>
+<div class="zoom" id="zoom" onclick="fecharZoom()"><button class="zoom-close" onclick="fecharZoom()">✕ Fechar</button><img src="COD-001-Codigo-de-Conduta-Solvi-infografico.jpg" alt="Infográfico ampliado"></div>
 <div class="quiz-overlay" id="quizOverlay"><div class="quiz-box"><div id="quizContent"></div></div></div>
 <script>
 const PROC="COD-001 – Código de Conduta";
@@ -125,6 +178,7 @@ function atualizarBotaoTelaCheia(){const ativo=!!(document.fullscreenElement||do
 document.addEventListener("fullscreenchange",atualizarBotaoTelaCheia);document.addEventListener("webkitfullscreenchange",atualizarBotaoTelaCheia);
 function abrirZoom(){document.getElementById("zoom").classList.add("open")}
 function fecharZoom(){document.getElementById("zoom").classList.remove("open")}
+function irPagina(n){if(!n)return;const w=document.getElementById("docWrap"),el=document.getElementById("pg"+n);if(w&&el)w.scrollTop+=el.getBoundingClientRect().top-w.getBoundingClientRect().top-6}
 const SST_EMB=(function(){try{return window.parent!==window}catch(e){return true}})();function sstPost(m){try{if(SST_EMB)window.parent.postMessage(m,"*")}catch(e){}}
 function liberarTeste(){const tb=document.getElementById("testeBtn");if(tb)tb.disabled=false;const ti=document.getElementById("testeInfo");if(ti)ti.textContent="✓ Liberado — bom teste!"}
 function marcarLido(){if(!document.body.classList.contains("sst-reg"))return;const d=new Date();const txt="Confirmado em "+d.toLocaleDateString("pt-BR")+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});if(SST_EMB)sstPost({tipo:"sst-proc-lido"});else{try{localStorage.setItem("proc-COD-001-lido",txt)}catch(e){}}const b=document.getElementById("lidoBtn");b.classList.add("done");b.disabled=true;document.getElementById("lidoInfo").textContent=txt;liberarTeste()}
