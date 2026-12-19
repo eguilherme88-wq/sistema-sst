@@ -750,6 +750,11 @@
   .job-proc-modal .jp-espec-bar{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2)}
   .job-proc-modal .jp-espec-info{flex:1 1 300px;font-size:12px;color:var(--ink-dim);line-height:1.45;padding-bottom:4px}
   .job-proc-modal .jp-meio .btn{width:100%;justify-content:center}
+  .job-proc-modal .jp-todos{display:flex;align-items:flex-start;gap:6px;margin:0;padding:7px 8px;border:1px dashed var(--line);border-radius:8px;font-size:12px;line-height:1.35;cursor:pointer}
+  .job-proc-modal .jp-todos input{width:auto;margin:2px 0 0}
+  .job-proc-modal .jp-todos.on{border-style:solid;border-color:#d97706;background:rgba(245,158,11,.12)}
+  .job-proc-modal .jp-todos.off{opacity:.5;cursor:not-allowed}
+  .job-proc-modal .jp-todos-info{font-size:11px;color:var(--ink-dim);line-height:1.35}
   .job-proc-modal .jp-duo table{table-layout:fixed;font-size:12.5px}
   .job-proc-modal .jp-duo th,.job-proc-modal .jp-duo td{padding:6px 8px}
   .job-proc-modal .jp-duo th:nth-child(1),.job-proc-modal .jp-duo td:nth-child(1){width:36px!important;text-align:center}
@@ -11968,6 +11973,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         </section>
         <div class="jp-meio">
           <div class="field" style="margin:0"><label>Nível ao incluir</label><select id="jp-nivel"><option>Básico</option><option>Avançado</option></select></div>
+          <label class="jp-todos" id="jp-todos-box" title="Inclui ou desvincula os marcados em todos os cargos de uma vez"><input type="checkbox" id="jp-todos-cargos"> <span>Aplicar a <strong>todos os cargos</strong></span></label>
+          <div class="jp-todos-info" id="jp-todos-info"></div>
           <button type="button" class="btn" id="jp-incluir" title="Incluir os marcados">Incluir ▶</button>
           <button type="button" class="btn secondary" id="jp-tirar" title="Desvincular os marcados">◀ Desvincular</button>
         </div>
@@ -12020,14 +12027,57 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         ov.querySelector(`[data-jp-q="${id}"]`).addEventListener('input', () => desenhar(id));
         ov.querySelector(`[data-jp-m="${id}"]`).addEventListener('change', () => desenhar(id));
       });
-      ov.querySelector('#jp-incluir').addEventListener('click', () => {
+      // "Aplicar a todos os cargos": inclui/desvincula em todos os cargos do cadastro de uma vez.
+      // Só vale para os procedimentos do cargo (sem especificação) e é gravado na hora,
+      // porque mexe em outros cargos além deste.
+      const todosCargos = () => { const m = new Map(); (state.generalJobs||[]).forEach(j => { const n = String(j.nome||'').trim(); if(n && !m.has(normalizeText(n))) m.set(normalizeText(n), n); }); if(!m.has(key)) m.set(key, cargo); return [...m.values()]; };
+      const emTodos = () => !espec && !!ov.querySelector('#jp-todos-cargos')?.checked;
+      const infoTodos = () => {
+        const chk = ov.querySelector('#jp-todos-cargos'), box = ov.querySelector('#jp-todos-box'), info = ov.querySelector('#jp-todos-info');
+        chk.disabled = !!espec; if(espec) chk.checked = false;
+        box.classList.toggle('on', chk.checked); box.classList.toggle('off', !!espec);
+        info.textContent = espec ? 'Disponível só em "Procedimentos do cargo (todos os colaboradores)".' : chk.checked ? `Incluir/Desvincular vale para os ${todosCargos().length} cargos e é gravado na hora.` : '';
+      };
+      ov.querySelector('#jp-todos-cargos').addEventListener('change', infoTodos);
+      const gravarTodos = async msg => { await saveState(); tudo(); alert(msg); if(onSaved) onSaved(); };
+      ov.querySelector('#jp-incluir').addEventListener('click', async () => {
         const nv = val('#jp-nivel') || 'Básico', mv = lista.filter(x => !x.ligado && x.sel);
         if(!mv.length){ alert('Marque na lista da esquerda os procedimentos que quer incluir.'); return; }
+        if(emTodos()){
+          const cargos = todosCargos();
+          if(!confirm(`Incluir ${mv.length} procedimento(s) como ${nv} em TODOS os ${cargos.length} cargos?\n\nCargos que já têm o procedimento mantêm o nível atual.\nA alteração é gravada agora, sem precisar clicar em Salvar.`)) return;
+          if(!Array.isArray(state.roleMatrix)) state.roleMatrix = [];
+          const tem = new Set(state.roleMatrix.filter(m => !rmEspecKey(m.especificacao)).map(m => normalizeText(String(m.cargo||'').trim()) + '|' + codeOf(m)));
+          let novos = 0;
+          mv.forEach(x => {
+            const nome = x.cat ? procedureLabel(x.cat) : (x.orig && x.orig.procedimento), cod = x.cat ? x.cat.codigo : (x.orig && x.orig.procCodigo);
+            cargos.forEach(c => { const k = normalizeText(c) + '|' + x.k; if(tem.has(k) || !nome) return; tem.add(k);
+              const reg = { id: uid("mtx"), cargo: c, procedimento: nome, procCodigo: cod, tipo: nv, cargaHoraria: "", reciclagemMeses: null, descricao: "" };
+              state.roleMatrix.push(reg); novos++;
+              if(normalizeText(c) === key){ x.orig = reg; x.base = true; x.ini = true; x.tipo = x.tipoIni = nv; } });
+            x.ligado = true; x.sel = false;
+          });
+          await gravarTodos(`✅ ${mv.length} procedimento(s) aplicado(s) a todos os cargos.\n• ${novos} vínculo(s) novo(s) criado(s)\n• Cargos que já tinham ficaram como estavam`);
+          return;
+        }
         mv.forEach(x => { x.ligado = true; x.sel = false; if(!x.ini) x.tipo = nv; }); tudo();
       });
-      ov.querySelector('#jp-tirar').addEventListener('click', () => {
+      ov.querySelector('#jp-tirar').addEventListener('click', async () => {
         const mv = lista.filter(x => x.ligado && x.sel);
         if(!mv.length){ alert('Marque na lista da direita os procedimentos que quer desvincular.'); return; }
+        if(emTodos()){
+          const cods = new Set(mv.map(x => x.k)), alvo = (state.roleMatrix||[]).filter(m => cods.has(codeOf(m)));
+          const nCargos = new Set(alvo.map(m => normalizeText(String(m.cargo||'').trim()))).size;
+          if(!confirm(`Desvincular ${mv.length} procedimento(s) de TODOS os cargos (${nCargos} cargo(s) têm hoje), inclusive das especificações?\n\nOs registros de acompanhamento desses vínculos também serão removidos.\nA alteração é gravada agora, sem precisar clicar em Salvar.`)) return;
+          const rm = new Set(alvo.map(m => m.id));
+          state.roleMatrix = (state.roleMatrix||[]).filter(m => !rm.has(m.id));
+          state.roleTrainingCompliance = (state.roleTrainingCompliance || []).filter(x => !rm.has(x.matrixId));
+          mv.forEach(x => { x.ligado = false; x.sel = false; x.ini = false; x.orig = null; x.base = false; x.tipoIni = ""; x.tipo = "Básico";
+            if(!x.cat || x.cat.ativo === false){ itens.delete(x.k); lista = lista.filter(y => y !== x); }
+            else if(!x.tipoCat) x.tipoCat = x.cat.tipo || procedureTipoFromCode(x.cat.codigo); });
+          await gravarTodos(`✅ ${mv.length} procedimento(s) desvinculado(s) de todos os cargos (${rm.size} vínculo(s) removido(s)).`);
+          return;
+        }
         mv.forEach(x => { x.ligado = false; x.sel = false; }); tudo();
       });
       ov.querySelectorAll('.jp-nv-all').forEach(b => b.addEventListener('click', () => {
@@ -12059,9 +12109,9 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
         if(v === rmEspecKey(espec)){ opcoesEspec(); return; }
         if(pendentes() && !confirm('Há alterações não salvas nesta lista. Trocar de especificação e descartá-las?')){ opcoesEspec(); return; }
         espec = v ? especs.get(v).nome : "";
-        montar(); opcoesEspec(); infoEspec(); tudo();
+        montar(); opcoesEspec(); infoEspec(); infoTodos(); tudo();
       });
-      opcoesEspec(); infoEspec();
+      opcoesEspec(); infoEspec(); infoTodos();
       tudo();
       ov.querySelector('#jp-save').addEventListener('click', async () => {
         const ek = rmEspecKey(espec);
