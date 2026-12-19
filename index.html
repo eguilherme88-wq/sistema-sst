@@ -8355,7 +8355,8 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     };
     window.addEventListener("message", onMsg);
     fr.addEventListener("load", init);
-    fr.src = link;
+    // O GitHub Pages deixa o navegador guardar a página por 10 min; o parâmetro garante a versão publicada mais recente.
+    fr.src = (() => { try{ const u = new URL(link, window.location.href); u.searchParams.set("v", Date.now().toString(36)); return u.href; }catch(e){ return link; } })();
     ov.querySelector("#proc-doc-x").onclick = () => { window.removeEventListener("message", onMsg); ov.remove(); try{ opts.onFechar && opts.onFechar(); }catch(e){} };
   }
 
