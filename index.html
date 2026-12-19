@@ -8747,6 +8747,71 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
       mostrar(ver === 'emps' ? 'emps' : 'cargos');
     });
   }
+  // Relação de procedimentos com o mesmo nome (título) e códigos diferentes.
+  // O nome é comparado sem acentos, maiúsculas, espaços repetidos e pontuação final.
+  const procNomeChave = t => normalizeText(String(t||'')).replace(/\s+/g,' ').replace(/[\s.;:,\-–]+$/,'').trim();
+  function procNomesDuplicados(){
+    const grupos = new Map();
+    (state.procedureCatalog || []).forEach(p => { const k = procNomeChave(p.titulo); if(!k || !p.codigo) return; if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(p); });
+    const cmpCod = (a,b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', {numeric:true});
+    return [...grupos.values()]
+      .filter(ps => new Set(ps.map(p => normalizeText(p.codigo))).size > 1)
+      .map(ps => ps.sort(cmpCod))
+      .sort((a,b) => String(a[0].titulo).localeCompare(String(b[0].titulo), 'pt-BR'));
+  }
+  function procDupLinhas(){
+    const vinc = procVinculosMapa();
+    return procNomesDuplicados().flatMap((ps, gi) => ps.map(p => { const v = vinc.get(normalizeText(p.codigo)) || { cargos: [], emps: [] };
+      return { grupo: gi + 1, titulo: p.titulo || '', codigo: p.codigo || '', qtdCodigos: ps.length, tipo: p.tipo || procedureTipoFromCode(p.codigo), matriz: procEhJV(p.codigo) || procEhJV(p.titulo) ? 'Local (JV)' : 'Corporativo',
+        situacao: p.ativo !== false ? 'Ativo' : 'Inativo', revisao: p.revisao || '', funcoes: v.cargos.length, funcionarios: v.emps.length, listaFuncoes: v.cargos.map(c => c.cargo).join('; '), observacoes: p.observacoes || '' }; }));
+  }
+  function procCarregarXlsx(){
+    if(window.XLSX) return Promise.resolve(window.XLSX);
+    return new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+      sc.onload = () => window.XLSX ? ok(window.XLSX) : erro(new Error('XLSX')); sc.onerror = () => erro(new Error('XLSX')); document.head.appendChild(sc); });
+  }
+  async function procDupBaixarExcel(){
+    const linhas = procDupLinhas();
+    if(!linhas.length){ alert('Nenhum procedimento com o mesmo nome e código diferente.'); return; }
+    const cab = ['Grupo','Título do procedimento','Código','Códigos com este nome','Tipo','Matriz','Situação','Revisão','Funções vinculadas','Funcionários vinculados','Funções (cargos)','Observações'];
+    const dados = linhas.map(l => [l.grupo, l.titulo, l.codigo, l.qtdCodigos, l.tipo, l.matriz, l.situacao, l.revisao, l.funcoes, l.funcionarios, l.listaFuncoes, l.observacoes]);
+    const dia = new Date().toISOString().slice(0,10), nomeArq = `Procedimentos mesmo nome codigos diferentes ${dia}`;
+    try {
+      const X = await procCarregarXlsx();
+      const ws = X.utils.aoa_to_sheet([cab, ...dados]);
+      ws['!cols'] = [6,60,16,10,12,13,10,9,10,12,60,40].map(w => ({ wch: w }));
+      ws['!autofilter'] = { ref: X.utils.encode_range({ s:{r:0,c:0}, e:{r:dados.length, c:cab.length-1} }) };
+      ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+      const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Mesmo nome');
+      X.writeFile(wb, nomeArq + '.xlsx');
+    } catch(e){
+      // Sem acesso à biblioteca: planilha em HTML, que o Excel abre normalmente.
+      const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+      const html = `<html><head><meta charset="UTF-8"></head><body><table border="1"><tr>${cab.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${dados.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></body></html>`;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' })); a.download = nomeArq + '.xls'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }
+  }
+  function openProcNomesDuplicadosModal(){
+    const E = empEsc, grupos = procNomesDuplicados(), linhas = procDupLinhas(), totCod = linhas.length;
+    const porGrupo = new Map(); linhas.forEach(l => { if(!porGrupo.has(l.grupo)) porGrupo.set(l.grupo, []); porGrupo.get(l.grupo).push(l); });
+    openModal(`
+      <h3>🔁 Procedimentos com o mesmo nome e códigos diferentes</h3>
+      <div style="font-size:12px;color:var(--ink-dim);margin-bottom:12px;">${grupos.length ? `<strong>${grupos.length}</strong> nome${grupos.length===1?'':'s'} repetido${grupos.length===1?'':'s'} em <strong>${totCod}</strong> códigos. O nome é comparado sem diferenciar acentos, maiúsculas e espaços.` : 'Nenhum procedimento com o mesmo nome e código diferente no cadastro.'}</div>
+      ${grupos.length ? `<input type="search" id="pdup-q" placeholder="Pesquisar nome ou código..." style="margin-bottom:10px">
+      <div style="max-height:58vh;overflow:auto;border:1px solid var(--line);border-radius:10px"><table style="table-layout:auto;font-size:12.5px"><thead><tr><th>Título do procedimento</th><th>Código</th><th>Tipo</th><th>Matriz</th><th>Situação</th><th>Funções</th><th>Funcionários</th></tr></thead><tbody>
+      ${[...porGrupo.values()].map(ls => ls.map((l, i) => `<tr data-pdup="${E(normalizeText(l.titulo + ' ' + ls.map(x => x.codigo).join(' ')))}" style="${i===0?'border-top:2px solid var(--line)':''}">
+        ${i===0 ? `<td rowspan="${ls.length}" style="vertical-align:top"><strong>${E(l.titulo)}</strong><br><small style="color:var(--ink-dim)">${ls.length} códigos</small></td>` : ''}
+        <td><strong>${E(l.codigo)}</strong></td><td>${E(l.tipo)}</td><td>${E(l.matriz)}</td><td><span class="status-pill ${l.situacao==='Ativo'?'ok':'bad'}"><span class="dot"></span>${l.situacao}</span></td><td>${l.funcoes}</td><td>${l.funcionarios}</td></tr>`).join('')).join('')}
+      </tbody></table></div>` : ''}
+      <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Fechar</button>${grupos.length ? `<button type="button" class="btn" id="pdup-xlsx">⬇️ Baixar Excel</button>` : ''}</div>
+    `, ov => {
+      ov.querySelector('.modal')?.classList.add('people-modal');
+      ov.querySelector('#pdup-xlsx')?.addEventListener('click', async ev => { const b = ev.currentTarget, t = b.textContent; b.disabled = true; b.textContent = 'Gerando…'; try { await procDupBaixarExcel(); } finally { b.disabled = false; b.textContent = t; } });
+      // Pesquisa: mostra o grupo inteiro quando o nome ou um dos códigos confere.
+      ov.querySelector('#pdup-q')?.addEventListener('input', ev => { const q = normalizeText(ev.target.value);
+        ov.querySelectorAll('tbody tr').forEach(tr => { tr.style.display = !q || tr.dataset.pdup.includes(q) ? '' : 'none'; }); });
+    });
+  }
   function renderProcedureCatalog(root){
     ensureProcedureCatalog();
     const canCreate = checkPermission("Master");
@@ -8775,7 +8840,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
           <h2>📑 Cadastro de Procedimentos</h2>
           <div class="sub">Catálogo de procedimentos, manuais e normas internas utilizados na Matriz de Procedimento por Função.</div>
         </div>
-        ${canCreate ? `<button class="btn" id="btn-new-procedure">+ Cadastrar Procedimento</button>` : ""}
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${(() => { const n = procNomesDuplicados().length; return `<button class="btn secondary" id="btn-proc-dup" title="Procedimentos com o mesmo nome e códigos diferentes">🔁 Mesmo nome, códigos diferentes${n ? ` <span style="display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;background:#d97706;color:#fff;font-size:11px;font-weight:800">${n}</span>` : ''}</button>`; })()}${canCreate ? `<button class="btn" id="btn-new-procedure">+ Cadastrar Procedimento</button>` : ""}</div>
       </div>
       <div class="panel annual-filter-panel" style="margin-bottom:14px;">
         <div class="panel-head"><h3>🔎 Filtros de pesquisa</h3><span>${rows.length} de ${all.length} · ${ativos} ativo${ativos===1?'':'s'}</span></div>
@@ -8806,6 +8871,7 @@ main img,main video,main canvas,.modal img{max-width:100%;height:auto}
     root.querySelector('#proc-matriz')?.addEventListener('change', e => { root.dataset.procMatriz = e.target.value; refresh(); });
     root.querySelector('#proc-clear')?.addEventListener('click', () => { root.dataset.procSearch = ''; root.dataset.procTipo = ''; root.dataset.procSit = ''; root.dataset.procMatriz = ''; refresh(); });
     root.querySelector('#btn-new-procedure')?.addEventListener('click', () => openProcedureModal());
+    root.querySelector('#btn-proc-dup')?.addEventListener('click', () => openProcNomesDuplicadosModal());
     root.querySelectorAll('[data-edit-procedure]').forEach(b => b.addEventListener('click', () => openProcedureModal(b.dataset.editProcedure)));
     root.querySelectorAll('[data-proc-vinc]').forEach(b => b.addEventListener('click', () => { const p = state.procedureCatalog.find(x => x.id === b.dataset.procVinc); if(p) openProcVinculosModal(p, vincDe(p), b.dataset.procVincVer); }));
     root.querySelectorAll('[data-open-procedure]').forEach(b => b.addEventListener('click', () => procAbrirDocumento(state.procedureCatalog.find(x => x.id === b.dataset.openProcedure))));
