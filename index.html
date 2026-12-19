@@ -658,7 +658,7 @@
   .emp-table th .ico{margin-right:5px;}
   .emp-table{table-layout:fixed;min-width:1000px;}
   .emp-table th,.emp-table td{padding:12px 14px;}
-  .emp-table .c-name{width:28%;}.emp-table .c-cargo{width:17%;}.emp-table .c-setor{width:16%;}.emp-table .c-contato{width:21%;}.emp-table .c-adm{width:150px;}.emp-table .c-acoes{width:112px;}
+  .emp-table .c-name{width:25%;}.emp-table .c-cargo{width:17%;}.emp-table .c-setor{width:19%;}.emp-table .c-contato{width:21%;}.emp-table .c-adm{width:150px;}.emp-table .c-acoes{width:112px;}
   .emp-contact a,.emp-contact span{overflow-wrap:anywhere;}
   .emp-person{display:flex;align-items:center;gap:12px;}
   .emp-person>div:last-child{min-width:0;}
@@ -670,6 +670,9 @@
   .emp-name{font-weight:700;line-height:1.25;overflow-wrap:anywhere;}
   .emp-sub{font-size:11px;color:var(--ink-dim);margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
   .emp-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;}
+  /* Lista de colaboradores: nome do setor quebra linha dentro da coluna, sem invadir "Contato". */
+  .emp-table td .emp-chip{white-space:normal;max-width:100%;border-radius:12px;overflow-wrap:anywhere;text-align:left;}
+  .emp-table td{overflow:hidden;vertical-align:middle;}
   .emp-role{display:inline-flex;align-items:center;gap:8px;line-height:1.25;}
   .emp-role .emp-role-ico{font-size:18px;width:26px;text-align:center;flex:0 0 auto;}
   .emp-contact{display:flex;flex-direction:column;gap:4px;font-size:12px;}
