@@ -27,6 +27,17 @@ button:hover{background:#ffffff2c}
 .panel-head{padding:17px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
 .panel-head h2{font-size:17px;margin:0;color:var(--navy)}.panel-head p{font-size:11px;color:var(--muted);margin:3px 0 0}
 .tag{font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;padding:6px 9px;border-radius:6px;background:#e4f4f0;color:#13796f;white-space:nowrap}
+.doc-wrap{background:#dfe6ec;padding:14px;height:calc(100vh - 250px);min-height:520px;overflow:auto}
+.doc-wrap img{display:block;width:100%;max-width:720px;height:auto;margin:0 auto 14px;background:#fff;box-shadow:0 3px 12px #172b3b26;border-radius:3px;aspect-ratio:1275/1650}
+.doc-tools{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}.doc-tools select{max-width:210px}.doc-tools a,.doc-tools select{font-size:12px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:#fff;color:var(--navy);text-decoration:none;font-weight:650;font-family:inherit}
+.doc-wrap img{cursor:zoom-in}
+.doczoom{display:none;position:fixed;inset:0;background:#0b1620f2;z-index:120;overflow:auto;padding:56px 16px 24px}.doczoom.open{display:block}
+.doczoom img{display:block;width:100%;max-width:1000px;height:auto;margin:0 auto 18px;background:#fff;box-shadow:0 6px 24px #0007;border-radius:3px;cursor:zoom-out}
+.doczoom-bar{position:fixed;top:0;left:0;right:0;height:48px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 18px;background:#0b1620;color:#fff;font-size:13px;font-weight:700;z-index:2}
+.doczoom-bar select{background:#fff;color:#142b45;border:0;border-radius:8px;padding:7px 10px;font-weight:700;font-size:13px;max-width:240px;font-family:inherit;cursor:pointer}
+.doczoom-bar button,.doczoom-bar a{background:#fff;color:#142b45;border:0;border-radius:8px;padding:7px 12px;font-weight:800;cursor:pointer;text-decoration:none;font-size:13px}
+.ig-btn{background:#2e9b47!important;border-color:#2e9b47!important;font-size:13px;padding:9px 14px;align-self:flex-start}
+.zoom .zoom-close{position:fixed;top:14px;right:18px;background:#fff;color:#142b45;border:0;border-radius:8px;padding:8px 12px;font-weight:800;cursor:pointer;z-index:2}
 .ig-wrap{padding:12px;background:#e9eef2}
 .ig-wrap img{display:block;width:100%;height:auto;margin:auto;border-radius:6px;box-shadow:0 3px 12px #172b3b18;cursor:zoom-in}
 .content{padding:20px 22px 26px;font-size:13px}
@@ -45,8 +56,8 @@ button:hover{background:#ffffff2c}
 .chart-row{margin:14px 0}.chart-label{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:5px}.chart-track{height:26px;background:#edf2f6;border-radius:99px;overflow:hidden}.chart-fill{height:100%;display:flex;align-items:center;justify-content:flex-end;padding-right:10px;color:#fff;font-size:12px;font-weight:800;transition:width .6s}.fill-ok{background:#168b83}.fill-erro{background:#c0392b}
 .quiz-result-num{font-size:42px;font-weight:800;color:#142b45;text-align:center;margin:6px 0}.quiz-feedback{font-size:13px;background:#f5f8fb;border:1px solid #e5ebf0;border-radius:9px;padding:10px 12px;margin:8px 0}.quiz-feedback b.ok{color:#168b83}.quiz-feedback b.no{color:#c0392b}
 .close-btn{background:#eaf0f5;color:#263445;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:700}.close-btn:hover{background:#dde6ee}
-@media(max-width:980px){.grid{grid-template-columns:1fr}.top-inner{align-items:flex-start;flex-direction:column}.wrap,.meta{padding:0 12px}}
-@media print{body{background:#fff}.actions,.quiz-overlay,.zoom{display:none!important}.topbar{-webkit-print-color-adjust:exact;print-color-adjust:exact}.grid{grid-template-columns:1fr}.panel{box-shadow:none}}
+@media(max-width:980px){.doc-wrap{height:auto;max-height:80vh}.grid{grid-template-columns:1fr}.top-inner{align-items:flex-start;flex-direction:column}.wrap,.meta{padding:0 12px}}
+@media print{body{background:#fff}.actions,.quiz-overlay,.zoom,.doczoom{display:none!important}.topbar{-webkit-print-color-adjust:exact;print-color-adjust:exact}.grid{grid-template-columns:1fr}.panel{box-shadow:none}}
 /* Leitura e teste só existem dentro do Calendário de Leitura (o sistema avisa com registrar=true). */
 body:not(.sst-reg) .reg-only{display:none!important}body.sst-reg .consulta-tag{display:none!important}
 .consulta-tag{align-self:center;background:#ffffff1f;border:1px solid #ffffff55;color:#fff;border-radius:9px;padding:9px 14px;font-size:13px;font-weight:700}
@@ -64,6 +75,7 @@ body:not(.sst-reg) .reg-only{display:none!important}body.sst-reg .consulta-tag{d
    <div class="consulta-tag" title="A confirmação de leitura e o teste ficam disponíveis no Calendário de Leitura">📖 Modo consulta</div>
 <div class="reg-only"><button class="lido-btn" id="lidoBtn" onclick="marcarLido()">✓ Lido e compreendido</button><div class="lido-info" id="lidoInfo"></div></div>
    <div class="reg-only"><button class="teste-btn" id="testeBtn" onclick="abrirTeste()" disabled>📝 Fazer teste</button><div class="teste-info" id="testeInfo">🔒 Clique primeiro em “Lido e compreendido”</div></div>
+   <button class="ig-btn" onclick="abrirZoom()" title="Ver o infográfico da Política Anticorrupção">🖼️ Infográfico</button>
    <button class="fs-btn" id="fsBtn" onclick="alternarTelaCheia()" title="Tela cheia (F11 / Esc para sair)">⛶ Tela cheia</button>
   </div>
  </div>
@@ -78,10 +90,37 @@ body:not(.sst-reg) .reg-only{display:none!important}body.sst-reg .consulta-tag{d
 <div class="grid">
 <section class="panel">
  <div class="panel-head">
-  <div><h2>01 · Infográfico</h2><p>Clique na imagem para ampliar.</p></div>
-  <span class="tag">Infográfico</span>
+  <div><h2>01 · Política Anticorrupção</h2><p>Documento completo · Revisão Outubro/2025 · 26 páginas</p></div>
+  <div class="doc-tools"><select onchange="irPagina(this.value);this.value=''" title="Ir para o capítulo"><option value="">Ir para…</option><option value="1">Capa</option><option value="2">Palavra do Líder</option><option value="4">Sumário</option><option value="6">1. Política Anticorrupção</option><option value="8">2. Objetivo</option><option value="9">3. Aplicação</option><option value="10">4. Definições</option><option value="12">4.2 a 4.3 Agente Público e Coisa de Valor</option><option value="13">4.4 a 4.6 Vantagem, Terceiros, Facilitador</option><option value="14">5. Viagens, presentes e doações</option><option value="15">5.2 Brindes e Presentes</option><option value="16">5.4 a 5.5 Contribuições e Registros</option><option value="17">6. Conflito de Interesses</option><option value="18">7. Violações e Medidas</option><option value="19">7.1 Exemplos de violações</option><option value="21">8. Aplicação e Atualização</option><option value="22">9. Termo de Recebimento</option></select><a href="PCO-003-Anticorrupcao-Solvi.pdf" target="_blank" rel="noopener">⬇ PDF</a></div>
  </div>
- <div class="ig-wrap"><img id="igImg" src="PCO-003-Anticorrupcao-Solvi-infografico.jpg" alt="Infográfico da Política Anticorrupção Solví – Revisão Outubro/2025" onclick="abrirZoom()"></div>
+ <div class="doc-wrap" id="docWrap">
+  <img id="pg1" onclick="abrirDoc(1)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-01.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 1 de 26" loading="eager" decoding="async">
+  <img id="pg2" onclick="abrirDoc(2)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-02.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 2 de 26" loading="eager" decoding="async">
+  <img id="pg3" onclick="abrirDoc(3)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-03.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 3 de 26" loading="lazy" decoding="async">
+  <img id="pg4" onclick="abrirDoc(4)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-04.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 4 de 26" loading="lazy" decoding="async">
+  <img id="pg5" onclick="abrirDoc(5)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-05.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 5 de 26" loading="lazy" decoding="async">
+  <img id="pg6" onclick="abrirDoc(6)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-06.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 6 de 26" loading="lazy" decoding="async">
+  <img id="pg7" onclick="abrirDoc(7)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-07.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 7 de 26" loading="lazy" decoding="async">
+  <img id="pg8" onclick="abrirDoc(8)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-08.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 8 de 26" loading="lazy" decoding="async">
+  <img id="pg9" onclick="abrirDoc(9)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-09.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 9 de 26" loading="lazy" decoding="async">
+  <img id="pg10" onclick="abrirDoc(10)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-10.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 10 de 26" loading="lazy" decoding="async">
+  <img id="pg11" onclick="abrirDoc(11)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-11.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 11 de 26" loading="lazy" decoding="async">
+  <img id="pg12" onclick="abrirDoc(12)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-12.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 12 de 26" loading="lazy" decoding="async">
+  <img id="pg13" onclick="abrirDoc(13)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-13.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 13 de 26" loading="lazy" decoding="async">
+  <img id="pg14" onclick="abrirDoc(14)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-14.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 14 de 26" loading="lazy" decoding="async">
+  <img id="pg15" onclick="abrirDoc(15)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-15.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 15 de 26" loading="lazy" decoding="async">
+  <img id="pg16" onclick="abrirDoc(16)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-16.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 16 de 26" loading="lazy" decoding="async">
+  <img id="pg17" onclick="abrirDoc(17)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-17.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 17 de 26" loading="lazy" decoding="async">
+  <img id="pg18" onclick="abrirDoc(18)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-18.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 18 de 26" loading="lazy" decoding="async">
+  <img id="pg19" onclick="abrirDoc(19)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-19.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 19 de 26" loading="lazy" decoding="async">
+  <img id="pg20" onclick="abrirDoc(20)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-20.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 20 de 26" loading="lazy" decoding="async">
+  <img id="pg21" onclick="abrirDoc(21)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-21.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 21 de 26" loading="lazy" decoding="async">
+  <img id="pg22" onclick="abrirDoc(22)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-22.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 22 de 26" loading="lazy" decoding="async">
+  <img id="pg23" onclick="abrirDoc(23)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-23.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 23 de 26" loading="lazy" decoding="async">
+  <img id="pg24" onclick="abrirDoc(24)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-24.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 24 de 26" loading="lazy" decoding="async">
+  <img id="pg25" onclick="abrirDoc(25)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-25.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 25 de 26" loading="lazy" decoding="async">
+  <img id="pg26" onclick="abrirDoc(26)" title="Clique para ver em tela inteira" src="PCO-003-paginas/p-26.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 26 de 26" loading="lazy" decoding="async">
+ </div>
 </section>
 <section class="panel">
  <div class="panel-head">
@@ -113,7 +152,36 @@ body:not(.sst-reg) .reg-only{display:none!important}body.sst-reg .consulta-tag{d
 </section>
 </div>
 </main>
-<div class="zoom" id="zoom" onclick="fecharZoom()"><img src="PCO-003-Anticorrupcao-Solvi-infografico.jpg" alt="Infográfico ampliado"></div>
+<div class="doczoom" id="docZoom" onclick="if(event.target.tagName==='IMG'||event.target===this)fecharDoc()">
+ <div class="doczoom-bar" onclick="event.stopPropagation()"><span>📘 Política Anticorrupção · Revisão Outubro/2025 · <span id="docPag">página 1 de 26</span></span><span style="display:flex;gap:8px;align-items:center"><select id="docZoomSel" onchange="irPaginaZoom(this.value);this.value=''" title="Ir para o capítulo"><option value="">Ir para…</option><option value="1">Capa</option><option value="2">Palavra do Líder</option><option value="4">Sumário</option><option value="6">1. Política Anticorrupção</option><option value="8">2. Objetivo</option><option value="9">3. Aplicação</option><option value="10">4. Definições</option><option value="12">4.2 a 4.3 Agente Público e Coisa de Valor</option><option value="13">4.4 a 4.6 Vantagem, Terceiros, Facilitador</option><option value="14">5. Viagens, presentes e doações</option><option value="15">5.2 Brindes e Presentes</option><option value="16">5.4 a 5.5 Contribuições e Registros</option><option value="17">6. Conflito de Interesses</option><option value="18">7. Violações e Medidas</option><option value="19">7.1 Exemplos de violações</option><option value="21">8. Aplicação e Atualização</option><option value="22">9. Termo de Recebimento</option></select><a href="PCO-003-Anticorrupcao-Solvi.pdf" target="_blank" rel="noopener">⬇ PDF</a><button onclick="fecharDoc()">✕ Fechar</button></span></div>
+  <img id="zpg1" src="PCO-003-paginas/p-01.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 1 de 26" loading="lazy" decoding="async">
+  <img id="zpg2" src="PCO-003-paginas/p-02.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 2 de 26" loading="lazy" decoding="async">
+  <img id="zpg3" src="PCO-003-paginas/p-03.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 3 de 26" loading="lazy" decoding="async">
+  <img id="zpg4" src="PCO-003-paginas/p-04.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 4 de 26" loading="lazy" decoding="async">
+  <img id="zpg5" src="PCO-003-paginas/p-05.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 5 de 26" loading="lazy" decoding="async">
+  <img id="zpg6" src="PCO-003-paginas/p-06.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 6 de 26" loading="lazy" decoding="async">
+  <img id="zpg7" src="PCO-003-paginas/p-07.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 7 de 26" loading="lazy" decoding="async">
+  <img id="zpg8" src="PCO-003-paginas/p-08.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 8 de 26" loading="lazy" decoding="async">
+  <img id="zpg9" src="PCO-003-paginas/p-09.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 9 de 26" loading="lazy" decoding="async">
+  <img id="zpg10" src="PCO-003-paginas/p-10.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 10 de 26" loading="lazy" decoding="async">
+  <img id="zpg11" src="PCO-003-paginas/p-11.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 11 de 26" loading="lazy" decoding="async">
+  <img id="zpg12" src="PCO-003-paginas/p-12.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 12 de 26" loading="lazy" decoding="async">
+  <img id="zpg13" src="PCO-003-paginas/p-13.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 13 de 26" loading="lazy" decoding="async">
+  <img id="zpg14" src="PCO-003-paginas/p-14.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 14 de 26" loading="lazy" decoding="async">
+  <img id="zpg15" src="PCO-003-paginas/p-15.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 15 de 26" loading="lazy" decoding="async">
+  <img id="zpg16" src="PCO-003-paginas/p-16.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 16 de 26" loading="lazy" decoding="async">
+  <img id="zpg17" src="PCO-003-paginas/p-17.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 17 de 26" loading="lazy" decoding="async">
+  <img id="zpg18" src="PCO-003-paginas/p-18.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 18 de 26" loading="lazy" decoding="async">
+  <img id="zpg19" src="PCO-003-paginas/p-19.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 19 de 26" loading="lazy" decoding="async">
+  <img id="zpg20" src="PCO-003-paginas/p-20.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 20 de 26" loading="lazy" decoding="async">
+  <img id="zpg21" src="PCO-003-paginas/p-21.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 21 de 26" loading="lazy" decoding="async">
+  <img id="zpg22" src="PCO-003-paginas/p-22.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 22 de 26" loading="lazy" decoding="async">
+  <img id="zpg23" src="PCO-003-paginas/p-23.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 23 de 26" loading="lazy" decoding="async">
+  <img id="zpg24" src="PCO-003-paginas/p-24.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 24 de 26" loading="lazy" decoding="async">
+  <img id="zpg25" src="PCO-003-paginas/p-25.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 25 de 26" loading="lazy" decoding="async">
+  <img id="zpg26" src="PCO-003-paginas/p-26.jpg" width="1275" height="1650" alt="Política Anticorrupção – página 26 de 26" loading="lazy" decoding="async">
+</div>
+<div class="zoom" id="zoom" onclick="fecharZoom()"><button class="zoom-close" onclick="fecharZoom()">✕ Fechar</button><img src="PCO-003-Anticorrupcao-Solvi-infografico.jpg" alt="Infográfico ampliado"></div>
 <div class="quiz-overlay" id="quizOverlay"><div class="quiz-box"><div id="quizContent"></div></div></div>
 <script>
 const PROC="PCO-003 – Política Anticorrupção";
@@ -122,6 +190,12 @@ function atualizarBotaoTelaCheia(){const ativo=!!(document.fullscreenElement||do
 document.addEventListener("fullscreenchange",atualizarBotaoTelaCheia);document.addEventListener("webkitfullscreenchange",atualizarBotaoTelaCheia);
 function abrirZoom(){document.getElementById("zoom").classList.add("open")}
 function fecharZoom(){document.getElementById("zoom").classList.remove("open")}
+function abrirDoc(n){const z=document.getElementById("docZoom");z.classList.add("open");document.body.style.overflow="hidden";const el=document.getElementById("zpg"+n);requestAnimationFrame(()=>{if(el)z.scrollTop+=el.getBoundingClientRect().top-56;atualizarPag()})}
+function irPaginaZoom(n){if(!n)return;const z=document.getElementById("docZoom"),el=document.getElementById("zpg"+n);if(el)z.scrollTop+=el.getBoundingClientRect().top-56;atualizarPag()}
+function fecharDoc(){document.getElementById("docZoom").classList.remove("open");document.body.style.overflow=""}
+function atualizarPag(){const z=document.getElementById("docZoom");if(!z.classList.contains("open"))return;let n=1;for(let i=1;i<=26;i++){const r=document.getElementById("zpg"+i).getBoundingClientRect();if(r.top<=innerHeight/2)n=i;else break}document.getElementById("docPag").textContent="página "+n+" de 26"}
+document.addEventListener("DOMContentLoaded",()=>document.getElementById("docZoom").addEventListener("scroll",atualizarPag,{passive:true}));
+function irPagina(n){if(!n)return;const w=document.getElementById("docWrap"),el=document.getElementById("pg"+n);if(w&&el)w.scrollTop+=el.getBoundingClientRect().top-w.getBoundingClientRect().top-6}
 const SST_EMB=(function(){try{return window.parent!==window}catch(e){return true}})();function sstPost(m){try{if(SST_EMB)window.parent.postMessage(m,"*")}catch(e){}}
 function liberarTeste(){const tb=document.getElementById("testeBtn");if(tb)tb.disabled=false;const ti=document.getElementById("testeInfo");if(ti)ti.textContent="✓ Liberado — bom teste!"}
 function marcarLido(){if(!document.body.classList.contains("sst-reg"))return;const d=new Date();const txt="Confirmado em "+d.toLocaleDateString("pt-BR")+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});if(SST_EMB)sstPost({tipo:"sst-proc-lido"});else{try{localStorage.setItem("proc-PCO-003-lido",txt)}catch(e){}}const b=document.getElementById("lidoBtn");b.classList.add("done");b.disabled=true;document.getElementById("lidoInfo").textContent=txt;liberarTeste()}
@@ -144,7 +218,7 @@ function proximaPergunta(){if(respostas[qi]===null)return;qi++;mostrarPergunta()
 function voltarPergunta(){if(qi>0){qi--;mostrarPergunta()}}
 function concluirTeste(){if(respostas.includes(null)){alert("Responda todas as perguntas antes de concluir.");return}let acertos=0;respostas.forEach((r,i)=>{if(r===PERGUNTAS[i].certa)acertos++});const erros=N-acertos;const pctA=Math.round(acertos/N*100);const pctE=100-pctA;sstPost({tipo:"sst-proc-teste",acertos:acertos,total:N,pct:pctA});const aprov=pctA>=NOTA_MIN;const msg=aprov?(pctA===100?"🎉 Parabéns! Você acertou tudo.":"✅ Teste concluído! Revise apenas a(s) questão(ões) com erro."):'<span style="display:block;background:#fdecea;border:1px solid #f5c2bc;color:#7d2a20;border-radius:10px;padding:12px;margin:10px 0"><b>❌ Teste não concluído.</b><br>Você acertou '+pctA+'%. O procedimento só será concluído com teste igual ou maior que '+NOTA_MIN+'%. Releia o procedimento e refaça o teste.</span>';const ti=document.getElementById("testeInfo");if(ti)ti.textContent=aprov?"✓ Teste concluído com "+pctA+"%":"↻ Refaça o teste: mínimo "+NOTA_MIN+"% (último: "+pctA+"%)";document.getElementById("quizContent").innerHTML='<div style="text-align:right"><button class="close-btn" onclick="fecharTeste()">✕ Fechar</button></div><h2>Resultado do teste</h2><p class="sub">'+PROC+' · '+N+' perguntas</p><div class="quiz-result-num">'+acertos+' de '+N+'</div><p style="text-align:center;margin:0">'+msg+'</p><div class="chart-row"><div class="chart-label"><span>✅ Acertos</span><span>'+acertos+' · '+pctA+'%</span></div><div class="chart-track"><div class="chart-fill fill-ok" style="width:'+pctA+'%">'+(pctA>0?pctA+'%':'')+'</div></div></div><div class="chart-row"><div class="chart-label"><span>❌ Erros</span><span>'+erros+' · '+pctE+'%</span></div><div class="chart-track"><div class="chart-fill fill-erro" style="width:'+pctE+'%">'+(pctE>0?pctE+'%':'')+'</div></div></div><h3 style="color:#142b45;margin-top:20px">Correção</h3>'+PERGUNTAS.map((p,i)=>'<div class="quiz-feedback"><b class="'+(respostas[i]===p.certa?'ok':'no')+'">'+(respostas[i]===p.certa?'✅ Correta':'❌ Errada')+'</b> — '+p.q+'<br>Sua resposta: '+(respostas[i]!==null?p.opts[respostas[i]]:'—')+'<br>'+(respostas[i]!==p.certa?'Resposta certa: <b>'+p.opts[p.certa]+'</b><br>':'')+p.exp+'</div>').join('')+'<div class="quiz-nav">'+(aprov?'<button class="ghost" onclick="abrirTeste()">↻ Refazer teste</button><button onclick="fecharTeste()">Fechar</button>':'<button class="ghost" onclick="fecharTeste()">Reler o procedimento</button><button onclick="abrirTeste()" style="background:#c0392b">↻ Refazer o teste</button>')+'</div>'}
 document.getElementById("quizOverlay").addEventListener("click",e=>{if(e.target.id==="quizOverlay")fecharTeste()});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){fecharZoom()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){fecharZoom();fecharDoc()}});
 window.addEventListener("message",function(e){if(e.source!==window.parent||!e.data||e.data.tipo!=="sst-proc-init")return;document.body.classList.toggle("sst-reg",!!e.data.registrar);if(!e.data.registrar){fecharTeste();return}const d=e.data,b=document.getElementById("lidoBtn"),li=document.getElementById("lidoInfo"),tb=document.getElementById("testeBtn"),ti=document.getElementById("testeInfo");if(!b)return;
 if(d.lido){b.classList.add("done");b.disabled=true;li.textContent="Lido em "+d.lido;liberarTeste()}else{b.classList.remove("done");b.disabled=false;li.textContent=d.registrar?"":"Modo consulta: a leitura não é registrada";if(tb)tb.disabled=true;if(ti)ti.textContent="🔒 Clique primeiro em “Lido e compreendido”"}
 if(d.teste&&ti)ti.textContent=d.teste.pct>=NOTA_MIN?"✓ Teste concluído com "+d.teste.pct+"%"+(d.lido?" · pode refazer":""):"↻ Refaça o teste: mínimo "+NOTA_MIN+"% (último: "+d.teste.pct+"%)"});
